@@ -352,6 +352,13 @@ pub enum InvAction {
         item: Uuid,
         input: thumbnail::Input,
     },
+    /// A DREAMZ local picture for an entry, kept on this computer only
+    /// (`app::local_thumbnails`): from a file, from the current look, or
+    /// removed.
+    LocalThumbnail {
+        item: Uuid,
+        kind: LocalThumbKind,
+    },
     /// An action of the dual-panel layout's right pane (`DUAL_PANE`), or an
     /// inventory change of a folder window (its id): the app answers in that
     /// pane (messages, documents, created items).
@@ -361,6 +368,13 @@ pub enum InvAction {
     },
     /// The window's dual-panel button: two panes side by side, or one.
     DualPanel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalThumbKind {
+    File,
+    Capture,
+    Remove,
 }
 
 #[derive(Default)]
@@ -853,6 +867,9 @@ pub struct InventoryUi {
     folder_filter_at: Option<Uuid>,
     /// The folder tiles' borrowed pictures (`thumbnail::PreviewCache`).
     folder_previews: thumbnail::PreviewCache,
+    /// Entries with a DREAMZ local picture on this computer
+    /// (`app::local_thumbnails` fills this once per account).
+    pub local_thumbs: HashSet<Uuid>,
     /// Alt+P was pressed: the preview pane turns on or off.
     toggle_preview: bool,
     /// Ctrl+Shift+1…6 was pressed: the view it gives (`aurora::set_view`).
