@@ -430,10 +430,12 @@ pub(super) fn image(inv: &Inventory, item: Uuid) -> Uuid {
 /// a link's original's (LLViewerInventoryItem::getThumbnailUUID), or for an
 /// outfit folder without one its only direct texture
 /// (LLInventoryGallery::getOutfitImageID,
-/// indra/newview/llinventorygallery.cpp). DREAMZ difference: a texture
+/// indra/newview/llinventorygallery.cpp). DREAMZ differences: a texture
 /// item previews itself on its tile (a tattoo or clothing texture shows
 /// what it is, IMVU-style), where the Legacy Viewer leaves that to the
-/// tooltip (`hover`).
+/// tooltip (`hover`); and an entry with no picture at all auto-borrows
+/// one (`auto_picture`) -- most products carry no assigned thumbnail, and
+/// a Closet of blank tiles helps nobody.
 pub(super) fn shown(inv: &Inventory, id: Uuid) -> Option<Uuid> {
     let own = image(inv, id);
     if !own.is_nil() {
@@ -451,18 +453,78 @@ pub(super) fn shown(inv: &Inventory, id: Uuid) -> Option<Uuid> {
     {
         return Some(item.asset_id);
     }
-    let folder = inv.folders.get(&original)?;
-    if folder.info.type_default != 47 || folder.state != FetchState::Fetched {
+    if !inv.can_preview(0) {
         return None;
     }
-    // Exactly one direct texture, links included. Never walk or fetch a
-    // folder tree for it: a folder's picture is drawn every frame.
-    let mut textures = folder.items.iter().filter_map(|id| {
-        let item = inv.items.get(&rules::original(inv, *id)?)?;
-        (item.asset_type == 0).then_some(item.asset_id)
-    });
-    let texture = textures.next()?;
-    (!texture.is_nil() && textures.next().is_none()).then_some(texture)
+    auto_picture(inv, original)
+}
+
+/// DREAMZ auto-picture for an entry with none of its own: a folder shows
+/// the best picture inside it (the vendor/ad texture creators drop in,
+/// scored over alpha/UV/applier textures, subfolders included); an item
+/// borrows from its product folder -- a sibling ad/preview texture or the
+/// folder's own thumbnail -- walking up two more folders (the ad often
+/// sits beside the subfolder holding the item). A big catch-all folder
+/// only lends a picture that clearly belongs to the item (ad-like name or
+/// shared name words), so one product's ad is not pasted over another's
+/// tile. Nothing is fetched for a picture: only folders already known,
+/// bounded scans, since tiles draw every frame.
+fn auto_picture(inv: &Inventory, id: Uuid) -> Option<Uuid> {
+    use crate::world::appearance::{folder_pictures, picture_score};
+    if inv.folders.contains_key(&id) {
+        return folder_pictures(inv, id, 1).first().copied();
+    }
+    let item = inv.items.get(&id)?;
+    let mut parent = item.parent;
+    for level in 0..3 {
+        let folder = inv.folders.get(&parent)?;
+        let size = folder.items.len() + folder.children.len();
+        // the product folder's own thumbnail is the product picture
+        if !folder.info.thumbnail.is_nil() && size <= 64 && folder.info.type_default < 0 {
+            return Some(folder.info.thumbnail);
+        }
+        let mut best: Option<(i32, Uuid, bool)> = None;
+        for sibling_id in folder.items.iter().take(PREVIEW_SCAN) {
+            let Some(sibling) = inv.items.get(sibling_id) else { continue };
+            let sibling = if sibling.asset_type == 24 {
+                inv.items.get(&sibling.asset_id).unwrap_or(sibling)
+            } else {
+                sibling
+            };
+            if sibling.id == id {
+                continue;
+            }
+            let (score, picture, named) = if !sibling.thumbnail.is_nil() {
+                (120, sibling.thumbnail, false)
+            } else if sibling.asset_type == 0 && !sibling.asset_id.is_nil() {
+                let base = picture_score(&sibling.name, &sibling.desc, "");
+                let scored = picture_score(&sibling.name, &sibling.desc, &item.name);
+                (scored, sibling.asset_id, scored > base)
+            } else {
+                continue;
+            };
+            if best.is_none_or(|(was, _, _)| score > was) {
+                best = Some((score, picture, named));
+            }
+        }
+        if let Some((score, picture, named)) = best {
+            // small product folder: its picture is this item's picture;
+            // big folder / higher level: only a picture naming this item
+            // lends, never another product's ad
+            if level == 0 && size <= 32 {
+                if score > -40 {
+                    return Some(picture);
+                }
+            } else if named && score > 35 {
+                return Some(picture);
+            }
+        }
+        parent = folder.info.parent;
+        if parent.is_nil() {
+            break;
+        }
+    }
+    None
 }
 /// The folder's items looked at, at most, for its preview: a folder's tile
 /// is drawn every frame.
@@ -502,44 +564,21 @@ pub(super) fn folder_preview(inv: &Inventory, id: Uuid, max: usize) -> Vec<Uuid>
     let Some(folder) = inv.folders.get(&id) else {
         return Vec::new();
     };
-    if max == 0 || !inv.can_preview(0) || folder.state != FetchState::Fetched || shown(inv, id).is_some() {
+    if max == 0 || !inv.can_preview(0) || folder.state != FetchState::Fetched || !image(inv, id).is_nil() {
         return Vec::new();
     }
-    let mut pictures = Vec::new();
-    let mut textures = Vec::new();
-    for item in folder.items.iter().take(PREVIEW_SCAN) {
-        if let Some(picture) = shown(inv, *item) {
-            if !pictures.contains(&picture) {
-                pictures.push(picture);
-            }
-        } else if let Some(texture) = rules::original(inv, *item)
-            .and_then(|id| inv.items.get(&id))
-            .filter(|it| it.asset_type == 0 && !it.asset_id.is_nil())
-            .map(|it| it.asset_id)
-            && textures.len() < max
-            && !textures.contains(&texture)
-        {
-            textures.push(texture);
-        }
-        if pictures.len() >= max {
-            break;
-        }
-    }
-    pictures.extend(textures.into_iter().filter(|t| !pictures.contains(t)).collect::<Vec<_>>());
-    pictures.truncate(max);
-    pictures
+    // DREAMZ: scored, subfolders included (`folder_pictures`), so the
+    // vendor ad wins over an alpha texture and a product folder whose
+    // picture sits one level down still shows it. The tile's main picture
+    // (`shown`) is the first of these; the rest fill large tiles.
+    crate::world::appearance::folder_pictures(inv, id, max)
 }
 
-/// How many pictures a folder's tile of `side` points borrows: none on
-/// small tiles, one on medium ones, four from the large ones up.
+/// How many pictures a folder's tile of `side` points borrows: one from
+/// the smallest Closet tiles up (DREAMZ: a picture at every size, not an
+/// icon), four from the large ones up.
 pub(super) fn preview_count(side: f32) -> usize {
-    if side < 112.0 {
-        0
-    } else if side < 176.0 {
-        1
-    } else {
-        4
-    }
+    if side < 176.0 { 1 } else { 4 }
 }
 
 /// The picture of an entry's tile. RLVa's @viewtexture leaves it

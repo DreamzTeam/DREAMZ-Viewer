@@ -111,17 +111,137 @@ Type: files; Name: "{app}\aurora-install.json"
 // Glossy black wizard with electric-blue accents. Inno's modern style
 // keeps native controls; this tints the page surfaces and headings so
 // the setup matches the viewer's login screen instead of plain white.
+//
+// CONTRAST RULE (learned the hard way in .12): painting a page dark is
+// only half the job. Every native control keeps its default BLACK font
+// unless it is recoloured too, so checkbox/task/radio labels, the
+// licence and info memos, the folder edits and the ready/status text
+// were black-on-black -- the check marks showed but the words saying
+// what was being accepted did not. StyleControl below walks EVERY
+// control on the form and gives text-bearing ones a white/silver font
+// on the dark surface. Buttons are the one exception: they keep their
+// light native face, so their text stays black and readable.
+const
+  DreamzBg = $0A0503;      // near-black (BGR $BBGGRR)
+  DreamzPanel = $140A05;   // glossy black-blue
+  DreamzText = $FFFFFF;    // white body text
+  DreamzSilver = $F5E6BF;  // pale silver-blue secondary text
+  DreamzAccent = $FFB84D;  // electric blue headings
+
+procedure StyleControl(Control: TWinControl);
+var
+  I: Integer;
+  Child: TControl;
+begin
+  for I := 0 to Control.ControlCount - 1 do
+  begin
+    Child := Control.Controls[I];
+    if Child is TNewStaticText then
+    begin
+      TNewStaticText(Child).Font.Color := DreamzText;
+      TNewStaticText(Child).Color := DreamzBg;
+    end
+    else if Child is TLabel then
+    begin
+      TLabel(Child).Font.Color := DreamzText;
+      TLabel(Child).Color := DreamzBg;
+    end
+    else if Child is TNewCheckBox then
+    begin
+      TNewCheckBox(Child).Font.Color := DreamzText;
+      TNewCheckBox(Child).Color := DreamzBg;
+    end
+    else if Child is TCheckBox then
+    begin
+      TCheckBox(Child).Font.Color := DreamzText;
+      TCheckBox(Child).Color := DreamzBg;
+    end
+    else if Child is TNewRadioButton then
+    begin
+      TNewRadioButton(Child).Font.Color := DreamzText;
+      TNewRadioButton(Child).Color := DreamzBg;
+    end
+    else if Child is TRadioButton then
+    begin
+      TRadioButton(Child).Font.Color := DreamzText;
+      TRadioButton(Child).Color := DreamzBg;
+    end
+    else if Child is TRichEditViewer then
+    begin
+      TRichEditViewer(Child).Font.Color := DreamzText;
+      TRichEditViewer(Child).Color := DreamzPanel;
+    end
+    else if Child is TNewMemo then
+    begin
+      TNewMemo(Child).Font.Color := DreamzText;
+      TNewMemo(Child).Color := DreamzPanel;
+    end
+    else if Child is TMemo then
+    begin
+      TMemo(Child).Font.Color := DreamzText;
+      TMemo(Child).Color := DreamzPanel;
+    end
+    else if Child is TNewEdit then
+    begin
+      TNewEdit(Child).Font.Color := DreamzText;
+      TNewEdit(Child).Color := DreamzPanel;
+    end
+    else if Child is TEdit then
+    begin
+      TEdit(Child).Font.Color := DreamzText;
+      TEdit(Child).Color := DreamzPanel;
+    end
+    else if Child is TNewComboBox then
+    begin
+      TNewComboBox(Child).Font.Color := DreamzText;
+      TNewComboBox(Child).Color := DreamzPanel;
+    end
+    else if Child is TComboBox then
+    begin
+      TComboBox(Child).Font.Color := DreamzText;
+      TComboBox(Child).Color := DreamzPanel;
+    end
+    else if Child is TNewCheckListBox then
+    begin
+      TNewCheckListBox(Child).Font.Color := DreamzText;
+      TNewCheckListBox(Child).Color := DreamzPanel;
+    end
+    else if Child is TNewListBox then
+    begin
+      TNewListBox(Child).Font.Color := DreamzText;
+      TNewListBox(Child).Color := DreamzPanel;
+    end
+    else if Child is TListBox then
+    begin
+      TListBox(Child).Font.Color := DreamzText;
+      TListBox(Child).Color := DreamzPanel;
+    end
+    else if Child is TPanel then
+      TPanel(Child).Color := DreamzBg;
+    // Buttons (TNewButton/TButton) deliberately untouched: light native
+    // face with black text is already high contrast.
+    if Child is TWinControl then
+      StyleControl(TWinControl(Child));
+  end;
+end;
+
 procedure InitializeWizard;
 begin
-  WizardForm.Color := $0A0503;            // near-black (BGR)
-  WizardForm.MainPanel.Color := $140A05;  // glossy black-blue
-  WizardForm.InnerPage.Color := $0A0503;
-  WizardForm.WelcomePage.Color := $0A0503;
-  WizardForm.FinishedPage.Color := $0A0503;
-  WizardForm.PageNameLabel.Font.Color := $FFB84D;  // electric blue (BGR)
-  WizardForm.PageDescriptionLabel.Font.Color := $F5E6BF; // pale silver-blue
-  WizardForm.WelcomeLabel1.Font.Color := $FFB84D;
-  WizardForm.WelcomeLabel2.Font.Color := $F5E6BF;
-  WizardForm.FinishedHeadingLabel.Font.Color := $FFB84D;
-  WizardForm.FinishedLabel.Font.Color := $F5E6BF;
+  WizardForm.Color := DreamzBg;
+  WizardForm.Font.Color := DreamzText;
+  WizardForm.MainPanel.Color := DreamzPanel;
+  WizardForm.InnerPage.Color := DreamzBg;
+  WizardForm.WelcomePage.Color := DreamzBg;
+  WizardForm.FinishedPage.Color := DreamzBg;
+  // Recolour every label, checkbox, radio, memo, edit, combo and list
+  // on every page (welcome, licence, info, folder, tasks/shortcuts,
+  // ready, installing, finished) in one pass.
+  StyleControl(WizardForm);
+  // Headings keep the electric-blue accent on top of the white base.
+  WizardForm.PageNameLabel.Font.Color := DreamzAccent;
+  WizardForm.PageDescriptionLabel.Font.Color := DreamzSilver;
+  WizardForm.WelcomeLabel1.Font.Color := DreamzAccent;
+  WizardForm.WelcomeLabel2.Font.Color := DreamzSilver;
+  WizardForm.FinishedHeadingLabel.Font.Color := DreamzAccent;
+  WizardForm.FinishedLabel.Font.Color := DreamzSilver;
 end;

@@ -41,8 +41,19 @@ this repository if you want to check it yourself.
 
 ## Downloads the viewer may offer
 
-- **Updates:** DREAMZ does not check for or download updates by itself.
-  Updates are manual downloads from this repository's releases page.
+- **Updates:** at launch, and then at the interval in Preferences >
+  Language and updates, DREAMZ asks GitHub for the release list of this
+  repository only (`DreamzTeam/DREAMZ-Viewer`, never Aurora's feed) to
+  see whether a newer DREAMZ version exists. The request carries the
+  viewer's user-agent (name and version) and your IP address, as any
+  GitHub request does; no account, avatar, credential or personal data
+  is sent. When a new version is found you are notified; nothing
+  downloads until you click Update (unless you chose automatic
+  downloads in Preferences), the download's SHA-256 is verified against
+  the release checksum, and the installer runs only after you confirm.
+  No update is ever forced or installed silently, and manual downloads
+  from the releases page always remain available. Choose "Required
+  updates only" / "Only at launch" in Preferences to limit checking.
 - **Optional media/ffmpeg packs:** some features (for example film
   recording) can offer to download an optional pack. The viewer shows the
   size and asks first; nothing downloads until you agree, and the archive

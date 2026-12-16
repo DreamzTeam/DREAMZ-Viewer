@@ -323,6 +323,13 @@ impl Background {
             return false;
         }
         let since = *self.since.get_or_insert(now);
+        // DREAMZ .13: past the VRAM budget while merely unfocused but
+        // visible must not pause the drawing or drop every texture --
+        // that was the click-to-browser pause Kela still saw in .12.
+        // The pressure steps still shrink textures under load; only a
+        // minimised (or gaming-mode) window gives them all back and
+        // pauses. Two viewers both visible is the user's choice.
+        let crowded = crowded && minimized;
         self.crowded |= crowded;
         // DREAMZ: a window merely clicked away from (visible, not
         // minimised) keeps its textures sharp however long it stays
@@ -796,9 +803,15 @@ mod tests {
         m.update(t0, false, true, false);
         assert!(m.update(t0 + MINIMIZED_AFTER, false, true, false));
         assert!(!m.drops_all(false));
-        // past the driver's budget behind: everything goes, gaming mode or not
+        // past the driver's budget but visible (clicked away): DREAMZ
+        // keeps drawing, nothing drops wholesale
         let mut c = Background::default();
         c.update(t0, false, false, true);
+        assert!(!c.paused());
+        assert!(!c.drops_all(false));
+        // minimised and past the budget: everything goes
+        let mut c = Background::default();
+        c.update(t0, false, true, true);
         assert!(c.paused());
         assert!(c.drops_all(false) && c.drops_all(true));
     }
@@ -837,11 +850,13 @@ mod tests {
         let mut b = Background::default();
         assert!(!b.update(t0, false, false, false));
         assert!(!b.paused());
-        assert!(b.update(t0 + s(5), false, false, true));
-        assert!(b.paused(), "past the budget behind: the 3D drawing pauses");
-        // back under the budget once they went: still gone while behind
-        assert!(b.update(t0 + s(6), false, false, false));
-        assert!(b.paused());
+        // DREAMZ .13: visible but unfocused, past the budget: the
+        // drawing does NOT pause and textures stay (pressure steps
+        // handle the load); only minimised pauses
+        assert!(!b.update(t0 + s(5), false, false, true));
+        assert!(!b.paused(), "visible unfocused never pauses");
+        assert!(!b.update(t0 + s(6), false, false, false));
+        assert!(!b.paused());
         // in front, crowded or not: its textures stay, the drawing resumes
         assert!(!b.update(t0 + s(7), true, false, true));
         assert!(!b.paused());

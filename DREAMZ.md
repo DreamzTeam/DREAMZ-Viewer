@@ -277,3 +277,96 @@ filenames), as do the macOS bundle executable and bundle identifier.
   release and the past-VRAM-budget safety pause stay. Switches:
   Preferences > Graphics > "Pause the Render when the card is
   overloaded" and "Limit when unfocused".
+
+- Loading screen layout (.13): the place being loaded (last location
+  on login, destination on teleport) sits in a glass card at the top
+  over the cute backdrop art, with its fact chips; the butterfly logo
+  and script wordmark are smaller in the centre; progress moved to a
+  wide glass strip along the bottom — where Aurora put its line of
+  light, DREAMZ puts a row of diamonds (more gems on the wider track)
+  that light up as loading fills, with the percent/stage line inside
+  the strip. Map tile moved above the strip. Same ~20 fps animation
+  cap and Reduce-animations still frame, so load-in stays fast.
+
+- Installer contrast fix (.13): the setup wizard painted its pages
+  near-black but only recoloured the headings, so checkbox/task
+  labels, licence/info text and folder fields stayed default black
+  on black -- check marks visible, the words invisible. The wizard
+  now walks every control and sets white/silver text on the dark
+  surfaces (buttons keep their light native face with black text),
+  so every direction and option is readable on every setup page.
+
+- Toolbar catalogue categories (.13): the Closet (hanger) and
+  Groups & Notices buttons were missing from the Customize Interface
+  category match, so they fell into Custom and were hard to find.
+  Closet now sits in Main > Avatar (beside Appearance) and
+  Groups & Notices in Main > Communication, so both are one section
+  away when adding them to a toolbar.
+
+- Auto-update (.13): the viewer checks DreamzTeam/DREAMZ-Viewer GitHub
+  releases at launch and at the Preferences interval (mode/interval/
+  channel in Preferences > Language and updates; manual "Check for
+  updates" on the login screen and menu), never Aurora's feed — feed
+  URLs are pinned to the DREAMZ repo. `-dreamz.N` releases are accepted
+  on both channels and ordered by number. A newer release shows the
+  💎 update notice/window; Update downloads the Windows setup.exe
+  (Linux: tar.gz in place), verifies size + SHA-256 against the
+  release's `.sha256` sidecar (a `.sig`, if ever present, must verify;
+  DREAMZ has no signing key yet, so the checksum rides on HTTPS to
+  GitHub), and the installer launches only on the user's Install
+  confirm, after which the viewer closes. No silent or forced install:
+  an unsigned update policy is ignored, so no release can block
+  sign-in. Automatic mode (opt-in) downloads in the background but
+  still waits for the Install click. Privacy note in PRIVACY.md.
+
+- No click-off pause, take two (.13): .12 still paused when Kela
+  clicked to her browser. Three remaining paths fixed: (1) the
+  busy-pause switch followed the newest change in any viewer window,
+  so an older viewer still running could switch it back on after the
+  v57 migration -- following ON is gone (OFF still follows), and
+  settings v58 turns both switches off once more; (2) the
+  past-VRAM-budget pause/drop-all-textures ignored the switch and
+  paused a merely unfocused visible window -- now only
+  minimised/gaming-mode, pressure steps handle visible load;
+  (3) busy-pause, background frame cap, instance throttle and frame
+  generation all keyed off focus alone -- now they require the
+  window to be minimised/occluded, so a visible unfocused viewer
+  keeps drawing at full rate.
+
+- Closet auto-pictures (.13): most items carry no assigned thumbnail,
+  so Closet/gallery tiles showed names over blank tiles. Tiles now
+  auto-borrow a picture with no manual step: a folder shows the best
+  picture inside it (vendor/ad/preview textures scored over alpha, UV,
+  applier and HUD textures, subfolders included), an item borrows the
+  sibling ad/preview texture or its product folder's thumbnail (walking
+  up two folders, since the ad often sits beside the item's subfolder),
+  a texture previews itself, and outfit pictures use the same scoring
+  instead of the first texture found. A big catch-all folder only lends
+  a picture that names the item, so another product's ad is never pasted
+  over a tile; RLVa @viewtexture stops borrowing; nothing is fetched
+  just for a picture and scans are bounded/cached, so scrolling stays
+  fast. Honest limit: an item whose folder holds no texture or picture
+  at all still shows its type icon -- there is no picture anywhere to
+  borrow until one is set or captured (right-click > DREAMZ picture).
+
+- Favorites bar square boxes (.13): Kela hated Aurora's floating-pill
+  favourites row and wanted Firestorm's organised box look in the same
+  top spot. The row under the islands is now square-cornered bordered
+  boxes (visible border at rest, accent edge on hover), square
+  thumbnails, names capped/cut so one long landmark cannot stretch the
+  row, tight even gaps, and the fold/"n more" buttons, menu rows and
+  grid tiles take the same square boxes so all three favourites views
+  match. Click still teleports, drag still reorders, right-click menu
+  unchanged. If the bar is not showing: Preferences > Interface >
+  Favourites access > row under the top bar.
+
+- Hover Sit on furniture (.13): scripted furniture (AVsitter and
+  friends) reports click action Touch with no sit text, so the quick
+  pill only offered a Touch box and sitting took extra clicks through
+  the script menu. Sit detection now also reads the object name, touch
+  text and (on scripted/touchable objects) description for furniture
+  and sit words (sofa, couch, bed, chair, cuddle, "12 sits"…), matched
+  as whole words so "embedded" does not count. The pill puts Sit
+  first with the accent -- one click sits -- and Touch last, still
+  there for the script's pose menu; on a for-sale object Buy keeps
+  first place. The button now reads simply "Sit".

@@ -16034,11 +16034,14 @@ impl App {
         self.screen_rate.poll(&gfx.window, Instant::now());
         let monitor_hz = self.screen_rate.hz();
         let timed = self.capture.is_some() || self.frame_profile.enabled();
+        // DREAMZ .13: visible but unfocused keeps full rate and frame
+        // generation; only minimised/occluded counts as background.
+        let hidden = self.occluded || gfx.window.is_minimized().unwrap_or(false);
         gfx.renderer
-            .set_frame_generation_allowed(frame_generation_allowed(self.in_front(), timed));
+            .set_frame_generation_allowed(frame_generation_allowed(self.in_front() || !hidden, timed));
         let cap = frame_cap(
             &self.settings,
-            self.in_front(),
+            self.in_front() || !hidden,
             gfx.renderer.vr_engaged(),
             self.in_world(),
             monitor_hz,
@@ -16051,11 +16054,11 @@ impl App {
             cap,
             self.in_front(),
             self.instances.peers().in_front(),
-            timed || !self.settings.background_fps_cap,
+            timed || !self.settings.background_fps_cap || !hidden,
         );
         // gaming mode: the loop crawls, slower still out of sight; not
         // while a photo is drawn (app/gaming_mode.rs)
-        let hidden = self.occluded || self.window_hidden.minimized(&gfx.window).unwrap_or(false);
+        let hidden = hidden || self.window_hidden.minimized(&gfx.window).unwrap_or(false);
         let cap = gaming_mode::cap(cap, self.gaming_mode_pauses() && !timed, hidden, self.outside.focused());
         // the mode the window presents in, not the setting: Windows' DLSS
         // frame generation presents in the vsync-off mode whatever it says

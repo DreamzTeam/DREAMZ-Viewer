@@ -468,7 +468,7 @@ impl TipAction {
             TipAction::Buy(_) => aurora_i18n::tr!("hover-tips-buy"),
             TipAction::Pay(_) | TipAction::PayResident(_) => aurora_i18n::tr!("hover-tips-pay"),
             TipAction::Touch(_) => aurora_i18n::tr!("hover-tips-touch"),
-            TipAction::Sit(..) => aurora_i18n::tr!("ui-context-sit-here"),
+            TipAction::Sit(..) => aurora_i18n::tr!("hover-tips-sit"),
             TipAction::Inspect(_) => aurora_i18n::tr!("hover-tips-inspect"),
             TipAction::Profile(_) => aurora_i18n::tr!("hover-tips-profile"),
             TipAction::Im(_) => aurora_i18n::tr!("hover-tips-message"),
@@ -645,6 +645,81 @@ pub fn written(description: &str) -> &str {
     if text == "(No Description)" { "" } else { text }
 }
 
+/// Words that say an object is sat on: furniture nouns and sit verbs.
+/// Matched as whole words (camelCase split, trailing plural `s` dropped),
+/// so "bed" in "embedded" or "chair" in a creator's name does not count.
+const SIT_WORDS: &[&str] = &[
+    // furniture
+    "sofa",
+    "couch",
+    "chair",
+    "armchair",
+    "bench",
+    "bed",
+    "stool",
+    "ottoman",
+    "recliner",
+    "loveseat",
+    "sectional",
+    "futon",
+    "hammock",
+    "throne",
+    "chaise",
+    "lounger",
+    "daybed",
+    "beanbag",
+    "swing",
+    "rocker",
+    "seat",
+    "seating",
+    // what you do on it
+    "sit",
+    "sitting",
+    "seated",
+    "lie",
+    "lay",
+    "lying",
+    "lounge",
+    "lounging",
+    "relax",
+    "cuddle",
+    "snuggle",
+    "sleep",
+    "nap",
+];
+
+fn sit_words_in(text: &str) -> bool {
+    // split camelCase ("SofaSet" -> "Sofa Set") before tokenising
+    let mut spaced = String::with_capacity(text.len() + 8);
+    let mut prev_lower = false;
+    for c in text.chars() {
+        if c.is_uppercase() && prev_lower {
+            spaced.push(' ');
+        }
+        prev_lower = c.is_lowercase() || c.is_ascii_digit();
+        spaced.push(c);
+    }
+    spaced.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).any(|w| {
+        let w = w.to_ascii_lowercase();
+        let w = w.strip_suffix('s').unwrap_or(&w);
+        SIT_WORDS.contains(&w)
+    })
+}
+
+/// Whether the object's own texts point at sitting: a sit text set by the
+/// script, a sit/furniture word in the name or touch text, or (on a
+/// scripted/touchable object) in the description -- "12 sits, AVsitter"
+/// and the like. A plain click action of Sit is handled by the caller.
+fn sit_pointed_props(p: &ObjectProps, scripted_or_touch: bool) -> bool {
+    if !p.sit_name.trim().is_empty() {
+        return true;
+    }
+    if sit_words_in(&p.name) || sit_words_in(&p.touch_name) {
+        return true;
+    }
+    scripted_or_touch && sit_words_in(&p.description)
+}
+
 fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sources, settings: &HoverTips) -> Option<Tip> {
     let props = s.props.get(&root_id);
     if !settings.all_objects && !interactive(world, idx, props) {
@@ -720,14 +795,29 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
     if (prim_flags | parent_flags) & flag::HANDLE_TOUCH != 0 && world.rlva_can_touch_at(prim_region, local_id, Some(s.point)) {
         actions.push(TipAction::Touch(local_id));
     }
-    // DREAMZ quick Sit: only where sitting is the object's point (its click
-    // action or a sit text), never on every prim
+    // DREAMZ quick Sit: one click on the pill sits, no Touch box and no
+    // script-menu detour. Scripted furniture (AVsitter and friends) usually
+    // reports click action Touch with no sit text, so detection also reads
+    // the name / touch text / description for furniture and sit words.
+    let scripted_or_touch = (prim_flags | parent_flags | root_flags) & (flag::SCRIPTED | flag::HANDLE_TOUCH) != 0;
     let sit_pointed = prim_click == crate::interaction::code::SIT
         || root_click == crate::interaction::code::SIT
-        || props.is_some_and(|p| !p.sit_name.trim().is_empty());
+        || props.is_some_and(|p| sit_pointed_props(p, scripted_or_touch));
     if sit_pointed && !world.agent.is_sitting() {
         actions.push(TipAction::Sit(prim_id, s.point));
     }
+    // Sit first (Buy keeps first place on a for-sale object), Touch last:
+    // the pill's first button is the one-click answer, Touch stays for the
+    // script's own menu (pose adjustment and the like).
+    let is_for_sale = sale.is_some();
+    actions.sort_by_key(|a| match a {
+        TipAction::Sit(..) if !is_for_sale => 0,
+        TipAction::Buy(_) => 1,
+        TipAction::Pay(_) => 2,
+        TipAction::Sit(..) => 3,
+        TipAction::Touch(_) => 4,
+        _ => 5,
+    });
     let prims = crate::build::family(world, root).len();
     let position = crate::scene::Scene::object_transform(world, root, Instant::now(), 0).map(|xf| xf.0);
     // handleTooltipObject: no position line under @showloc (the distance stays)

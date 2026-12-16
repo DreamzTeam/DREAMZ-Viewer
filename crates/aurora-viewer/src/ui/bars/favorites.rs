@@ -22,8 +22,14 @@
 //! (menu_favorites.xml, LLFavoritesBarCtrl::doToSelected). Firestorm shows
 //! its favourites as one bar of buttons under the navigation bar
 //! (LLFavoritesBarCtrl); the menu and the grid are Aurora's.
+//!
+//! DREAMZ: the bar keeps that top structure (a row under the islands) but
+//! wears Firestorm's organised box look, not Aurora's floating pills:
+//! every favourite is a square-cornered bordered box, thumbnail and name
+//! inside, names capped and cut so the row stays tidy; the menu rows and
+//! grid tiles take the same square boxes so all three ways match.
 
-use super::islands::{GAP, ICON, PAD, SLOT, area, slot_face, slot_ink};
+use super::islands::{ICON, PAD, SLOT, area, slot_face, slot_ink};
 use super::{BarAction, paint_icon};
 use crate::settings::FavoritesAccess;
 use crate::theme::Palette;
@@ -163,6 +169,21 @@ fn badge(ui: &egui::Ui, p: &Palette, rect: Rect, rating: &str) {
     if !rating.is_empty() {
         crate::ui::widgets::paint_maturity_badge(ui.painter(), p, rating, rect, crate::ui::widgets::inner_radius(ui.visuals()));
     }
+}
+
+/// DREAMZ square box look (Firestorm's favourites bar): near-square
+/// corners and a visible border on every box, at rest as well as hovered,
+/// so the row reads as organised boxes instead of floating pills.
+fn box_radius() -> egui::CornerRadius {
+    egui::CornerRadius::same(2)
+}
+
+fn box_face(ui: &egui::Ui, p: &Palette, rect: Rect, hot: bool) {
+    let fill = if hot { p.raised } else { p.raised.gamma_multiply(0.55) };
+    ui.painter().rect_filled(rect, box_radius(), fill);
+    let edge = if hot { p.violet_light.gamma_multiply(0.85) } else { p.ink.gamma_multiply(0.22) };
+    ui.painter()
+        .rect_stroke(rect, box_radius(), egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
 }
 
 fn semibold(ui: &egui::Ui, size: f32) -> FontId {
@@ -389,7 +410,8 @@ fn menu_row(
 ) -> Rect {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click_and_drag());
     let hot = !dragging && ui.rect_contains_pointer(rect);
-    let radius = ui.visuals().window_corner_radius;
+    let radius = box_radius();
+    box_face(ui, p, rect, hot);
     if hot {
         ui.painter().rect_filled(rect, radius, p.violet.gamma_multiply(0.35));
     } else if added {
@@ -580,7 +602,13 @@ const CARET: f32 = 12.0;
 /// Height of the row of favourites (F2) and its gap under the islands.
 pub const ROW_HEIGHT: f32 = 34.0;
 const PILL_H: f32 = 26.0;
-const PILL_THUMB: f32 = 16.0;
+const PILL_THUMB: f32 = 18.0;
+/// Longest name a box shows before it is cut with "…": one very long
+/// landmark name must not push the organised row apart (Firestorm caps
+/// its favourites buttons the same way).
+const BOX_NAME_MAX: f32 = 132.0;
+/// Gap between two boxes of the row: tight and even, like Firestorm's bar.
+const BOX_GAP: f32 = 4.0;
 
 /// Placement shared by the glass-island and Classic top bars.
 pub fn row_bounds(under: Rect, folded: bool) -> Rect {
@@ -598,7 +626,7 @@ fn pill_width(ui: &egui::Ui, fav: &Favorite) -> f32 {
         .layout_no_wrap(fav.name.clone(), FontId::proportional(12.0), Color32::PLACEHOLDER)
         .size()
         .x;
-    5.0 + PILL_THUMB + 6.0 + w.ceil() + 9.0
+    4.0 + PILL_THUMB + 6.0 + w.ceil().min(BOX_NAME_MAX) + 8.0
 }
 
 /// The row of favourites under the place island (F2): one pill per
@@ -622,7 +650,7 @@ pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: 
             }
             let slot = rect.shrink2(Vec2::new(PAD, (ROW_HEIGHT - PILL_H) / 2.0));
             let resp = ui.interact(slot, Id::unique("bars_favorites_unfold"), Sense::click());
-            slot_face(ui, p, slot, resp.hovered(), false);
+            box_face(ui, p, slot, resp.hovered());
             let ink = slot_ink(p, resp.hovered(), true);
             let icon = Rect::from_center_size(Pos2::new(slot.left() + 6.0 + ICON / 2.0, slot.center().y), Vec2::splat(ICON));
             paint_icon(ui, icons, "bookmarks-filled", icon, ICON, ink);
@@ -645,7 +673,7 @@ pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: 
         let cy = rect.center().y;
         let fold = Rect::from_min_size(Pos2::new(rect.right() - PAD - SLOT, cy - PILL_H / 2.0), Vec2::new(SLOT, PILL_H));
         let r = ui.interact(fold, Id::unique("bars_favorites_fold"), Sense::click());
-        slot_face(ui, p, fold, r.hovered(), false);
+        box_face(ui, p, fold, r.hovered());
         paint_icon(
             ui,
             icons,
@@ -681,17 +709,17 @@ pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: 
                     .x
                 + 6.0
         };
-        let end = fold.left() - GAP;
+        let end = fold.left() - BOX_GAP;
         let widths: Vec<f32> = view.list.iter().map(|f| pill_width(ui, f)).collect();
-        let total: f32 = widths.iter().sum::<f32>() + GAP * widths.len().saturating_sub(1) as f32;
+        let total: f32 = widths.iter().sum::<f32>() + BOX_GAP * widths.len().saturating_sub(1) as f32;
         let fits = if x + total <= end {
             view.list.len()
         } else {
             let mut n = 0;
             let mut used = 0.0;
             while n < widths.len() {
-                let next = used + widths[n] + if n > 0 { GAP } else { 0.0 };
-                if x + next + GAP + more_w(view.list.len() - n - 1) > end {
+                let next = used + widths[n] + if n > 0 { BOX_GAP } else { 0.0 };
+                if x + next + BOX_GAP + more_w(view.list.len() - n - 1) > end {
                     break;
                 }
                 used = next;
@@ -703,18 +731,18 @@ pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: 
         let mut rects = Vec::with_capacity(fits);
         for (i, fav) in view.list.iter().take(fits).enumerate() {
             let pill = Rect::from_min_size(Pos2::new(x, cy - PILL_H / 2.0), Vec2::new(widths[i], PILL_H));
-            x = pill.right() + GAP;
+            x = pill.right() + BOX_GAP;
             rects.push((i, pill));
             let resp = ui.interact(pill, Id::unique(("bars_favorites_pill", fav.item)), Sense::click_and_drag());
             let moving = egui::DragAndDrop::payload::<Dragged>(ui.ctx()).is_some_and(|d| d.target.item() == Some(fav.item));
             let hot = !dragging && resp.hovered();
-            slot_face(ui, p, pill, hot, false);
+            box_face(ui, p, pill, hot);
             let alpha = if moving { 0.35 } else { 1.0 };
-            let t = Rect::from_min_size(Pos2::new(pill.left() + 5.0, cy - PILL_THUMB / 2.0), Vec2::splat(PILL_THUMB));
+            let t = Rect::from_min_size(Pos2::new(pill.left() + 4.0, cy - PILL_THUMB / 2.0), Vec2::splat(PILL_THUMB));
             let mut faded = ui.new_child(egui::UiBuilder::new().max_rect(pill));
             faded.multiply_opacity(alpha);
-            thumb(&faded, p, icons, t, fav, crate::ui::widgets::inner_radius(ui.visuals()));
-            let name = faded.painter().layout_no_wrap(fav.name.clone(), FontId::proportional(12.0), p.ink);
+            thumb(&faded, p, icons, t, fav, box_radius());
+            let name = cut(&faded, &fav.name, FontId::proportional(12.0), p.ink, BOX_NAME_MAX);
             crate::ui::widgets::paint_ink_left(faded.painter(), name, Pos2::new(t.right() + 6.0, cy), p.ink);
             if resp.drag_started() {
                 drag_source(&resp, fav);
@@ -747,7 +775,7 @@ pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: 
             let more = Rect::from_min_size(Pos2::new(x, cy - PILL_H / 2.0), Vec2::new(more_w(n), PILL_H));
             let resp = ui.interact(more, Id::unique("bars_favorites_more"), Sense::click());
             let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
-            slot_face(ui, p, more, resp.hovered() || open, false);
+            box_face(ui, p, more, resp.hovered() || open);
             let ink = slot_ink(p, resp.hovered() || open, true);
             let icon = Rect::from_center_size(Pos2::new(more.left() + 6.0 + ICON / 2.0, cy), Vec2::splat(ICON));
             paint_icon(ui, icons, "chevrons-right", icon, ICON, ink);
@@ -828,10 +856,8 @@ pub fn grid_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, view: &View, out
                     rects.push((i, tile));
                     let resp = ui.interact(tile, Id::unique(("bars_favorites_tile", fav.item)), Sense::click_and_drag());
                     let hot = !dragging && resp.hovered();
-                    let radius = ui.visuals().window_corner_radius;
-                    if hot {
-                        ui.painter().rect_filled(tile, radius, p.raised);
-                    }
+                    let radius = box_radius();
+                    box_face(ui, p, tile, hot);
                     let picture = Rect::from_min_size(tile.min + Vec2::splat(4.0), Vec2::new(TILE.x - 8.0, 62.0));
                     thumb(ui, p, icons, picture, fav, radius);
                     badge(

@@ -15,13 +15,16 @@
 
 //! Loading (after login) and teleport screens: the DREAMZ presentation.
 //! The luxury logo-style backdrop art (or the last view blurred, when that setting is
-//! on) stays visible behind a centred round butterfly logo with a
-//! breathing glow, twinkling diamond sparkles and fluttering butterflies,
-//! the script wordmark, the place being loaded with what is known of it
-//! (classification, arrival point, residents, its world map tile), and
-//! progress as a jeweled bar whose diamond gems light up as it fills.
-//! No Aurora line of light. Animation is capped at ~20 fps and freezes
-//! to a still, lit frame under Reduce animations, so load-in stays fast.
+//! on) stays visible behind a glass card at the top naming the place
+//! being loaded (the last location on login, the destination on a
+//! teleport) with what is known of it (classification, arrival point,
+//! residents, its world map tile), a smaller centred round butterfly
+//! logo with a breathing glow, twinkling diamond sparkles and fluttering
+//! butterflies, the script wordmark, and — where Aurora put its line of
+//! light along the bottom — a wide bottom strip whose row of diamond
+//! gems lights up as loading fills. No Aurora line of light. Animation
+//! is capped at ~20 fps and freezes to a still, lit frame under Reduce
+//! animations, so load-in stays fast.
 
 use crate::theme::Palette;
 use aurora_i18n::UiUpper;
@@ -369,9 +372,11 @@ fn jeweled_bar(painter: &egui::Painter, p: &Palette, track: Rect, fraction: Opti
         let gloss = Rect::from_min_size(fill.min, Vec2::new(fill.width(), fill.height() * 0.45));
         gradient_rect(&clipped, gloss, p.ink.gamma_multiply(0.35 * a), Color32::TRANSPARENT, false);
     }
-    const GEMS: usize = 21;
-    for i in 0..GEMS {
-        let u = i as f32 / (GEMS - 1) as f32;
+    // a wider track (the bottom strip) carries more diamonds, so the
+    // row reads as a line of gems rather than a sparse dotted bar
+    let gems = ((track.width() / 34.0) as usize).clamp(21, 41);
+    for i in 0..gems {
+        let u = i as f32 / (gems - 1) as f32;
         let at = Pos2::new(track.left() + 12.0 + u * (track.width() - 24.0), track.center().y);
         let lit = at.x <= fill.right() && fill.width() >= 2.0;
         if lit {
@@ -443,10 +448,12 @@ fn chip(painter: &egui::Painter, p: &Palette, at: Pos2, k: f32, lead: Lead, text
     width
 }
 
-/// The shared DREAMZ banner over `screen`: centred round logo, script
-/// wordmark, place, jeweled progress, facts. Painted by hand so
-/// everything fades with `alpha`. Returns the point facing the brand
-/// at the top right (for an optional button).
+/// The shared DREAMZ banner over `screen`: the place in a glass card
+/// at the top over the backdrop art, a smaller centred round logo and
+/// script wordmark, and the diamond progress in a wide strip along
+/// the bottom. Painted by hand so everything fades with `alpha`.
+/// Returns the point facing the brand at the top right (for an
+/// optional button).
 #[allow(clippy::too_many_arguments)]
 fn banner(
     ctx: &egui::Context,
@@ -469,22 +476,121 @@ fn banner(
     let radius = ctx.global_style().visuals.window_corner_radius;
     let centre_x = screen.center().x;
 
-    // a soft dark pool behind the centred stack, so the backdrop stays
-    // visible around it while every word stays readable
+    // a soft dark pool behind the centred logo, so the cute backdrop
+    // stays visible around it (and behind the top card) while every
+    // word stays readable
     let pool = Rect::from_center_size(
-        Pos2::new(centre_x, screen.top() + screen.height() * 0.52),
-        Vec2::new((760.0 * k).min(screen.width() * 0.94), screen.height() * 0.92),
+        Pos2::new(centre_x, screen.top() + screen.height() * 0.46),
+        Vec2::new((680.0 * k).min(screen.width() * 0.9), screen.height() * 0.72),
     );
-    super::aurora_bg::radial_glow(painter, pool.center(), pool.width() * 0.52, p.navy, 0.62 * a);
+    super::aurora_bg::radial_glow(painter, pool.center(), pool.width() * 0.52, p.navy, 0.55 * a);
 
     // twinkling diamond sparkles, falling diamonds and flying
     // butterflies over the logo-style backdrop
-    super::login::dreamz_sparkles(painter, screen, t, 64, a);
+    super::login::dreamz_sparkles(painter, screen, t, 48, a);
     super::login::dreamz_animated_overlay(painter, screen, t, a);
 
-    // the round butterfly logo, breathing glow and jewel rings
-    let logo_size = (176.0 * k).min(screen.height() * 0.27).min(screen.width() * 0.42);
-    let logo_centre = Pos2::new(centre_x, screen.top() + screen.height() * 0.285);
+    // the place being loaded, in a glass card at the top: label, the
+    // last location / destination written large, and its fact chips
+    let mut facts: Vec<(Lead, String)> = Vec::new();
+    if let Some((letter, bg, fg)) = super::widgets::maturity_style(p, place.maturity) {
+        facts.push((Lead::Letter(letter, bg, fg), place.maturity.to_owned()));
+    }
+    if !place.position.is_empty() {
+        facts.push((Lead::Icon("map-pin-filled"), place.position.to_owned()));
+    }
+    if let Some(count) = place.residents {
+        facts.push((Lead::Icon("users"), aurora_i18n::tr!("loading-residents", count = count)));
+    }
+    if !label.is_empty() || !name.is_empty() {
+        let card_width = (720.0 * k).min(screen.width() * 0.86);
+        let mut card_height = 22.0 * k;
+        if !label.is_empty() {
+            card_height += 20.0 * k;
+        }
+        if !name.is_empty() {
+            card_height += 46.0 * k;
+        }
+        if !facts.is_empty() {
+            card_height += 36.0 * k;
+        }
+        let card = Rect::from_center_size(
+            Pos2::new(centre_x, screen.top() + 26.0 * k + card_height * 0.5),
+            Vec2::new(card_width, card_height),
+        );
+        let glass = Color32::from_rgba_unmultiplied(p.navy.r(), p.navy.g(), p.navy.b(), 150);
+        painter.rect_filled(card, radius, glass.gamma_multiply(a));
+        painter.rect_stroke(
+            card,
+            radius,
+            egui::Stroke::new(1.0, p.violet_light.gamma_multiply(0.55 * a)),
+            egui::StrokeKind::Inside,
+        );
+        // little diamonds on the card corners, twinkling
+        for (i, at) in [card.left_top(), card.right_top(), card.left_bottom(), card.right_bottom()]
+            .into_iter()
+            .enumerate()
+        {
+            let tw = 0.5 + 0.5 * (t * 2.4 + i as f32 * 1.9).sin();
+            gem(
+                painter,
+                at,
+                (4.0 + 1.4 * tw) * k,
+                if i % 2 == 0 { p.ink } else { p.teal }.gamma_multiply(a),
+                egui::Stroke::new(1.0, p.violet.gamma_multiply(a)),
+            );
+        }
+        let mut y = card.top() + 12.0 * k;
+        if !label.is_empty() {
+            let accent = p.violet_light.gamma_multiply(a);
+            let mut job = egui::text::LayoutJob::default();
+            job.append(
+                &label.ui_upper(),
+                0.0,
+                egui::TextFormat {
+                    font_id: egui::FontId::proportional(11.5 * k),
+                    color: accent,
+                    extra_letter_spacing: 1.6 * k,
+                    ..Default::default()
+                },
+            );
+            let galley = painter.layout_job(job);
+            painter.galley(Pos2::new(centre_x - galley.size().x / 2.0, y), galley.clone(), accent);
+            y += galley.size().y + 4.0 * k;
+        }
+        if !name.is_empty() {
+            let ink = p.ink.gamma_multiply(a);
+            let room = (card_width - 48.0 * k).max(160.0);
+            let mut size = 34.0 * k;
+            let mut galley = painter.layout_no_wrap(name.to_owned(), egui::FontId::proportional(size), ink);
+            if galley.size().x > room {
+                size = (size * room / galley.size().x).max(19.0 * k);
+                galley = painter.layout_no_wrap(name.to_owned(), egui::FontId::proportional(size), ink);
+            }
+            painter.galley(Pos2::new(centre_x - galley.size().x / 2.0, y), galley.clone(), ink);
+            y += galley.size().y + 8.0 * k;
+        }
+        if !facts.is_empty() {
+            // measure first (chip widths follow the same arithmetic), then centre
+            let widths: Vec<f32> = facts
+                .iter()
+                .map(|(_, text)| {
+                    let galley = painter.layout_no_wrap(text.clone(), egui::FontId::proportional(12.5 * k), p.ink);
+                    8.0 * k + 14.0 * k + 6.0 * k + galley.size().x + 8.0 * k
+                })
+                .collect();
+            let total: f32 = widths.iter().sum::<f32>() + 6.0 * k * (facts.len() - 1) as f32;
+            let mut x = centre_x - total / 2.0;
+            for ((lead, text), width) in facts.into_iter().zip(widths) {
+                chip(painter, p, Pos2::new(x, y), k, lead, &text, a, radius);
+                x += width + 6.0 * k;
+            }
+        }
+    }
+
+    // the round butterfly logo, smaller now, breathing glow and jewel rings
+    let logo_size = (128.0 * k).min(screen.height() * 0.19).min(screen.width() * 0.34);
+    let logo_centre = Pos2::new(centre_x, screen.top() + screen.height() * 0.42);
     let breathe = 0.5 + 0.5 * (t * 1.1).sin();
     super::aurora_bg::radial_glow(
         painter,
@@ -548,9 +654,9 @@ fn banner(
     }
 
     // script wordmark under the logo, silver into electric blue
-    let mut y = logo_centre.y + logo_size * 0.5 + 30.0 * k;
+    let mut y = logo_centre.y + logo_size * 0.5 + 22.0 * k;
     let family = super::fonts::script(ctx).unwrap_or(egui::FontFamily::Proportional);
-    let script_size = 62.0 * k;
+    let script_size = 48.0 * k;
     let mut job = egui::text::LayoutJob::default();
     for (text, color) in [("Dreamz ", p.ink), ("Viewer", p.violet_light)] {
         job.append(
@@ -576,7 +682,7 @@ fn banner(
     y += wordmark.size().y + 2.0 * k;
     let tagline = painter.layout_no_wrap(
         "Your World. Your Vision.".to_owned(),
-        egui::FontId::new(27.0 * k, family),
+        egui::FontId::new(22.0 * k, family),
         p.violet_pale.gamma_multiply(a),
     );
     painter.galley(
@@ -584,46 +690,25 @@ fn banner(
         tagline.clone(),
         p.violet_pale.gamma_multiply(a),
     );
-    y += tagline.size().y + 16.0 * k;
 
-    // where we are going: label, then the place written large
-    if !label.is_empty() {
-        let accent = p.violet_light.gamma_multiply(a);
-        let mut job = egui::text::LayoutJob::default();
-        job.append(
-            &label.ui_upper(),
-            0.0,
-            egui::TextFormat {
-                font_id: egui::FontId::proportional(11.5 * k),
-                color: accent,
-                extra_letter_spacing: 1.6 * k,
-                ..Default::default()
-            },
-        );
-        let galley = painter.layout_job(job);
-        painter.galley(Pos2::new(centre_x - galley.size().x / 2.0, y), galley.clone(), accent);
-        y += galley.size().y + 4.0 * k;
-    }
-    if !name.is_empty() {
-        let ink = p.ink.gamma_multiply(a);
-        let room = (screen.width() * 0.8).max(160.0);
-        let mut size = 36.0 * k;
-        let mut galley = painter.layout_no_wrap(name.to_owned(), egui::FontId::proportional(size), ink);
-        if galley.size().x > room {
-            size = (size * room / galley.size().x).max(20.0 * k);
-            galley = painter.layout_no_wrap(name.to_owned(), egui::FontId::proportional(size), ink);
-        }
-        painter.galley(Pos2::new(centre_x - galley.size().x / 2.0, y), galley.clone(), ink);
-        y += galley.size().y + 14.0 * k;
-    }
-
-    // progress: the jeweled bar, gems lighting as it fills
-    let bar_width = (600.0 * k).min(screen.width() * 0.78);
-    let track = Rect::from_center_size(Pos2::new(centre_x, y + 11.0 * k), Vec2::new(bar_width, 22.0 * k));
-    jeweled_bar(painter, p, track, fraction, t, a);
-    y = track.bottom() + 12.0 * k;
-
-    // figures and stage, one cute centred line
+    // progress along the bottom, where Aurora put its line of light:
+    // a wide glass strip holding the figures/stage line and a row of
+    // diamonds that light up as loading fills
+    let strip_width = (1100.0 * k).min(screen.width() - margin * 1.2);
+    let strip_height = 78.0 * k;
+    let strip = Rect::from_center_size(
+        Pos2::new(centre_x, screen.bottom() - 30.0 * k - strip_height * 0.5),
+        Vec2::new(strip_width, strip_height),
+    );
+    let glass = Color32::from_rgba_unmultiplied(p.navy.r(), p.navy.g(), p.navy.b(), 165);
+    painter.rect_filled(strip, radius, glass.gamma_multiply(a));
+    painter.rect_stroke(
+        strip,
+        radius,
+        egui::Stroke::new(1.0, p.violet_light.gamma_multiply(0.55 * a)),
+        egui::StrokeKind::Inside,
+    );
+    // figures and stage, one cute centred line inside the strip
     let mut line = String::new();
     if let Some(f) = fraction {
         line.push_str(&aurora_i18n::number_text(&format!("{:.0}", f.clamp(0.0, 1.0) * 100.0)));
@@ -638,46 +723,24 @@ fn banner(
     if !line.is_empty() {
         let muted = p.violet_pale.gamma_multiply(a);
         let galley = painter.layout_no_wrap(line, egui::FontId::proportional(13.5 * k), muted);
-        painter.galley(Pos2::new(centre_x - galley.size().x / 2.0, y), galley.clone(), muted);
-        y += galley.size().y + 14.0 * k;
+        painter.galley(
+            Pos2::new(centre_x - galley.size().x / 2.0, strip.top() + 10.0 * k),
+            galley.clone(),
+            muted,
+        );
     }
+    let track = Rect::from_center_size(
+        Pos2::new(centre_x, strip.bottom() - 24.0 * k),
+        Vec2::new(strip_width - 36.0 * k, 24.0 * k),
+    );
+    jeweled_bar(painter, p, track, fraction, t, a);
 
-    // facts of the place, as centred chips
-    let mut facts: Vec<(Lead, String)> = Vec::new();
-    if let Some((letter, bg, fg)) = super::widgets::maturity_style(p, place.maturity) {
-        facts.push((Lead::Letter(letter, bg, fg), place.maturity.to_owned()));
-    }
-    if !place.position.is_empty() {
-        facts.push((Lead::Icon("map-pin-filled"), place.position.to_owned()));
-    }
-    if let Some(count) = place.residents {
-        facts.push((Lead::Icon("users"), aurora_i18n::tr!("loading-residents", count = count)));
-    }
-    if !facts.is_empty() && y + 24.0 * k < screen.bottom() - margin * 0.4 {
-        // measure first (chip widths follow the same arithmetic), then centre
-        let widths: Vec<f32> = facts
-            .iter()
-            .map(|(_, text)| {
-                let galley = painter.layout_no_wrap(text.clone(), egui::FontId::proportional(12.5 * k), p.ink);
-                8.0 * k + 14.0 * k + 6.0 * k + galley.size().x + 8.0 * k
-            })
-            .collect();
-        let total: f32 = widths.iter().sum::<f32>() + 6.0 * k * (facts.len() - 1) as f32;
-        let mut x = centre_x - total / 2.0;
-        for ((lead, text), width) in facts.into_iter().zip(widths) {
-            chip(painter, p, Pos2::new(x, y), k, lead, &text, a, radius);
-            x += width + 6.0 * k;
-        }
-    }
-
-    // bottom right: the region on the world map, in a jewel frame
+    // right, above the bottom strip: the region on the world map, in
+    // a jewel frame
     if let Some(tile) = place.tile {
         let [w, h] = tile.size();
         let (size, uv) = map_frame(w, h, 104.0 * k);
-        let rect = Rect::from_min_size(
-            Pos2::new(screen.right() - margin - size.x, screen.bottom() - margin * 0.8 - size.y),
-            size,
-        );
+        let rect = Rect::from_min_size(Pos2::new(screen.right() - margin - size.x, strip.top() - 14.0 * k - size.y), size);
         let mut shadow = ctx.global_style().visuals.window_shadow;
         shadow.color = shadow.color.gamma_multiply(a);
         painter.add(shadow.as_shape(rect, radius));

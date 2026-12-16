@@ -85,7 +85,12 @@ impl SwitchFollow {
         if self.seen.is_some_and(|seen| seen != *on) {
             self.changed = Some(now_ms);
         }
+        // DREAMZ .13: another (possibly older) viewer must not switch
+        // the pause back ON here -- that re-enabled the click-away
+        // pause after the v57 migration turned it off. Following OFF
+        // still works; turning it on is this window's own choice.
         if let Some(n) = newest
+            && !n.on
             && n.changed_ms > self.changed.unwrap_or(0)
         {
             if *on != n.on {
@@ -562,15 +567,16 @@ mod tests {
         // a sees its own change back from b: nothing moves
         assert_eq!(a.frame(&mut a_on, from_a, 24), from_a);
         assert!(!a_on);
-        // turned on again in b later: a follows
+        // DREAMZ .13: turned on again in b later: a does NOT follow --
+        // another viewer cannot re-enable the click-away pause here
         b_on = true;
         let from_b = b.frame(&mut b_on, from_a, 30);
         a.frame(&mut a_on, from_b, 32);
-        assert!(a_on);
-        // a viewer started later from an old file takes the newest change
+        assert!(!a_on);
+        // a viewer started later from an old file likewise stays off
         let mut c = SwitchFollow::default();
         let mut c_on = false;
-        assert_eq!(c.frame(&mut c_on, from_b, 40), from_b);
-        assert!(c_on);
+        c.frame(&mut c_on, from_b, 40);
+        assert!(!c_on);
     }
 }

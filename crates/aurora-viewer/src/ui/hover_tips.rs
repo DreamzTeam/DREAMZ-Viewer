@@ -126,7 +126,9 @@ pub fn quick_pill(ctx: &egui::Context, p: &Palette, tip: &Tip, anchor: Pos2) -> 
                             }
                             _ => a.label().to_owned(),
                         };
-                        let kind = if matches!(a, TipAction::Buy(_)) {
+                        // the first button is the one-click answer (Sit on
+                        // furniture, Buy on a vendor): it carries the accent
+                        let kind = if matches!(a, TipAction::Buy(_) | TipAction::Sit(..)) && tip.actions.first() == Some(a) {
                             ActionKind::Primary
                         } else {
                             ActionKind::Flat

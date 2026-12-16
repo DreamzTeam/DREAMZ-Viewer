@@ -31,8 +31,12 @@ guaranteed response time. This is a small, early-development project.
 - Builds are **unsigned**, so Windows SmartScreen may warn on first run:
   choose **More info → Run anyway** only for a download you got from the
   releases page above.
-- **Updates are manual.** The viewer does not update itself; download a
-  newer release from the same page when one is published.
+- **Updates:** DREAMZ checks this repository's GitHub releases at
+  launch (and at the Preferences interval) and shows a 💎 notice when a
+  new version is out. Click Update to download it — the checksum is
+  verified — then confirm to run the installer; nothing installs
+  silently or by force. Manual downloads from the same page always work
+  too.
 
 ## Early development warning
 

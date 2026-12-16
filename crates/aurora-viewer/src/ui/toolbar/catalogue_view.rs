@@ -87,6 +87,7 @@ pub(super) fn category(command: &str) -> Category {
         | "resync_animations"
         | "stop_animations"
         | "appearance"
+        | "closet"
         | "profile"
         | "avatar"
         | "avatar_studio"
@@ -106,8 +107,8 @@ pub(super) fn category(command: &str) -> Category {
         | "money_tracker"
         | "experiences"
         | "gestures" => Avatar,
-        "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
-        | "defaultchatbar" | "bar_chat" | "conversation_log" | "discord" => Communication,
+        "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "groups_notices"
+        | "voice" | "defaultchatbar" | "bar_chat" | "conversation_log" | "discord" => Communication,
         "home" | "location_bar" | "places" | "favorites" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history"
         | "landmark_here" | "search" | "destinations" | "regiontracker" | "areasearch" | "webbrowser" => World,
         "inventory"
@@ -273,6 +274,8 @@ fn primary(command: &str) -> bool {
             | "inventory"
             | "gestures"
             | "appearance"
+            | "closet"
+            | "groups_notices"
             | "search"
             | "places"
             | "snapshot"
@@ -398,7 +401,7 @@ mod tests {
         let tiles = entries(&Layout::default(), &ToolbarSettings::default(), &Default::default());
         let main: Vec<_> = tiles.iter().filter(|tile| tile.in_view(false, "")).collect();
         assert!(
-            (20..=50).contains(&main.len()),
+            (20..=55).contains(&main.len()),
             "the first view should stay manageable: {}",
             main.len()
         );
@@ -406,6 +409,15 @@ mod tests {
             assert_ne!(tile.in_view(false, ""), tile.in_view(true, ""));
         }
         assert!(main.iter().any(|tile| tile.button.command == "inventory"));
+        // DREAMZ everyday buttons sit in Main under their sections, not
+        // buried in Custom/Advanced where they are hard to find.
+        let closet = main.iter().find(|tile| tile.button.command == "closet").expect("closet in Main");
+        assert_eq!(closet.category, Category::Avatar);
+        let groups = main
+            .iter()
+            .find(|tile| tile.button.command == "groups_notices")
+            .expect("groups_notices in Main");
+        assert_eq!(groups.category, Category::Communication);
         let debug = tiles
             .iter()
             .find(|tile| tile.button.command == "settings_debug")

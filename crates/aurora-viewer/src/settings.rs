@@ -2557,7 +2557,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 57;
+const SETTINGS_VERSION: u32 = 58;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -4378,6 +4378,18 @@ impl Settings {
             // darkened the world behind) and the unfocused frame cap go
             // off once for existing profiles; both switches stay in
             // Preferences > Graphics for whoever wants them back.
+            self.background_gpu_pause = false;
+            self.background_fps_cap = false;
+        }
+        if self.settings_version < 58 {
+            // DREAMZ .13, again: .12 still paused for Kela when she
+            // clicked to her browser. The busy-pause switch follows the
+            // newest change in any viewer window (instances.rs), so an
+            // older viewer still running could switch it back on after
+            // v57; and the past-VRAM-budget pause ignored the switch.
+            // Both switches go off once more, and from .13 neither
+            // pause nor the background cap applies to a window that is
+            // merely unfocused but visible -- only minimised/occluded.
             self.background_gpu_pause = false;
             self.background_fps_cap = false;
         }
@@ -8027,14 +8039,15 @@ mod tests {
             ..Settings::default()
         };
         assert!(!old.sanitized().background_fps_cap);
-        // a limit chosen by hand stays
+        // v57/v58 turn the cap off for every existing profile, even a
+        // limit chosen by hand: clicking away must keep moving
         let chosen = Settings {
             settings_version: 53,
             background_fps_cap: true,
             background_fps_limit: 10,
             ..Settings::default()
         };
-        assert!(chosen.sanitized().background_fps_cap);
+        assert!(!chosen.sanitized().background_fps_cap);
         // switched off after the migration: kept
         let off = Settings {
             background_fps_cap: false,

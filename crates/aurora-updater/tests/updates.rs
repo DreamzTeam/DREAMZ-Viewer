@@ -275,6 +275,7 @@ fn release(server: &Server, size: usize, name: &str, path: &str, sha256: [u8; 32
             size: size as u64,
             browser_download_url: format!("{}{path}", server.base),
         }),
+        installer: name.ends_with("-setup.exe"),
         sha256: Some(sha256),
     }
 }

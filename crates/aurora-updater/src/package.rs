@@ -1,5 +1,6 @@
-//! Verify the SHA-256 the release signed (`signature`, checked by
-//! `feed::Source::check`) before extracting into an empty sibling.
+//! Verify the SHA-256 from the release's checksum sidecar (checked by
+//! `feed::Source::check`) before extracting into an empty sibling, or
+//! before a downloaded Windows setup.exe may be launched.
 //! Archive names are validated for Windows even when the tests run elsewhere:
 //! a ZIP for the Windows package, a tar.gz for the Linux one.
 
@@ -77,7 +78,7 @@ pub async fn download(
     cancel.check().map_err(|_| Failure::Network)?;
     let client = source.client().map_err(|e| failure(Failure::Network, e))?;
     let archive = release.archive.as_ref().ok_or(Failure::Unsupported)?;
-    // signed: `Source::check` checked it against the release keys
+    // `Source::check` read it from the release's `.sha256` sidecar
     let expected = release.sha256.ok_or(Failure::Unsupported)?;
     let format = Format::of(&archive.name).ok_or(Failure::Unsupported)?;
     let path = work.join(format.file());
@@ -94,6 +95,49 @@ pub async fn download(
         .await
         .map_err(|e| failure(Failure::Package, e.into()))?
         .map_err(|e| failure(Failure::Package, e))
+}
+
+/// Download the Windows setup.exe of `release` into `dir` (created if
+/// needed), verifying its size and SHA-256 against the release checksum.
+/// Returns the installer's path; launching it is the caller's decision,
+/// made only after the user confirms. An existing file of the same name
+/// is replaced only after the new download verifies (`.part` first).
+pub async fn download_installer(
+    source: &Source,
+    release: &Release,
+    dir: &Path,
+    cancel: &Cancel,
+    progress: impl Fn(Progress) + Send + Sync + 'static,
+) -> std::result::Result<PathBuf, Failure> {
+    cancel.check().map_err(|_| Failure::Network)?;
+    let archive = release.archive.as_ref().ok_or(Failure::Unsupported)?;
+    ensure_installer_name(&archive.name)?;
+    let expected = release.sha256.ok_or(Failure::Unsupported)?;
+    let client = source.client().map_err(|e| failure(Failure::Network, e))?;
+    fs::create_dir_all(dir).map_err(|e| failure(Failure::Filesystem, e.into()))?;
+    let part = dir.join(format!("{}.part", archive.name));
+    let _ = fs::remove_file(&part);
+    let fetch = Fetch {
+        url: &archive.browser_download_url,
+        size: archive.size,
+        sha256: expected,
+    };
+    let result = fetch.to_file(source, &client, &part, cancel, &progress).await;
+    if let Err(e) = result {
+        let _ = fs::remove_file(&part);
+        return Err(e);
+    }
+    let path = dir.join(&archive.name);
+    let _ = fs::remove_file(&path);
+    fs::rename(&part, &path).map_err(|e| failure(Failure::Filesystem, e.into()))?;
+    Ok(path)
+}
+
+/// Only a plain `…-setup.exe` file name may be downloaded as an installer:
+/// no path, no other program.
+fn ensure_installer_name(name: &str) -> std::result::Result<(), Failure> {
+    let plain = !name.is_empty() && name.ends_with("-setup.exe") && !name.contains(['/', '\\', '\0']) && components(name).is_ok();
+    if plain { Ok(()) } else { Err(Failure::Unsupported) }
 }
 
 /// One archive to download: nothing is kept unless its size and SHA-256 match.
@@ -426,6 +470,19 @@ mod tests {
         assert_eq!(Format::TarGz.file(), "download.tar.gz");
     }
 
+    #[test]
+    fn only_a_plain_setup_exe_is_an_installer() {
+        assert!(ensure_installer_name("DREAMZ-Viewer-v0.1.0-dreamz.13-windows-x64-setup.exe").is_ok());
+        for name in [
+            "setup.exe",
+            "DREAMZ-Viewer.zip",
+            "../x-setup.exe",
+            "a/b-setup.exe",
+            "x-setup.exe.exe",
+        ] {
+            assert!(ensure_installer_name(name).is_err(), "{name}");
+        }
+    }
     #[test]
     fn windows_archive_paths() {
         assert!(components("Aurora/assets/character/a.llm").is_ok());

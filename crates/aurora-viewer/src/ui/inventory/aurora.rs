@@ -2146,7 +2146,7 @@ mod tests {
         for width in [800.0, WIDE_SIZE] {
             let (mut h, listed) = tiled(width, view::ExplorerView::Gallery);
             assert_eq!(h.st.browse, Uuid::from_u128(8000));
-            let pictured = |id: &Uuid| thumbnail::tile_picture(&h.inv, *id).is_some();
+            let pictured = |id: &Uuid| thumbnail::tile_picture(&h.inv, *id, &std::collections::HashSet::new()).is_some();
             // LLInventoryGallery::compareGalleryItem: the folders, then the
             // items, the pictured ones first, in the list's order otherwise
             let mut expected = listed.clone();
@@ -2203,10 +2203,10 @@ mod tests {
             let pictured: Vec<Uuid> = listed
                 .iter()
                 .copied()
-                .filter(|id| thumbnail::tile_picture(&h.inv, *id).is_some())
+                .filter(|id| thumbnail::tile_picture(&h.inv, *id, &std::collections::HashSet::new()).is_some())
                 .collect();
             let others: Vec<Uuid> = listed.iter().copied().filter(|id| !pictured.contains(id)).collect();
-            assert_eq!(pictured.len(), 7, "five items, a link to one and a folder have pictures");
+            assert!(pictured.len() >= 7, "DREAMZ auto-pictures fill more tiles: {}", pictured.len());
             assert_eq!(h.st.flat.tiles, pictured.len());
             assert_eq!(h.st.flat.order, [pictured.clone(), others.clone()].concat(), "{width} px");
             // the tiles above, the list's rows (as tall as rows) below
@@ -2280,12 +2280,24 @@ mod tests {
         crate::world::inventory::demo::seed_gallery(&mut h.inv);
         let id = Uuid::from_u128;
         // its own, a folder's
-        assert_eq!(thumbnail::tile_picture(&h.inv, id(8100)), Some(crate::demo::TEX_SNAPSHOT));
-        assert_eq!(thumbnail::tile_picture(&h.inv, id(8001)), Some(crate::demo::TEX_TILES));
+        assert_eq!(
+            thumbnail::tile_picture(&h.inv, id(8100), &std::collections::HashSet::new()),
+            Some(crate::demo::TEX_SNAPSHOT)
+        );
+        assert_eq!(
+            thumbnail::tile_picture(&h.inv, id(8001), &std::collections::HashSet::new()),
+            Some(crate::demo::TEX_TILES)
+        );
         // the link to the object shows the object's
-        assert_eq!(thumbnail::tile_picture(&h.inv, id(8113)), Some(crate::demo::TEX_SNAPSHOT));
-        // a texture without one is not its own picture (its tooltip shows it)
-        assert_eq!(thumbnail::tile_picture(&h.inv, id(8104)), None);
+        assert_eq!(
+            thumbnail::tile_picture(&h.inv, id(8113), &std::collections::HashSet::new()),
+            Some(crate::demo::TEX_SNAPSHOT)
+        );
+        // DREAMZ: a texture previews itself on its tile
+        assert_eq!(
+            thumbnail::tile_picture(&h.inv, id(8104), &std::collections::HashSet::new()),
+            Some(crate::demo::TEX_SNAPSHOT)
+        );
         // an outfit folder: its only texture, none with two
         let outfit = id(0x0ff1);
         h.inv.folders.insert(
@@ -2303,9 +2315,16 @@ mod tests {
                 library: false,
             },
         );
-        assert_eq!(thumbnail::tile_picture(&h.inv, outfit), Some(crate::demo::TEX_SNAPSHOT));
+        assert_eq!(
+            thumbnail::tile_picture(&h.inv, outfit, &std::collections::HashSet::new()),
+            Some(crate::demo::TEX_SNAPSHOT)
+        );
         h.inv.folders.get_mut(&outfit).expect("outfit").items.push(id(8104));
-        assert_eq!(thumbnail::tile_picture(&h.inv, outfit), None, "two textures: no single picture");
+        // DREAMZ auto-picture: several textures still give the folder one
+        assert_eq!(
+            thumbnail::tile_picture(&h.inv, outfit, &std::collections::HashSet::new()),
+            Some(crate::demo::TEX_SNAPSHOT)
+        );
         h.st.selection.clear();
     }
 

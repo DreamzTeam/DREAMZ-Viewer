@@ -155,9 +155,148 @@ pub enum Action {
     Revert,
 }
 
+/// How likely a texture is the *picture* of a product (the vendor ad a
+/// creator drops in the folder) rather than a working texture (alpha, UV,
+/// applier...). DREAMZ Closet auto-pictures: most items carry no assigned
+/// thumbnail, so tiles borrow the best-scoring picture nearby instead of
+/// showing a blank tile. `want` is the entry/folder name the picture is
+/// for; shared name words are the strongest signal after ad-like words.
+pub fn picture_score(name: &str, desc: &str, want: &str) -> i32 {
+    let name = name.to_lowercase();
+    let mut score = 0;
+    for (word, points) in [
+        ("vendor", 60),
+        ("poster", 60),
+        ("preview", 55),
+        ("picture", 50),
+        ("photo", 50),
+        ("snapshot", 50),
+        ("cover", 45),
+        ("thumbnail", 45),
+        ("advert", 45),
+        (" ad", 45),
+        ("ad ", 40),
+        ("pic", 35),
+        ("look", 25),
+        ("outfit", 25),
+        ("style", 20),
+        ("demo", 15),
+    ] {
+        if name.contains(word) {
+            score += points;
+        }
+    }
+    for (word, points) in [
+        ("alpha", -80),
+        ("mask", -70),
+        ("uv", -70),
+        ("template", -70),
+        ("applier", -70),
+        ("omega", -60),
+        ("bom", -60),
+        ("hud", -60),
+        ("unpack", -60),
+        ("specular", -60),
+        ("normal map", -60),
+        ("roughness", -60),
+        ("transparent", -50),
+        ("blank", -50),
+        ("instructions", -50),
+        ("readme", -50),
+        ("landmark", -50),
+        ("shadow", -40),
+        ("layer", -30),
+        ("resize", -30),
+        ("delete", -30),
+    ] {
+        if name.contains(word) {
+            score += points;
+        }
+    }
+    if desc.to_lowercase().contains("dreamz") {
+        score += 40;
+    }
+    let tokens = |text: &str| -> Vec<String> {
+        text.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| word.len() >= 4)
+            .map(str::to_owned)
+            .collect()
+    };
+    let wanted = tokens(want);
+    for word in tokens(&name) {
+        if wanted.contains(&word) {
+            score += 18;
+        }
+    }
+    score
+}
+
+/// The picture candidates inside a folder tree (fetched folders only,
+/// bounded: tiles ask every frame), best first: item thumbnails, then
+/// textures scored by `picture_score` against the folder's name.
+pub fn folder_pictures(inv: &Inventory, root: Uuid, max: usize) -> Vec<Uuid> {
+    let Some(top) = inv.folders.get(&root) else {
+        return Vec::new();
+    };
+    let want = top.info.name.clone();
+    let mut scored: Vec<(i32, usize, Uuid)> = Vec::new();
+    let mut todo = vec![(root, 0usize)];
+    let mut seen = HashSet::new();
+    let mut scanned = 0usize;
+    while let Some((id, depth)) = todo.pop() {
+        // Items already known are used whatever the fetch state (a cached
+        // folder lists them before its re-read); nothing is fetched for a
+        // picture.
+        let Some(folder) = inv.folders.get(&id).filter(|_| seen.insert(id)) else {
+            continue;
+        };
+        for item_id in &folder.items {
+            scanned += 1;
+            if scanned > 512 {
+                break;
+            }
+            let Some(item) = inv.items.get(item_id) else { continue };
+            let item = if item.asset_type == 24 {
+                inv.items.get(&item.asset_id).unwrap_or(item)
+            } else {
+                item
+            };
+            if !item.thumbnail.is_nil() {
+                scored.push((200 - depth as i32 * 10, scanned, item.thumbnail));
+            } else if item.asset_type == 0 && !item.asset_id.is_nil() {
+                let score = picture_score(&item.name, &item.desc, &want) - depth as i32 * 10;
+                scored.push((score, scanned, item.asset_id));
+            }
+        }
+        if depth < 4 {
+            todo.extend(folder.children.iter().map(|child| (*child, depth + 1)));
+        }
+    }
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    // A lone texture shows however it scores; among several, a clearly
+    // working texture (alpha/UV/HUD...) is not a product picture.
+    if scored.len() > 1 {
+        scored.retain(|(score, _, _)| *score > -40);
+    }
+    let mut pictures = Vec::new();
+    for (_, _, picture) in scored {
+        if !pictures.contains(&picture) {
+            pictures.push(picture);
+        }
+        if pictures.len() >= max {
+            break;
+        }
+    }
+    pictures
+}
+
 /// The picture of an outfit (LLOutfitGallery::refreshOutfit): the folder's
-/// thumbnail, else the first texture in it or linked from it, its subfolders
-/// included. Nil without one.
+/// thumbnail, else the best picture inside it (`folder_pictures`: the
+/// vendor/ad texture beats an alpha or applier texture, where the first
+/// texture found used to win). Nil without one. A lone texture still
+/// shows, however it scores; with several, a clearly-working texture
+/// (alpha/UV/HUD...) is not dressed up as the outfit's picture.
 pub fn outfit_image(inv: &Inventory, outfit: Uuid) -> Uuid {
     let Some(folder) = inv.folders.get(&outfit) else {
         return Uuid::nil();
@@ -165,25 +304,7 @@ pub fn outfit_image(inv: &Inventory, outfit: Uuid) -> Uuid {
     if !folder.info.thumbnail.is_nil() {
         return folder.info.thumbnail;
     }
-    let mut todo = vec![outfit];
-    let mut seen = HashSet::new();
-    while let Some(id) = todo.pop() {
-        let Some(folder) = inv.folders.get(&id).filter(|_| seen.insert(id)) else {
-            continue;
-        };
-        for item in folder.items.iter().filter_map(|id| inv.items.get(id)) {
-            let item = if item.asset_type == 24 {
-                inv.items.get(&item.asset_id).unwrap_or(item)
-            } else {
-                item
-            };
-            if item.asset_type == 0 && !item.asset_id.is_nil() {
-                return item.asset_id;
-            }
-        }
-        todo.extend(&folder.children);
-    }
-    Uuid::nil()
+    folder_pictures(inv, outfit, 1).first().copied().unwrap_or_default()
 }
 
 /// The HD pictures this viewer uploaded into an outfit's own folder

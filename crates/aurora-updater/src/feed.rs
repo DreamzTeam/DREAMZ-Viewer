@@ -9,13 +9,12 @@ use semver::Version;
 use serde::Deserialize;
 use std::time::Duration;
 
-/// DREAMZ: no release feed yet (self-update disabled, see
-/// `aurora-viewer/src/updater.rs::checks_enabled`). Empty on purpose: the
-/// upstream Aurora feed must never be polled, or DREAMZ could update
-/// itself into Aurora. Set these to the DREAMZ repository when it exists.
-pub const RELEASES: &str = "";
-pub const RELEASE_PAGE: &str = "";
-const DOWNLOADS: &str = "";
+/// DREAMZ: the only update feed is DREAMZ's own repository. The upstream
+/// Aurora feed must never be polled, or DREAMZ could update itself into
+/// Aurora; `validate_url` also pins every feed/asset URL to this repo.
+pub const RELEASES: &str = "https://api.github.com/repos/DreamzTeam/DREAMZ-Viewer/releases?per_page=100";
+pub const RELEASE_PAGE: &str = "https://github.com/DreamzTeam/DREAMZ-Viewer/releases";
+const DOWNLOADS: &str = "https://github.com/DreamzTeam/DREAMZ-Viewer/releases/download";
 pub const POLICY: &str = "aurora-update-policy.json";
 pub const MAX_ARCHIVE: u64 = 2 * 1024 * 1024 * 1024;
 /// How long an installation below a new minimum may still sign in, when
@@ -43,13 +42,26 @@ impl Channel {
     /// Whether a release version belongs to this channel. Build metadata
     /// never does: it marks a development build, not a release.
     pub fn accepts(self, v: &Version) -> bool {
-        v.build.is_empty() && (v.pre.is_empty() || (self == Channel::Beta && is_beta(v)))
+        // DREAMZ releases are `v0.1.0-dreamz.N` pre-releases: both channels
+        // take them (they are the product), plus stable versions; Beta also
+        // takes upstream-style `-beta.…` builds.
+        v.build.is_empty() && (v.pre.is_empty() || is_dreamz(v) || (self == Channel::Beta && is_beta(v)))
     }
 }
 
 /// A Beta channel pre-release: `-beta`, `-beta.<…>`.
 pub fn is_beta(v: &Version) -> bool {
     v.pre.as_str().split('.').next() == Some(BETA)
+}
+
+/// A DREAMZ release pre-release: `-dreamz.<n>` (`v0.1.0-dreamz.13`).
+/// SemVer precedence orders the numbers, so `.13` is newer than `.12`
+/// and a later stable `0.1.0` ranks above both.
+pub fn is_dreamz(v: &Version) -> bool {
+    let mut ids = v.pre.as_str().split('.');
+    ids.next() == Some("dreamz")
+        && ids.next().is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        && ids.next().is_none()
 }
 
 #[derive(Clone)]
@@ -83,7 +95,7 @@ struct Signed {
 }
 
 /// The most releases newer than the installed one a check looks at, newest
-/// first, for one whose signatures check out. It is the size of the release
+/// first, for one whose checksum checks out. It is the size of the release
 /// list a request reads (`per_page=100` in [`RELEASES`]), so no signed
 /// release in it is ever out of reach: releases made by hand (anyone with
 /// write access can publish some, with higher numbers than the genuine
@@ -138,14 +150,18 @@ impl Source {
             let base = Url::parse(&self.url)?;
             ensure!(url.origin() == base.origin(), "test asset outside loopback feed");
         } else {
-            ensure!(
-                url.scheme() == "https"
-                    && matches!(
-                        url.host_str(),
-                        Some("api.github.com" | "github.com" | "release-assets.githubusercontent.com" | "objects.githubusercontent.com")
-                    ),
-                "untrusted update URL"
-            );
+            // DREAMZ only: the feed and release pages/assets must belong to
+            // DreamzTeam/DREAMZ-Viewer, never Aurora or any other repo. The
+            // asset hosts serve the redirect target of a repo asset URL.
+            let path = url.path();
+            let trusted = url.scheme() == "https"
+                && match url.host_str() {
+                    Some("api.github.com") => path.starts_with("/repos/DreamzTeam/DREAMZ-Viewer/"),
+                    Some("github.com") => path.starts_with("/DreamzTeam/DREAMZ-Viewer/"),
+                    Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com") => true,
+                    _ => false,
+                };
+            ensure!(trusted, "untrusted update URL");
         }
         Ok(())
     }
@@ -268,7 +284,7 @@ impl Source {
             if let Some(signed) = self.signed(&client, &r).await? {
                 if skipped > 0 {
                     log::warn!(
-                        "update {}: offered after skipping {skipped} newer release(s) that are not signed with a trusted key",
+                        "update {}: offered after skipping {skipped} newer release(s) that are without a usable checksum",
                         r.tag_name
                     );
                 }
@@ -277,13 +293,18 @@ impl Source {
             skipped += 1;
         }
         if skipped > 0 {
-            log::warn!("update: {skipped} newer release(s) skipped ({found} found), none is signed with a trusted key: nothing offered");
+            log::warn!("update: {skipped} newer release(s) skipped ({found} found), none has a usable checksum: nothing offered");
         }
         Ok(None)
     }
 
-    /// What the signatures of `r` cover, or `None` when a file is missing or
-    /// too large, or a signature does not match (logged). A network error is an error:
+    /// What the checksum of `r` covers, or `None` when it is missing or
+    /// too large (logged). DREAMZ releases carry a `.sha256` sidecar for
+    /// the setup/package (published by the Release workflow); a release
+    /// without one is never offered for download. When a `.sig` signature
+    /// is present it must verify against a trusted key; DREAMZ has no
+    /// signing key yet, so unsigned checksums are accepted over HTTPS
+    /// from this repo only (see PRIVACY.md). A network error is an error:
     /// the check is tried again, rather than an older release offered.
     async fn signed(&self, client: &Client, r: &GithubRelease) -> Result<Option<Signed>> {
         if let Ok(kept) = self.signed.lock()
@@ -301,17 +322,21 @@ impl Source {
             Ok(None)
         };
         let sidecar = format!("{name}.sha256");
-        let (Some(file), Some(sig)) = (asset(&sidecar), asset(&format!("{sidecar}{}", signature::SUFFIX))) else {
-            return refuse(&format!("{sidecar} or its signature is missing"));
+        let Some(file) = asset(&sidecar) else {
+            return refuse(&format!("{sidecar} is missing"));
         };
         let Some(file) = self.small_file(client, &file.browser_download_url, 1024).await? else {
             return refuse(&format!("{sidecar} is too large"));
         };
-        let Some(sig) = self.small_file(client, &sig.browser_download_url, 1024).await? else {
-            return refuse(&format!("the signature of {sidecar} is too large"));
-        };
-        if let Err(e) = signature::verify(&self.keys, &file, &sig) {
-            return refuse(&format!("{sidecar}: {e}"));
+        // A signature, when the release has one, must verify; its absence
+        // is the normal DREAMZ case until a DREAMZ signing key exists.
+        if let Some(sig) = asset(&format!("{sidecar}{}", signature::SUFFIX)) {
+            let Some(sig) = self.small_file(client, &sig.browser_download_url, 1024).await? else {
+                return refuse(&format!("the signature of {sidecar} is too large"));
+            };
+            if let Err(e) = signature::verify(&self.keys, &file, &sig) {
+                return refuse(&format!("{sidecar}: {e}"));
+            }
         }
         let sha256 = match crate::package::parse_checksum(&file, &name) {
             Ok(sha256) => sha256,
@@ -319,6 +344,10 @@ impl Source {
         };
         let policy = match asset(POLICY) {
             None => None,
+            // An unsigned policy is ignored, never obeyed: nothing in a
+            // release may force an update or block sign-in without a
+            // signature DREAMZ trusts.
+            Some(_) if asset(&format!("{POLICY}{}", signature::SUFFIX)).is_none() => None,
             Some(policy) => {
                 let Some(sig) = asset(&format!("{POLICY}{}", signature::SUFFIX)) else {
                     return refuse("the update policy is not signed");
@@ -342,7 +371,7 @@ impl Source {
         Ok(Some(signed))
     }
 
-    /// The release `r`, once its signatures checked out.
+    /// The release `r`, once its checksum checked out.
     fn release(&self, v: Version, r: GithubRelease, signed: Signed, current: &str) -> Result<Release> {
         self.validate_url(&r.html_url)?;
         let archive = package_name(&r.tag_name)
@@ -380,6 +409,7 @@ impl Source {
             notes: r.body.unwrap_or_default(),
             url: r.html_url,
             sha256: archive.is_some().then_some(signed.sha256),
+            installer: archive.as_ref().is_some_and(|a| a.name.ends_with("-setup.exe")),
             archive,
             required,
             minimum,
@@ -404,12 +434,14 @@ fn signed_name(tag: &str) -> Option<String> {
     }
 }
 
-/// The package this system installs, as the release names it (`package.ps1`):
-/// the Windows ZIP, or the Linux tar.gz. macOS installs its application by
-/// hand, so a release offers it no package to install.
+/// The package this system installs, as the release names it: on Windows
+/// the setup.exe installer (downloaded, checksum-verified, then launched
+/// only when the user confirms — never a silent in-place swap), or the
+/// Linux tar.gz. macOS installs its application by hand, so a release
+/// offers it no package to install.
 fn package_name(tag: &str) -> Option<String> {
     if cfg!(windows) {
-        Some(format!("DREAMZ-Viewer-{tag}-windows-x64.zip"))
+        Some(format!("DREAMZ-Viewer-{tag}-windows-x64-setup.exe"))
     } else if cfg!(target_os = "linux") {
         Some(format!("DREAMZ-Viewer-{tag}-linux-x64.tar.gz"))
     } else {
@@ -469,6 +501,9 @@ pub struct Release {
     pub notes: String,
     pub url: String,
     pub archive: Option<Asset>,
+    /// `archive` is a Windows setup.exe to launch after download, not an
+    /// archive to extract in place.
+    pub installer: bool,
     /// The SHA-256 of `archive`, from the release's signed `.sha256` file
     /// (`Source::check`): the download must match it.
     pub sha256: Option<[u8; 32]>,
@@ -520,6 +555,15 @@ mod tests {
         }
         // A stable release ranks above the betas of its number.
         assert!(crate::is_newer("v0.7.7", "0.7.7-beta.20261025.9"));
+        // DREAMZ releases: both channels, ordered by their number
+        for channel in [Channel::Stable, Channel::Beta] {
+            assert!(channel.accepts(&v("0.1.0-dreamz.13")));
+            assert!(!channel.accepts(&v("0.1.0-dreamz")));
+            assert!(!channel.accepts(&v("0.1.0-dreamz.13+2.gabcdef")));
+        }
+        assert!(crate::is_newer("v0.1.0-dreamz.13", "0.1.0-dreamz.12"));
+        assert!(!crate::is_newer("v0.1.0-dreamz.12", "0.1.0-dreamz.12"));
+        assert!(crate::is_newer("v0.1.0", "0.1.0-dreamz.99"));
         assert!(crate::is_newer("v0.7.7-beta.20261026.1", "0.7.7-beta.20261025.9"));
         assert!(crate::is_newer("v0.7.7-beta.20261025.10", "0.7.7-beta.20261025.9"));
     }
@@ -528,7 +572,7 @@ mod tests {
     fn the_package_of_this_system_is_the_one_the_release_publishes() {
         let name = package_name("v0.9.0");
         if cfg!(windows) {
-            assert_eq!(name.as_deref(), Some("DREAMZ-Viewer-v0.9.0-windows-x64.zip"));
+            assert_eq!(name.as_deref(), Some("DREAMZ-Viewer-v0.9.0-windows-x64-setup.exe"));
         } else if cfg!(target_os = "linux") {
             assert_eq!(name.as_deref(), Some("DREAMZ-Viewer-v0.9.0-linux-x64.tar.gz"));
         } else {
@@ -542,9 +586,17 @@ mod tests {
         let production = Source::default();
         assert!(
             production
-                .validate_url("https://github.com/Aurora-Viewer/Aurora-Viewer/releases")
+                .validate_url("https://github.com/DreamzTeam/DREAMZ-Viewer/releases")
                 .is_ok()
         );
+        // never the Aurora feed or any other repository
+        for url in [
+            "https://github.com/Aurora-Viewer/Aurora-Viewer/releases",
+            "https://api.github.com/repos/Aurora-Viewer/Aurora-Viewer/releases",
+            "https://api.github.com/repos/DreamzTeam/Other/releases",
+        ] {
+            assert!(production.validate_url(url).is_err(), "{url}");
+        }
         for url in [
             "http://github.com/a",
             "https://example.org/a",

@@ -136,7 +136,7 @@ enum Event {
         blocked: Option<Failure>,
     },
     Progress(Progress),
-    Prepared(Result<Workspace, Failure>),
+    Prepared(Result<Prepared, Failure>),
     Handoff(Result<(), Failure>),
 }
 
@@ -157,7 +157,7 @@ pub struct Updater {
     pub rollback_reason: Option<aurora_updater::install::FailedUpdate>,
     policy_pending: bool,
     cancel: Cancel,
-    prepared: Option<Workspace>,
+    prepared: Option<Prepared>,
     /// The number of the last check started (`Event::Checked`).
     generation: u64,
     /// That check is a periodic one, still running.
@@ -182,26 +182,34 @@ pub struct Updater {
     pub packaged: bool,
 }
 
-/// DREAMZ: self-update is disabled. Upstream Aurora's feed would replace
-/// DREAMZ with Aurora, and DREAMZ has no release feed of its own yet, so no
-/// check, download or install ever runs in a normal build; updates are
-/// manual downloads until a DREAMZ feed (and its signing keys) exists.
-/// The one exception is the explicit loopback test environment
-/// (`aurora_updater::test_environment`), which can only talk to a local
-/// test server. Crash reporting/recovery does not use this path and is
-/// untouched. To re-enable: point `aurora_updater::feed` at the DREAMZ
-/// repository, install DREAMZ signing keys, then restore the upstream
-/// release-build condition here.
+/// DREAMZ auto-update: a published DREAMZ build checks DREAMZ's own
+/// GitHub releases (`aurora_updater::feed`, pinned to
+/// DreamzTeam/DREAMZ-Viewer — never Aurora's feed) at launch and then at
+/// the Preferences interval. A newer release is only ever offered: the
+/// setup.exe downloads after the user clicks Update (or automatically
+/// when they chose that mode), its SHA-256 is verified against the
+/// release checksum, and the installer launches only when they confirm
+/// Install. Nothing installs silently and no release can force an
+/// update or block sign-in (an unsigned policy is ignored, `feed`).
+/// Development builds (Git distance/commit metadata) and demo mode
+/// never check; the loopback test environment still can.
 pub fn checks_enabled() -> bool {
-    std::env::var_os("AURORA_DEMO").is_none() && aurora_updater::test_environment().is_some()
+    std::env::var_os("AURORA_DEMO").is_none()
+        && (aurora_updater::test_environment().is_some() || published_version(aurora_version::version()))
 }
 
-/// A version the Release workflow published: a stable one, or a beta. A
-/// development build (Git distance and commit after the tag) never updates.
-// Kept for re-enabling self-update against a DREAMZ feed (see above).
-#[allow(dead_code)]
+/// A version the Release workflow published: stable, a DREAMZ
+/// `-dreamz.N` release, or a beta. A development build (Git distance and
+/// commit after the tag) never updates.
 fn published_version(version: &str) -> bool {
     aurora_updater::feed::version(version).is_some_and(|v| Channel::Beta.accepts(&v))
+}
+
+/// A downloaded update ready for the user's Install click: an in-place
+/// package (Linux), or the verified Windows setup.exe to launch.
+enum Prepared {
+    InPlace(Workspace),
+    Installer(std::path::PathBuf),
 }
 
 impl Updater {
@@ -368,7 +376,10 @@ impl Updater {
             // PROBE_TIMEOUT more; Update then shows and the click's own
             // check decides. One probe at a time: later checks do not pile
             // threads up behind a stuck one.
-            let blocked = match result {
+            let blocked = match &result {
+                // a setup.exe installs itself wherever the viewer sits:
+                // no in-place eligibility to probe or block on
+                Ok(Some(r)) if r.installer => None,
                 Ok(Some(_)) if packaged || !aurora_updater::installs_here() => {
                     blocked_without_probe(packaged, aurora_updater::installs_here())
                 }
@@ -613,7 +624,8 @@ impl Updater {
             return;
         }
         let refusal = self.blocked.or_else(|| {
-            (!aurora_updater::installs_here() || release.archive.is_none() || release.sha256.is_none()).then_some(Failure::Unsupported)
+            ((!release.installer && !aurora_updater::installs_here()) || release.archive.is_none() || release.sha256.is_none())
+                .then_some(Failure::Unsupported)
         });
         if let Some(refusal) = refusal {
             if show {
@@ -641,6 +653,18 @@ impl Updater {
         let tx = self.tx.clone();
         runtime.spawn(async move {
             let result = async {
+                if release.installer {
+                    // Windows: download the setup.exe to a per-version
+                    // folder under the temp directory; it launches only
+                    // from `restart`, on the user's Install click.
+                    let dir = std::env::temp_dir().join(format!("dreamz-update-{}", release.tag));
+                    let progress = tx.clone();
+                    let path = aurora_updater::package::download_installer(&source, &release, &dir, &cancel, move |p| {
+                        let _ = progress.send(Event::Progress(p));
+                    })
+                    .await?;
+                    return Ok(Prepared::Installer(path));
+                }
                 let work = tokio::task::spawn_blocking(|| {
                     let parent = install_folder()?;
                     Workspace::new(&parent).map_err(|e| {
@@ -655,7 +679,7 @@ impl Updater {
                     let _ = progress.send(Event::Progress(p));
                 })
                 .await?;
-                Ok(work)
+                Ok(Prepared::InPlace(work))
             }
             .await;
             let _ = tx.send(Event::Prepared(result));
@@ -665,6 +689,9 @@ impl Updater {
     pub fn cancel(&mut self) {
         self.cancel.cancel();
     }
+    /// The user's Install click: launch the verified setup.exe (Windows)
+    /// or hand the in-place package to the helper (Linux). Either way the
+    /// viewer then closes; nothing here runs without that click.
     pub fn restart(&mut self) {
         let Some(work) = self.prepared.take() else { return };
         let Some(release) = &self.release else { return };
@@ -673,6 +700,15 @@ impl Updater {
         let tx = self.tx.clone();
         self.state = State::Handoff;
         std::thread::spawn(move || {
+            if let Prepared::Installer(path) = &work {
+                let result = std::process::Command::new(path).spawn().map(|_| ()).map_err(|e| {
+                    log::warn!("update installer launch: {e}");
+                    Failure::Startup
+                });
+                let _ = tx.send(Event::Handoff(result));
+                return;
+            }
+            let Prepared::InPlace(work) = work else { return };
             // the user's click gave this viewer the foreground: its helper's
             // update window (`splash/`) may take it once this one closes
             #[cfg(windows)]
@@ -816,6 +852,8 @@ mod tests {
     fn a_beta_keeps_checking_for_updates_a_development_build_does_not() {
         for (version, checks) in [
             ("0.7.6", true),
+            ("0.1.0-dreamz.13", true),
+            ("0.1.0-dreamz.13+2.gabcdef123", false),
             ("0.7.7-beta.20261025.1", true),
             ("0.7.7-rc.1", false),
             ("0.7.6+3.gabcdef123", false),
@@ -834,6 +872,7 @@ mod tests {
             notes: String::new(),
             url: aurora_updater::feed::RELEASE_PAGE.into(),
             archive: None,
+            installer: false,
             sha256: None,
             required,
             minimum: required.then(|| tag.trim_start_matches('v').into()),

@@ -475,3 +475,27 @@ fn rlva_hides_the_owner_and_the_position_of_an_objects_tip() {
     rlva_restrict(&mut world, &format!("@shownames:{OWNER}=add"));
     assert_eq!(rlva_tip(&mut world, object, &props, at).owner, Some((anonym, false)));
 }
+
+#[test]
+fn scripted_furniture_is_sit_pointed_without_a_sit_text() {
+    let props = |name: &str, touch_name: &str, description: &str| ObjectProps {
+        name: name.to_owned(),
+        touch_name: touch_name.to_owned(),
+        description: description.to_owned(),
+        ..Default::default()
+    };
+    // AVsitter-style furniture: click action Touch, no sit text
+    assert!(sit_pointed_props(&props("Velvet Sofa", "", ""), true));
+    assert!(sit_pointed_props(&props("SofaSet [PG]", "Menu", ""), true));
+    assert!(sit_pointed_props(&props("Object", "Touch to sit", ""), true));
+    assert!(sit_pointed_props(&props("Object", "", "12 sits, AVsitter"), true));
+    assert!(sit_pointed_props(&props("Cuddle Rug", "", ""), false));
+    // a sit text alone still counts, scripted or not
+    let mut p = props("Object", "", "");
+    p.sit_name = "Lie down".to_owned();
+    assert!(sit_pointed_props(&p, false));
+    // not furniture: no Sit pill on every prim
+    assert!(!sit_pointed_props(&props("Vendor", "Buy", "Embedded scripts inside"), true));
+    assert!(!sit_pointed_props(&props("Door", "Open", "Sit script sold separately"), false));
+    assert!(!sit_pointed_props(&props("Table Lamp", "", ""), true));
+}
