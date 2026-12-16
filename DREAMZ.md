@@ -69,3 +69,16 @@ DREAMZ-Viewer-<tag>-windows-x64-setup.exe as an extra asset beside the
 zip (installer failure never blocks the zip). Still unsigned, so
 SmartScreen warns on first run (More info -> Run anyway); updates remain
 manual downloads.
+Phase 5 revised (2026-12-16, owner's screenshot feedback on .9: font not
+cute enough, no visible animation, opaque background behind the
+accounts, Enter Your World font plain): wordmark and tagline larger
+Great Vibes script with stronger breathing glow and more twinkling
+sparkles on the account-card screen; crown emblem bigger; login
+background art rebuilt so the lounge scene runs behind the accounts
+(no dark centre slab) and account cards are translucent glass the
+background shows through, with breathing glow on every card and
+jeweled gems on the selected one; "Enter Your World" buttons are
+glossy electric-blue script pills with diamond gems on both account
+cards, the Add-account form and the plain login form. Animation
+still capped at about 20 fps and frozen still under Reduce
+animations; fields and load-in unchanged.
