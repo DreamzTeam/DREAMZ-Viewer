@@ -998,6 +998,7 @@ impl App {
                 self.thumbnail_copied(item, asset, clipboard);
             }
             InvAction::Thumbnail { request, item, input } => self.inventory_image_action(request, item, input),
+            InvAction::LocalThumbnail { item, kind } => self.local_thumbnail_action(item, kind),
             InvAction::TeleportLandmark(_) => {}
             InvAction::Gesture(action) => self.gesture_action(action),
         }
