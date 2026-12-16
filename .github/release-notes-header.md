@@ -3,3 +3,5 @@
 **Windows:** download the `DREAMZ-Viewer-…-windows-x64.zip`, unzip it anywhere, and run the exe inside — no installer. The build is unsigned, so Windows SmartScreen may warn on first run: choose **More info → Run anyway**. Updates are manual downloads for now; the viewer does not update itself.
 
 Early development (0.x): expect rough edges, and keep Aurora/Firestorm installed as a fallback.
+
+**Support:** [SUPPORT.md](https://github.com/DreamzTeam/DREAMZ-Viewer/blob/main/SUPPORT.md) — bugs and questions via [GitHub issues](https://github.com/DreamzTeam/DREAMZ-Viewer/issues). **Privacy:** [PRIVACY.md](https://github.com/DreamzTeam/DREAMZ-Viewer/blob/main/PRIVACY.md) — DreamzTeam runs no server; crash/bug reports are only sent if you review and submit them yourself. The Windows zip contains `DREAMZ-Viewer.exe`.
