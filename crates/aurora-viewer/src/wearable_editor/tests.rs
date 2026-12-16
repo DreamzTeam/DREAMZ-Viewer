@@ -443,3 +443,26 @@ fn blank_and_transparent_textures_are_allowed_on_tattoo_skin_and_universal_layer
         }
     }
 }
+
+#[test]
+fn texture_picker_opens_on_a_no_modify_item_but_never_applies() {
+    // DREAMZ: clicking an upper/lower-body texture slot must always open
+    // the separate picker box, even when the item is no-modify; only
+    // applying is refused, with a message instead of silence.
+    let (mut world, mut state, id) = fixture(1);
+    if let Some(item) = world.inventory.items.get_mut(&id) {
+        item.owner_mask &= !0x4000;
+        item.base_mask &= !0x4000;
+    }
+    let slot = slots(1)[0];
+    let before = state.draft.as_ref().expect("draft").edited.textures.clone();
+    state.open_picker(&world, slot);
+    assert!(state.picker.open, "picker box opens on a no-modify item");
+    assert_eq!(state.picker_slot, Some(slot));
+    let picked = Uuid::from_u128(50009);
+    assert!(!state.preview_picker(&world, picked));
+    assert!(!state.finish_picker(&world, Some(picked)));
+    assert!(!state.picker.open);
+    assert_eq!(state.draft.as_ref().expect("draft").edited.textures, before);
+    assert_eq!(state.message, aurora_i18n::tr!("wearable-texture-readonly"));
+}

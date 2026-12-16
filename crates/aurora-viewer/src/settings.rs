@@ -1511,11 +1511,12 @@ pub struct Settings {
     pub toast_im: bool,
     /// Toast of a group chat message (EnableGroupChatPopups, off).
     pub toast_group_im: bool,
-    /// DREAMZ no-popups mode (on by default): group notices, group
-    /// messages and conversation messages never pop up top-right; they
-    /// wait behind a flashing numbered badge on the Conversations /
-    /// Groups & Notices icons and the bell. Script dialogs and other
-    /// things awaiting an answer still show. Off restores popups.
+    /// DREAMZ no-popups mode (on by default): nothing pops up as a
+    /// toast on the side -- group notices/invites/messages, alerts,
+    /// offers and invitations all wait behind the alert button's
+    /// flashing numbered badge (and the Conversations / Groups &
+    /// Notices badges). Only script dialogs, text boxes and
+    /// permission questions still show. Off restores popups.
     pub dreamz_no_popups: bool,
     /// The message toasts also stay under the bell until their conversation
     /// is read. Off: the toast only, as the Legacy Viewer's notification
@@ -2557,7 +2558,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 58;
+const SETTINGS_VERSION: u32 = 59;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -4392,6 +4393,15 @@ impl Settings {
             // merely unfocused but visible -- only minimised/occluded.
             self.background_gpu_pause = false;
             self.background_fps_cap = false;
+        }
+        if self.settings_version < 59 {
+            // DREAMZ .14: no toast popups at all by default. .13
+            // silenced only group notices/invites/messages, so alerts
+            // and offers still popped up big on the side for Kela
+            // while the badge flashed. The switch goes on once for
+            // existing profiles; turning it off in Preferences
+            // afterwards stays.
+            self.dreamz_no_popups = true;
         }
         if !self.audio.enabled[VOICE_CHANNEL] {
             // this box used to switch a mixer channel of its own, leaving

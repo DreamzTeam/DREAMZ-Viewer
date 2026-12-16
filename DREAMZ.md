@@ -370,3 +370,42 @@ filenames), as do the macOS bundle executable and bundle identifier.
   first with the accent -- one click sits -- and Touch last, still
   there for the script's pose menu; on a for-sale object Buy keeps
   first place. The button now reads simply "Sit".
+
+- Closet folder tree (.14): Kela wanted the folder view kept, with
+  collapse/expand buttons, no empty-folder clutter, and clicking a
+  folder showing its items as pictures. The folder tree at the left
+  now has labeled Collapse / Expand buttons over it (the toolbar
+  chevrons alone were easy to miss), every folder shows how much it
+  directly holds, and in the Closet a "Hide empty folders" switch
+  (on by default) leaves fetched folders that hold nothing out of
+  the tree -- the folder being browsed and its ancestors always
+  stay, and unfetched folders are never called empty. Expand now
+  opens only branches already fetched instead of fetching every
+  folder at once, which is what made the tree crawl and filled it
+  with folders that turned out empty; the tree and the picture grid
+  stay virtualized (only visible rows/tiles are laid out). Folder
+  tiles in the picture grid carry their count, or "Empty", and empty
+  folder tiles are dimmed, so a blank folder is known before it is
+  clicked. Clicking a folder (tree or tile) still shows its contents
+  as picture tiles, with breadcrumbs/history to go back.
+
+- No toast popups, take two (.14): .13 silenced only group notices,
+  group invites and messages, so alerts, offers, teleport/friend/call
+  invitations and friend-online notices still popped up big on the
+  side while the alert badge flashed -- Kela: "I do not want any of
+  those pop-up windows." Now `dreamz_no_popups` (on by default, and
+  switched on once for existing profiles by settings v59) silences
+  every toast/card and the centre-screen friend/region prompts;
+  everything waits listed behind the alert button's flashing numbered
+  badge, answerable there. Only the necessary script windows still
+  show: llDialog, llTextBox and permission questions. Turning the
+  switch off in Preferences > Chat restores the popups.
+- Texture picker always opens (.14): Kela clicked an upper/lower-body
+  texture slot in Appearance edit and no window took her to her
+  textures. The whole editor was disabled on a no-modify item, so the
+  click did nothing. Texture rows now stay clickable: clicking a slot
+  always opens the separate texture picker box (inventory textures
+  with search and pictures, local tab with Add/Upload). On a
+  no-modify item the picker title says so and applying is refused
+  with a message pointing at Save As for her own copy; tint, alpha
+  and parameter sliders stay modify-gated.

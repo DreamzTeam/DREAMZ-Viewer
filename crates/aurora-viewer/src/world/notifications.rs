@@ -574,11 +574,17 @@ impl Notification {
     }
 
     /// DREAMZ no-popups mode keeps this behind the flashing badge
-    /// instead of popping it up top-right. Script dialogs/text boxes/
-    /// permission questions (`stays_until_answered`) and other offers
-    /// awaiting an answer are never silenced.
+    /// instead of popping it up as a big toast on the side (.14 take
+    /// two: Kela still saw toasts in .13 because only group notices,
+    /// group invites and messages were silenced -- alerts, offers,
+    /// teleport/friend/call invitations, presence and the rest still
+    /// popped). Now everything waits behind the alert button's
+    /// flashing numbered badge except the necessary script windows:
+    /// a dialog (llDialog), a text box (llTextBox) and a permission
+    /// question, which must be answered where they stand. Offers and
+    /// invitations stay listed under the bell, answerable there.
     pub fn dreamz_silent(&self) -> bool {
-        !self.stays_until_answered() && matches!(self.data, Data::GroupNotice { .. } | Data::Group { .. } | Data::Message { .. })
+        !matches!(self.data, Data::Dialog { .. } | Data::TextBox { .. } | Data::Permissions { .. })
     }
 
     pub fn opens(&self) -> bool {
@@ -1422,6 +1428,32 @@ mod tests {
             },
         );
         assert!(!n.list.iter().find(|x| x.id == script).unwrap().dreamz_silent());
+        // .14 take two: alerts and offers awaiting an answer are
+        // silent too, only script dialogs/text boxes/permissions pop
+        for (kind, data) in [
+            (Kind::Alert, Data::None),
+            (
+                Kind::Group,
+                Data::Group {
+                    group: Uuid::nil(),
+                    tx: Uuid::nil(),
+                    offline: false,
+                    fee: 0,
+                    confirming: false,
+                },
+            ),
+            (
+                Kind::Presence,
+                Data::Presence {
+                    who: Uuid::nil(),
+                    online: true,
+                },
+            ),
+            (Kind::Url, Data::Url("https://example.com".into())),
+        ] {
+            let id = n.push(kind, "x", "y", data);
+            assert!(n.list.iter().find(|x| x.id == id).unwrap().dreamz_silent());
+        }
         assert!(crate::settings::Settings::default().dreamz_no_popups);
     }
 

@@ -35,11 +35,14 @@ pub(super) struct Row {
 }
 
 /// The folders open in the column, and its rows.
-#[derive(Default)]
 pub struct Sidebar {
+    /// DREAMZ Closet: fetched folders holding nothing are left out of
+    /// the tree (they read as blank clutter); the toggle in the tree's
+    /// header brings them back for managing them.
+    pub(super) hide_empty: bool,
     open: HashSet<Uuid>,
     revision: u64,
-    key: Option<(u64, u64, bool, Uuid)>,
+    key: Option<(u64, u64, bool, Uuid, bool, Uuid)>,
     pub(super) rows: Vec<Row>,
     /// The explorer's folder last shown: a new one opens its ancestors and
     /// scrolls into sight.
@@ -48,6 +51,40 @@ pub struct Sidebar {
     pub(super) drawn: std::collections::HashMap<Uuid, Rect>,
     #[cfg(test)]
     pub(super) scroll: Option<(f32, Rect)>,
+}
+
+impl Default for Sidebar {
+    fn default() -> Self {
+        Self {
+            hide_empty: true,
+            open: HashSet::new(),
+            revision: 0,
+            key: None,
+            rows: Vec::new(),
+            shown: Uuid::nil(),
+            #[cfg(test)]
+            drawn: std::collections::HashMap::new(),
+            #[cfg(test)]
+            scroll: None,
+        }
+    }
+}
+
+/// A folder known to hold nothing: fetched, no items, no subfolders.
+/// An unfetched folder is not empty -- its contents are just not in yet.
+pub(super) fn is_empty(inv: &Inventory, id: Uuid) -> bool {
+    inv.folders
+        .get(&id)
+        .is_some_and(|f| f.state == FetchState::Fetched && f.items.is_empty() && f.children.is_empty())
+}
+
+/// What a folder directly holds, for its count in the tree and on its
+/// tile: items plus subfolders. None while unfetched (unknown, not 0).
+pub(super) fn held_count(inv: &Inventory, id: Uuid) -> Option<usize> {
+    inv.folders
+        .get(&id)
+        .filter(|f| f.state == FetchState::Fetched)
+        .map(|f| f.items.len() + f.children.len())
 }
 
 impl Sidebar {
@@ -75,16 +112,25 @@ impl Sidebar {
 
     /// The folders under the root, in the inventory's order, the Trash
     /// left for the foot of the column.
-    fn prepare(&mut self, view: &ViewCache, inv: &Inventory, base: Uuid, show_library: bool) {
-        let key = (view.built(), self.revision, show_library, base);
+    fn prepare(&mut self, view: &ViewCache, inv: &Inventory, base: Uuid, show_library: bool, hide_empty: bool, keep: Uuid) {
+        let key = (view.built(), self.revision, show_library, base, hide_empty, keep);
         if self.key == Some(key) {
             return;
         }
         self.key = Some(key);
         self.rows.clear();
+        // The folder being browsed and its ancestors stay listed even
+        // when empty, so the tree never loses the place shown.
+        let mut keep_chain = HashSet::new();
+        let mut at = Some(keep);
+        while let Some(id) = at.filter(|id| keep_chain.insert(*id)) {
+            at = rules::parent(inv, id);
+        }
+        let shown = |id: &Uuid| !hide_empty || keep_chain.contains(id) || !is_empty(inv, *id);
         let mut stack: Vec<(Uuid, usize)> = view
             .children_iter(base, show_library, inv.lib_root)
             .filter(|id| inv.folders.get(id).is_some_and(|f| f.info.type_default != 14))
+            .filter(|id| shown(id))
             .map(|id| (id, 0))
             .collect();
         stack.reverse();
@@ -99,7 +145,7 @@ impl Sidebar {
             if open {
                 let children: Vec<Uuid> = view
                     .children_iter(id, show_library, inv.lib_root)
-                    .filter(|id| inv.folders.contains_key(id))
+                    .filter(|id| inv.folders.contains_key(id) && shown(id))
                     .collect();
                 stack.extend(children.into_iter().rev().map(|child| (child, depth + 1)));
             }
@@ -511,6 +557,27 @@ pub(super) fn show(
     }
     ui.add_space(10.0);
     crate::ui::menu::section(ui, p, aurora_i18n::tr!("inventory-folders"));
+    // DREAMZ: Collapse / Expand as labeled buttons over the tree (the
+    // toolbar's chevrons alone were easy to miss), and, in the Closet,
+    // the switch that leaves empty folders out.
+    let closet = prefs.explorer.view == super::super::view::ExplorerView::Gallery;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (open, icon, label) in [
+            (false, "chevrons-up", aurora_i18n::tr!("dreamz-collapse")),
+            (true, "chevrons-down", aurora_i18n::tr!("dreamz-expand")),
+        ] {
+            let w = widgets::action_button_fit(ui, icon, label);
+            if widgets::action_button(ui, p, icon, label, widgets::ActionKind::Flat, Vec2::new(w, 24.0)).clicked() {
+                st.expand_all = Some(open);
+            }
+        }
+    });
+    if closet {
+        ui.horizontal(|ui| {
+            widgets::switch_labeled_wrapped(ui, p, &mut st.side.hide_empty, aurora_i18n::tr!("dreamz-hide-empty-folders"));
+        });
+    }
     ui.add_space(2.0);
     // The folders.
     st.view.prepare(inv, prefs.sort_for(st.tab));
@@ -519,15 +586,22 @@ pub(super) fn show(
     if !st.result_view()
         && let Some(open) = st.expand_all.take()
     {
+        // Expand opens the branches already known; fetching every
+        // unfetched folder at once is what made the tree crawl and
+        // filled it with folders that turned out empty. A folder
+        // fetched later opens from its own caret.
         for id in super::super::rows::folders(&st.view, inv, base, false, prefs.show_library) {
-            st.side.set_open(id, open);
-            if open {
-                inv.retry(id);
-            }
+            let branch = inv
+                .folders
+                .get(&id)
+                .is_some_and(|f| f.state == FetchState::Fetched && !f.children.is_empty());
+            st.side.set_open(id, open && branch);
         }
         collapsed = !open;
     }
-    st.side.prepare(&st.view, inv, base, prefs.show_library);
+    let hide_empty = closet && st.side.hide_empty;
+    let keep = if hide_empty { st.browse } else { Uuid::nil() };
+    st.side.prepare(&st.view, inv, base, prefs.show_library, hide_empty, keep);
     let trash = rules::system(inv, 14).filter(|_| !scoped);
     let foot = if trash.is_some() { ROW + 8.0 } else { 0.0 };
     let height = (ui.available_height() - foot).max(ROW);
@@ -561,7 +635,8 @@ pub(super) fn show(
             let name = folder_name(inv, row.id);
             let icon = tree::folder_icon(folder.info.type_default, row.open);
             let color = folder_colors::tint(prefs, row.id);
-            let response = entry_tinted(ui, p, icon, &name, None, 0, selected, left, color);
+            let count = held_count(inv, row.id);
+            let response = entry_tinted(ui, p, icon, &name, count, 0, selected, left, color);
             #[cfg(test)]
             st.side.drawn.insert(row.id, response.rect);
             let caret_center = Pos2::new(
@@ -703,13 +778,24 @@ mod tests {
             },
         );
         let mut side = Sidebar::default();
-        side.prepare(&view, &inv, inv.root, true);
+        side.prepare(&view, &inv, inv.root, true, false, inv.root);
         let listed: Vec<_> = side.rows.iter().map(|r| (r.id.as_u128(), r.depth)).collect();
         assert_eq!(listed, [(10, 0), (20, 0)], "no item, no trash, closed folders");
         assert!(side.rows[0].branches && !side.rows[1].branches);
         side.set_open(id(10), true);
-        side.prepare(&view, &inv, inv.root, true);
+        side.prepare(&view, &inv, inv.root, true, false, inv.root);
         let listed: Vec<_> = side.rows.iter().map(|r| (r.id.as_u128(), r.depth)).collect();
         assert_eq!(listed, [(10, 0), (11, 1), (20, 0)]);
+        // DREAMZ Closet: fetched empty folders (Evening, Objects) leave
+        // the tree; the folder being browsed stays even when empty.
+        assert!(is_empty(&inv, id(20)) && !is_empty(&inv, id(10)));
+        assert_eq!(held_count(&inv, id(10)), Some(2));
+        assert_eq!(held_count(&inv, id(20)), Some(0));
+        side.prepare(&view, &inv, inv.root, true, true, inv.root);
+        let listed: Vec<_> = side.rows.iter().map(|r| r.id.as_u128()).collect();
+        assert_eq!(listed, [10], "empty folders hidden");
+        side.prepare(&view, &inv, inv.root, true, true, id(20));
+        let listed: Vec<_> = side.rows.iter().map(|r| r.id.as_u128()).collect();
+        assert_eq!(listed, [10, 20], "the browsed empty folder stays");
     }
 }

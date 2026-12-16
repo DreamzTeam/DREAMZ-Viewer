@@ -467,9 +467,14 @@ impl State {
     pub fn open_picker(&mut self, world: &World, slot: u32) {
         self.dismiss_picker();
         let Some(draft) = &self.draft else { return };
-        if draft.pending.is_some() || !draft.can_modify(world) || !slots(draft.edited.kind).contains(&slot) {
+        // DREAMZ: open the picker box even on a no-modify item, so clicking
+        // a texture slot always takes her to her textures (search, pictures,
+        // local upload). Applying stays refused by set_texture, with a
+        // message, instead of the click doing nothing at all.
+        if draft.pending.is_some() || !slots(draft.edited.kind).contains(&slot) {
             return;
         }
+        let modify = draft.can_modify(world);
         let texture = draft.edited.textures.get(&slot).copied();
         self.picker_before = Some(TextureSnapshot {
             item: draft.item.id,
@@ -479,7 +484,11 @@ impl State {
         });
         self.picker_slot = Some(slot);
         self.picker.open_with_defaults(
-            aurora_i18n::tr!("wearable-choose-texture"),
+            if modify {
+                aurora_i18n::tr!("wearable-choose-texture")
+            } else {
+                aurora_i18n::tr!("wearable-choose-texture-readonly")
+            },
             texture.unwrap_or_default(),
             None,
             matches!(draft.edited.kind, 1 | 13 | 14 | 16),
@@ -505,6 +514,9 @@ impl State {
             let previous = self.draft.as_ref().and_then(|draft| draft.edited.textures.get(&slot)).copied();
             if self.set_texture(world, slot, texture) {
                 return previous != Some(texture);
+            }
+            if self.draft.as_ref().is_some_and(|draft| !draft.can_modify(world)) {
+                self.message = aurora_i18n::tr!("wearable-texture-readonly").into();
             }
         } else {
             self.message.clear();

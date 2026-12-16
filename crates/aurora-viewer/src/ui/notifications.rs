@@ -1138,7 +1138,7 @@ fn update_toasts(
     for n in list
         .list
         .iter()
-        .filter(|n| n.stays_until_answered() && !n.quiet && !nui.hidden.contains(&n.id))
+        .filter(|n| n.stays_until_answered() && !n.quiet && !nui.hidden.contains(&n.id) && !(no_popups && n.dreamz_silent()))
     {
         if !nui.toasts.iter().any(|(id, _)| *id == n.id) {
             nui.toasts.push((n.id, now));

@@ -187,7 +187,7 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
         .iter()
         .filter(|n| n.id > c.last_seen && n.transient && matches!(n.data, Data::Presence { .. }))
     {
-        if !m.hidden {
+        if !m.hidden && !m.no_popups {
             c.presence.push(presence::Toast {
                 id: n.id,
                 arrived: m.now,
@@ -211,8 +211,10 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
         c.last_seen = c.last_seen.max(last);
     }
     if m.no_popups {
+        // no toast at all, pinned or not: only the flashing badge
         c.peek
-            .retain(|p| p.pinned || list.list.iter().find(|n| n.id == p.id).is_none_or(|n| !n.dreamz_silent()));
+            .retain(|p| list.list.iter().find(|n| n.id == p.id).is_none_or(|n| !n.dreamz_silent()));
+        c.presence.clear();
     }
     if m.open || (m.hidden && !m.scripts_in_view) {
         // the list shows everything / the view stays clear: no card stays out
@@ -232,7 +234,11 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
     // and again once the list closes, the view clears or do not disturb
     // ends (seen in the list or not, it is still waiting)
     let mut back = false;
-    for n in list.list.iter().filter(|n| n.stays_until_answered() && !n.quiet && card(n)) {
+    for n in list
+        .list
+        .iter()
+        .filter(|n| n.stays_until_answered() && !n.quiet && card(n) && !(m.no_popups && n.dreamz_silent()))
+    {
         if may_show(n, &m) && !c.peek.iter().any(|p| p.id == n.id) {
             c.peek.push(Peek {
                 id: n.id,

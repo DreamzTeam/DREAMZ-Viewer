@@ -225,20 +225,26 @@ pub fn show(
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut controls, |ui| {
-            ui.add_enabled_ui(modify && !busy, |ui| {
+            // DREAMZ: texture rows stay clickable on a no-modify item too.
+            // Clicking a slot (upper/lower body...) must always open the
+            // separate texture picker box; only applying is refused there.
+            // Tint, alpha and the parameter sliders stay modify-gated below.
+            ui.add_enabled_ui(!busy, |ui| {
                 if let Some(channels) = editor::color_params(draft.edited.kind) {
                     let mut color: [u8; 4] = [0, 0, 0, 255];
                     for (value, id) in color.iter_mut().zip(channels) {
                         *value = (draft.edited.params.get(&id).copied().unwrap_or(1.0).clamp(0.0, 1.0) * 255.0).round() as u8;
                     }
-                    ui.horizontal(|ui| {
-                        ui.label(aurora_i18n::tr!("wearable-tint"));
-                        if widgets::color_button(ui, p, "wearable_tint", &mut color, false).changed() {
-                            for (value, id) in color.into_iter().zip(channels) {
-                                draft.edited.params.insert(id, f32::from(value) / 255.0);
+                    ui.add_enabled_ui(modify, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(aurora_i18n::tr!("wearable-tint"));
+                            if widgets::color_button(ui, p, "wearable_tint", &mut color, false).changed() {
+                                for (value, id) in color.into_iter().zip(channels) {
+                                    draft.edited.params.insert(id, f32::from(value) / 255.0);
+                                }
+                                changed = true;
                             }
-                            changed = true;
-                        }
+                        });
                     });
                 }
                 widgets::section_header(ui, p, "photo-filled", aurora_i18n::tr!("wearable-textures"));
@@ -269,21 +275,23 @@ pub fn show(
                             choose = Some(slot);
                         }
                         if draft.edited.kind == 13 {
-                            let mut invisible = texture == crate::scene::avatar::IMG_INVISIBLE;
-                            if widgets::checkbox(ui, p, &mut invisible, aurora_i18n::tr!("wearable-invisible")).changed() {
-                                if invisible {
-                                    st.alpha_previous.insert(slot, texture);
-                                }
-                                draft.edited.textures.insert(
-                                    slot,
+                            ui.add_enabled_ui(modify, |ui| {
+                                let mut invisible = texture == crate::scene::avatar::IMG_INVISIBLE;
+                                if widgets::checkbox(ui, p, &mut invisible, aurora_i18n::tr!("wearable-invisible")).changed() {
                                     if invisible {
-                                        crate::scene::avatar::IMG_INVISIBLE
-                                    } else {
-                                        st.alpha_previous.remove(&slot).unwrap_or(aurora_prim::te::BLANK_TEXTURE)
-                                    },
-                                );
-                                changed = true;
-                            }
+                                        st.alpha_previous.insert(slot, texture);
+                                    }
+                                    draft.edited.textures.insert(
+                                        slot,
+                                        if invisible {
+                                            crate::scene::avatar::IMG_INVISIBLE
+                                        } else {
+                                            st.alpha_previous.remove(&slot).unwrap_or(aurora_prim::te::BLANK_TEXTURE)
+                                        },
+                                    );
+                                    changed = true;
+                                }
+                            });
                         }
                     });
                     if (cfg!(test) || demo_enabled()) && editor::slots(draft.edited.kind).first() == Some(&slot) {
@@ -335,12 +343,15 @@ pub fn show(
                                 // on every paint. That dirties fractional defaults
                                 // and can restart the bake debounce indefinitely.
                                 if ui
-                                    .add(widgets::restricted_number(
-                                        egui::Slider::new(&mut percent, 0.0..=100.0)
-                                            .clamping(egui::SliderClamping::Edits)
-                                            .fixed_decimals(0),
-                                        widgets::TextPolicy::Decimal,
-                                    ))
+                                    .add_enabled(
+                                        modify,
+                                        widgets::restricted_number(
+                                            egui::Slider::new(&mut percent, 0.0..=100.0)
+                                                .clamping(egui::SliderClamping::Edits)
+                                                .fixed_decimals(0),
+                                            widgets::TextPolicy::Decimal,
+                                        ),
+                                    )
                                     .changed()
                                 {
                                     let next = param.min + percent / 100.0 * (param.max - param.min);

@@ -656,6 +656,10 @@ fn tile(
     let rect = ui.max_rect();
     let opacity = ui.opacity();
     ui.multiply_opacity(clipboard::opacity(inv, st, id));
+    if folder.is_some() && super::sidebar::is_empty(inv, id) {
+        // an empty folder recedes; it stays clickable to manage it
+        ui.multiply_opacity(0.55);
+    }
     st.visible.push(id);
     let selected = st.selection.contains(&id);
     let picture = Rect::from_min_size(rect.min + Vec2::splat(PAD), Vec2::splat(side));
@@ -764,11 +768,21 @@ fn tile(
     // the pill at the picture's top left, the star at its top right
     let pill = item.and_then(|it| pill(inv, it, facts));
     let locked = folder.and_then(|_| prefs.protected.contains(&id).then(|| aurora_i18n::tr!("inventory-pill-protected")));
+    // DREAMZ Closet: a folder tile says what it holds before it is
+    // opened -- its count, or Empty -- instead of a blank folder
+    // picture that only disappoints once clicked.
+    let folder_tag = folder.and_then(|_| match super::sidebar::held_count(inv, id) {
+        Some(0) => Some(aurora_i18n::tr!("dreamz-empty").to_owned()),
+        Some(count) => Some(aurora_i18n::integer(count as i64)),
+        None => None,
+    });
     let tag_y = picture.top() + 4.0 + 9.0;
     let clip = ui.clip_rect();
     ui.set_clip_rect(clip.intersect(picture));
     if let Some((text, worn)) = pill.or(locked.map(|text| (text, false))) {
         widgets::paint_row_tag(ui, p, text, worn, picture.left() + 4.0, tag_y);
+    } else if let Some(text) = &folder_tag {
+        widgets::paint_row_tag(ui, p, text, false, picture.left() + 4.0, tag_y);
     }
     if rules::is_favorite(inv, id) {
         widgets::paint_glyph(
