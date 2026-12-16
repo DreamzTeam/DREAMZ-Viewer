@@ -329,12 +329,223 @@ pub fn draw_background(ui: &egui::Ui, p: &Palette) {
         painter.image(tex.id(), rect, uv, Color32::WHITE);
         // darken the centre so the glass card and text stay readable
         let n = p.navy;
-        painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(n.r(), n.g(), n.b(), 70));
+        painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(n.r(), n.g(), n.b(), 26));
+        // DREAMZ: twinkling diamond sparkles over the lounge art. The
+        // repaint clock lives in the wordmark/card (capped ~20 fps, off
+        // under Reduce animations); here we only paint this frame's.
+        let t = dreamz_time(ctx, dreamz_animate(ctx));
+        dreamz_sparkles(&painter, rect, t, 52, 1.0);
     } else {
         let t = ctx.input(|i| i.time) as f32;
         super::aurora_bg::paint(&painter, p, rect, t, 1.0, super::aurora_bg::snow::amount(ctx));
         ctx.request_repaint_after(std::time::Duration::from_millis(33));
     }
+}
+
+/// DREAMZ login animation clock: gentle, capped at ~20 fps so the login
+/// screen stays light and load-in stays fast. `animate` false (the
+/// viewer's Reduce animations setting) freezes every effect at a still,
+/// pretty frame and requests no repaints at all.
+pub(crate) fn dreamz_time(ctx: &egui::Context, animate: bool) -> f32 {
+    if animate {
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        ctx.input(|i| i.time) as f32
+    } else {
+        1.7 // a still frame with the sparkles lit
+    }
+}
+
+/// Whether the login effects may move, stashed by the login screens from
+/// Settings::reduce_motion so the shared card/background helpers (which
+/// never see Settings) honour it too.
+pub(crate) fn set_dreamz_animate(ctx: &egui::Context, animate: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("dreamz_animate"), animate));
+}
+
+pub(crate) fn dreamz_animate(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("dreamz_animate"))).unwrap_or(true)
+}
+
+/// One four-point diamond sparkle: two tapered lines and a bright core.
+fn sparkle(painter: &egui::Painter, at: egui::Pos2, radius: f32, color: Color32) {
+    if radius < 0.6 || color.a() == 0 {
+        return;
+    }
+    let thin = Stroke::new(1.0, color);
+    painter.line_segment([at - Vec2::new(radius, 0.0), at + Vec2::new(radius, 0.0)], thin);
+    painter.line_segment([at - Vec2::new(0.0, radius), at + Vec2::new(0.0, radius)], thin);
+    painter.circle_filled(at, (radius * 0.22).max(0.8), color);
+}
+
+/// Twinkling diamond sparkles scattered deterministically over `rect`
+/// (fixed pseudo-random spots, each on its own slow phase): 36 tiny
+/// shapes, no textures, no per-frame allocation beyond the shapes.
+pub(crate) fn dreamz_sparkles(painter: &egui::Painter, rect: egui::Rect, t: f32, count: u32, strength: f32) {
+    for i in 0..count {
+        // cheap hash -> stable position/phase per sparkle
+        let h = i.wrapping_mul(2_654_435_761);
+        let fx = ((h >> 8) & 0xffff) as f32 / 65535.0;
+        let fy = ((h >> 24) & 0xff) as f32 / 255.0;
+        let phase = (i as f32) * 2.399_963; // golden angle spread
+        let tw = 0.5 + 0.5 * (t * 1.6 + phase).sin();
+        let tw = tw * tw; // linger dark, flash bright
+        if tw < 0.04 {
+            continue;
+        }
+        let at = egui::pos2(rect.left() + fx * rect.width(), rect.top() + fy * rect.height());
+        let color = if i % 3 == 0 {
+            Color32::from_rgba_unmultiplied(191, 230, 255, (200.0 * tw * strength) as u8)
+        } else {
+            Color32::from_rgba_unmultiplied(255, 255, 255, (170.0 * tw * strength) as u8)
+        };
+        sparkle(painter, at, 3.0 + 5.0 * tw, color);
+    }
+}
+
+/// The DREAMZ wordmark: Great Vibes script, silver "Dreamz" into
+/// electric-blue "Viewer", a breathing blue glow behind it, sparkles
+/// around it, then the script tagline and the small client line.
+pub(crate) fn dreamz_wordmark(ui: &mut egui::Ui, p: &Palette, scale: f32, animate: bool) {
+    let ctx = ui.ctx().clone();
+    let t = dreamz_time(&ctx, animate);
+    let family = crate::ui::fonts::script(&ctx).unwrap_or(egui::FontFamily::Proportional);
+    let size = 74.0 * scale;
+    let font = egui::FontId::new(size, family.clone());
+    let mut job = egui::text::LayoutJob::default();
+    for (text, color) in [
+        ("Dreamz ", Color32::from_rgb(232, 240, 250)),
+        ("Viewer", Color32::from_rgb(77, 184, 255)),
+    ] {
+        job.append(
+            text,
+            0.0,
+            egui::TextFormat {
+                font_id: font.clone(),
+                color,
+                ..Default::default()
+            },
+        );
+    }
+    let galley = ui.painter().layout_job(job);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(galley.size().x, size * 0.92), Sense::hover());
+    let breathe = 0.5 + 0.5 * (t * 1.1).sin();
+    // breathing glow: a few offset copies under the real text
+    let glow = Color32::from_rgba_unmultiplied(0, 145, 255, (70.0 + 70.0 * breathe) as u8);
+    for offset in [Vec2::new(0.0, 3.0), Vec2::new(-2.0, 0.0), Vec2::new(2.0, 0.0), Vec2::new(0.0, -2.0)] {
+        ui.painter().galley(rect.min + offset, galley.clone(), glow);
+    }
+    ui.painter().galley(rect.min, galley, p.ink);
+    dreamz_sparkles(ui.painter(), rect.expand2(Vec2::new(60.0, 14.0)), t, 24, 1.0);
+    // script tagline
+    let tag_font = egui::FontId::new(34.0 * scale, family);
+    let tag = ui
+        .painter()
+        .layout_no_wrap("Your World. Your Vision.".to_owned(), tag_font, Color32::from_rgb(191, 230, 255));
+    let (trect, _) = ui.allocate_exact_size(Vec2::new(tag.size().x, 38.0 * scale), Sense::hover());
+    ui.painter().galley(trect.min, tag, Color32::from_rgb(191, 230, 255));
+    ui.label(RichText::new(client_tagline()).size(11.5 * scale).color(p.violet_pale));
+}
+
+/// The DREAMZ "Enter Your World" button: cute Great Vibes script on a
+/// glossy electric-blue pill (flat glass when the card is not selected),
+/// diamond gems at both ends, breathing glow on the selected card.
+/// Same click contract as the action button it replaces.
+pub(crate) fn dreamz_enter_button(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    label: &str,
+    selected: bool,
+    size: Vec2,
+    enabled: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
+    let ctx = ui.ctx().clone();
+    let t = dreamz_time(&ctx, dreamz_animate(&ctx));
+    let breathe = 0.5 + 0.5 * (t * 1.1).sin();
+    let radius = egui::CornerRadius::same((size.y * 0.5) as u8);
+    if selected && enabled {
+        for (grow, alpha) in [(6.0, 30.0 + 42.0 * breathe), (3.0, 55.0 + 55.0 * breathe)] {
+            ui.painter().rect_stroke(
+                rect.expand(grow),
+                radius,
+                Stroke::new(1.5, Color32::from_rgba_unmultiplied(0, 145, 255, alpha as u8)),
+                egui::StrokeKind::Outside,
+            );
+        }
+    }
+    let fill = if !enabled {
+        Color32::from_rgba_unmultiplied(20, 34, 58, 150)
+    } else if selected {
+        if response.hovered() {
+            Color32::from_rgb(38, 165, 255)
+        } else {
+            Color32::from_rgb(0, 145, 255)
+        }
+    } else if response.hovered() {
+        Color32::from_rgba_unmultiplied(16, 44, 82, 205)
+    } else {
+        Color32::from_rgba_unmultiplied(10, 28, 56, 175)
+    };
+    ui.painter().rect_filled(rect, radius, fill);
+    // glossy top light
+    let gloss = egui::Rect::from_min_max(rect.min + Vec2::new(6.0, 2.0), egui::pos2(rect.right() - 6.0, rect.center().y));
+    ui.painter().rect_filled(
+        gloss,
+        radius,
+        Color32::from_rgba_unmultiplied(255, 255, 255, if selected { 46 } else { 22 }),
+    );
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(
+            1.0,
+            Color32::from_rgba_unmultiplied(191, 230, 255, if selected { 220 } else { 130 }),
+        ),
+        egui::StrokeKind::Inside,
+    );
+    // diamond gems at both ends, twinkling on the selected card
+    for (i, x) in [rect.left() + 20.0, rect.right() - 20.0].into_iter().enumerate() {
+        let tw = if selected {
+            0.65 + 0.35 * (t * 1.6 + i as f32 * 3.1).sin()
+        } else {
+            0.7
+        };
+        let at = egui::pos2(x, rect.center().y);
+        let r = 6.0;
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![
+                at + Vec2::new(0.0, -r),
+                at + Vec2::new(r * 0.72, 0.0),
+                at + Vec2::new(0.0, r),
+                at + Vec2::new(-r * 0.72, 0.0),
+            ],
+            Color32::from_rgba_unmultiplied(191, 230, 255, (235.0 * tw) as u8),
+            Stroke::new(0.75, Color32::from_rgba_unmultiplied(255, 255, 255, 200)),
+        ));
+    }
+    let family = crate::ui::fonts::script(&ctx).unwrap_or(egui::FontFamily::Proportional);
+    let text_color = if enabled {
+        Color32::WHITE
+    } else {
+        Color32::from_rgba_unmultiplied(200, 220, 240, 140)
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), egui::FontId::new(31.0, family), text_color);
+    let at = rect.center() - galley.size() * 0.5 + Vec2::new(0.0, -2.0);
+    if selected && enabled {
+        ui.painter().galley(
+            at + Vec2::new(0.0, 2.0),
+            galley.clone(),
+            Color32::from_rgba_unmultiplied(0, 60, 140, 160),
+        );
+    }
+    ui.painter().galley(at, galley, text_color);
+    if enabled && response.hovered() {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let _ = p;
+    response
 }
 
 fn img(ui: &egui::Ui, icons: &Icons, name: &str, rect: egui::Rect, tint: Color32) {
@@ -707,7 +918,12 @@ fn glass_card<R>(
     let behind = (ui.painter().clone(), ui.painter().add(egui::Shape::Noop));
     let mut pane = None;
     let mut frame = widgets::overlay_frame(ui.ctx(), p);
-    frame.stroke.color = edge.unwrap_or_else(|| frame.stroke.color.lerp_to_gamma(p.violet_pale, hover * 0.7));
+    // DREAMZ glass: the lounge background shows through the account
+    // cards (owner's request 2026-12-16 — no opaque slab behind the
+    // accounts). A light navy tint keeps text readable over the art.
+    frame.fill = Color32::from_rgba_unmultiplied(6, 18, 38, if accent { 118 } else { 96 });
+    frame.stroke.color =
+        edge.unwrap_or_else(|| Color32::from_rgba_unmultiplied(120, 200, 255, 150).lerp_to_gamma(p.violet_pale, hover * 0.7));
     let response = frame.inner_margin(Margin::same(margin)).show(ui, |ui| {
         pane = Some((ui.painter().clone(), ui.painter().add(egui::Shape::Noop)));
         body(ui)
@@ -738,18 +954,70 @@ fn glass_card<R>(
         let mut spill = behind.0;
         spill.set_clip_rect(ctx.content_rect());
         spill.set(behind.1, egui::Shape::Vec(lights.clone()));
-        let mut shapes = super::aurora_bg::frosted_pane(
-            p,
-            ctx.content_rect(),
-            ctx.input(|i| i.time) as f32,
+        // DREAMZ: no frosted sky pane — it painted an opaque slab over
+        // the lounge art. Just the coloured lights and a whisper of
+        // tint, so the background stays visible through the card.
+        let mut shapes = lights;
+        shapes.push(egui::Shape::rect_filled(
             rect,
-            lights,
-            super::aurora_bg::snow::amount(ctx),
-        );
+            0.0,
+            Color32::from_rgba_unmultiplied(4, 14, 32, if accent { 52 } else { 40 }),
+        ));
         let top = |height: f32| egui::Rect::from_min_size(rect.min, Vec2::new(rect.width(), height));
-        if accent {
-            shapes.push(strip(top(2.0), &[(0.0, p.violet), (1.0, p.teal)]));
-        } else {
+        {
+            // DREAMZ jeweled frame: breathing electric-blue glow around
+            // every card; diamond gems on the selected (accent) card.
+            let t = dreamz_time(ctx, dreamz_animate(ctx));
+            let breathe = 0.5 + 0.5 * (t * 1.1).sin();
+            if accent {
+                shapes.push(strip(top(2.0), &[(0.0, p.violet), (1.0, p.teal)]));
+            }
+            let glow_scale = if accent { 1.0 } else { 0.45 };
+            for (grow, alpha) in [
+                (7.0, (26.0 + 34.0 * breathe) * glow_scale),
+                (3.5, (44.0 + 50.0 * breathe) * glow_scale),
+            ] {
+                shapes.push(egui::Shape::rect_stroke(
+                    outer.expand(grow),
+                    egui::CornerRadius::same(14),
+                    Stroke::new(1.5, Color32::from_rgba_unmultiplied(0, 145, 255, alpha as u8)),
+                    egui::StrokeKind::Outside,
+                ));
+            }
+            let gem = |at: egui::Pos2, r: f32, color: Color32| {
+                egui::Shape::convex_polygon(
+                    vec![
+                        at + Vec2::new(0.0, -r),
+                        at + Vec2::new(r * 0.72, 0.0),
+                        at + Vec2::new(0.0, r),
+                        at + Vec2::new(-r * 0.72, 0.0),
+                    ],
+                    color,
+                    Stroke::new(0.75, Color32::from_rgba_unmultiplied(191, 230, 255, 200)),
+                )
+            };
+            let gems = if accent { 9 } else { 0 };
+            for i in 0..gems {
+                let fx = i as f32 / (gems - 1) as f32;
+                let tw = 0.55 + 0.45 * (t * 1.6 + fx * 6.28).sin();
+                let color = if i % 2 == 0 {
+                    Color32::from_rgba_unmultiplied(77, 184, 255, (235.0 * tw) as u8)
+                } else {
+                    Color32::from_rgba_unmultiplied(232, 240, 250, (235.0 * tw) as u8)
+                };
+                shapes.push(gem(
+                    egui::pos2(outer.left() + 18.0 + fx * (outer.width() - 36.0), outer.top()),
+                    4.6,
+                    color,
+                ));
+            }
+            if accent {
+                for corner in [outer.left_top(), outer.right_top(), outer.left_bottom(), outer.right_bottom()] {
+                    shapes.push(gem(corner, 6.0, Color32::from_rgb(0, 145, 255)));
+                }
+            }
+        }
+        if !accent {
             let lit = p.ink.gamma_multiply(0.30);
             shapes.push(strip(
                 top(1.0),
@@ -971,6 +1239,7 @@ pub fn show(
     if form.accounts_loaded {
         return carousel::show(ui, p, icons, logo, settings, form, info, progress);
     }
+    set_dreamz_animate(ui.ctx(), !settings.reduce_motion);
     draw_background(ui, p);
     let mut action = LoginAction::None;
     let ctx = ui.ctx().clone();
@@ -1011,12 +1280,14 @@ pub fn show(
                     let r = ui.add(egui::Image::new(l).fit_to_exact_size(Vec2::splat(logo_size))).rect;
                     // soft light behind the logo (additive)
                     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("halo")));
-                    super::aurora_bg::radial_glow(&painter, r.center(), 150.0, p.violet, 0.42);
+                    let t = dreamz_time(&ctx, !settings.reduce_motion);
+                    let breathe = 0.5 + 0.5 * (t * 1.1).sin();
+                    super::aurora_bg::radial_glow(&painter, r.center(), 150.0, p.violet, 0.34 + 0.18 * breathe);
+                    dreamz_sparkles(&painter, r.expand(26.0), t, 10, 1.0);
                 }
                 ui.add_space(2.0);
-                ui.label(RichText::new("Dreamz Viewer").size(34.0).strong().color(p.ink));
-                ui.label(RichText::new(client_tagline()).size(13.0).color(p.violet_pale));
-                ui.add_space(18.0);
+                dreamz_wordmark(ui, p, 0.9, !settings.reduce_motion);
+                ui.add_space(14.0);
             });
             login_card = card(ui, p, 24, true, |ui| {
                 ui.set_width(card_w - 48.0);
@@ -1149,7 +1420,7 @@ pub fn show(
                         && !settings.username.trim().is_empty()
                         && (!form.password.is_empty() || form.stored.is_some());
                     let (r, resp) = ui.allocate_exact_size(
-                        Vec2::new(ui.available_width(), 38.0),
+                        Vec2::new(ui.available_width(), 48.0),
                         if can { Sense::click() } else { Sense::hover() },
                     );
                     // Requested UX: focus the first missing field, or Connect
@@ -1174,9 +1445,10 @@ pub fn show(
                     };
                     ui.painter().rect_filled(r, ui.visuals().widgets.inactive.corner_radius, fill);
                     let txt_col = if can { p.on_accent } else { p.on_accent.gamma_multiply(0.5) };
+                    let script = crate::ui::fonts::script(&ctx).unwrap_or(egui::FontFamily::Proportional);
                     let galley = ui.painter().layout_no_wrap(
                         aurora_i18n::tr!("ui-login-log-in").to_owned(),
-                        egui::FontId::proportional(15.0),
+                        egui::FontId::new(32.0, script),
                         txt_col,
                     );
                     let total = galley.size().x + 26.0;

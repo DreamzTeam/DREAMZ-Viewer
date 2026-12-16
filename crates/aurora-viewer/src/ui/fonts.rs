@@ -52,6 +52,10 @@ static OPEN_DYSLEXIC_BOLD_OTF: &[u8] = include_bytes!("../../assets/fonts/OpenDy
 // the LL viewer 26.5's SecondLife-game-control family is based on it
 // (fonts.xml), with the same codepoints
 static PROMPTFONT_TTF: &[u8] = include_bytes!("../../assets/fonts/Promptfont.ttf");
+// DREAMZ login wordmark script (Great Vibes, SIL OFL 1.1, see
+// assets/fonts/LICENSE-GreatVibes.txt; added 2026-12-16 at the owner's
+// request for a cute glam login font). Display only: never a text fallback.
+static GREAT_VIBES_TTF: &[u8] = include_bytes!("../../assets/fonts/GreatVibes-Regular.ttf");
 
 // The embedded faces, read through these accessors only: a static read
 // from several modules (or through the BUILTINS const) was emitted twice
@@ -75,6 +79,7 @@ face_accessor!(roboto_medium, ROBOTO_MEDIUM_TTF);
 face_accessor!(open_dyslexic, OPEN_DYSLEXIC_OTF);
 face_accessor!(open_dyslexic_bold, OPEN_DYSLEXIC_BOLD_OTF);
 face_accessor!(promptfont, PROMPTFONT_TTF);
+face_accessor!(great_vibes, GREAT_VIBES_TTF);
 
 /// An embedded interface font: its regular face and the face of its
 /// semi-bold texts.
@@ -580,6 +585,8 @@ const NOTO_SEMIBOLD_FALLBACK: &str = "aurora-noto-semibold";
 const ICON_FALLBACK: &str = "emoji-icon-font";
 /// The game controller pictograms' family and face.
 const GAME_CONTROL: &str = "aurora-game-control";
+/// The DREAMZ login script family's name and face (Great Vibes).
+const SCRIPT: &str = "dreamz-script";
 
 fn semibold_family() -> egui::FontFamily {
     egui::FontFamily::Name(SEMIBOLD.into())
@@ -599,6 +606,14 @@ pub fn semibold(ctx: &egui::Context) -> egui::FontFamily {
 /// codepoints, so it is never a fallback of the text families, as the LL
 /// viewer keeps SecondLife-game-control apart (fonts.xml). A context without
 /// the viewer's fonts (tests) gets `None`.
+/// Family of the DREAMZ login wordmark/tagline script (Great Vibes alone).
+/// A context without the viewer's fonts (tests) gets `None`, and callers
+/// fall back to the proportional family.
+pub fn script(ctx: &egui::Context) -> Option<egui::FontFamily> {
+    let family = egui::FontFamily::Name(SCRIPT.into());
+    ctx.fonts(|f| f.definitions().families.contains_key(&family)).then_some(family)
+}
+
 pub fn game_control(ctx: &egui::Context) -> Option<egui::FontFamily> {
     let family = egui::FontFamily::Name(GAME_CONTROL.into());
     ctx.fonts(|f| f.definitions().families.contains_key(&family)).then_some(family)
@@ -722,6 +737,10 @@ fn definitions(mut primary: egui::FontData, system: &[fallback::SystemFace]) -> 
         .insert(GAME_CONTROL.into(), Arc::new(egui::FontData::from_static(promptfont())));
     defs.families
         .insert(egui::FontFamily::Name(GAME_CONTROL.into()), vec![GAME_CONTROL.into()]);
+    // (likewise after the system faces: the script draws the wordmark only)
+    defs.font_data
+        .insert(SCRIPT.into(), Arc::new(egui::FontData::from_static(great_vibes())));
+    defs.families.insert(egui::FontFamily::Name(SCRIPT.into()), vec![SCRIPT.into()]);
     defs
 }
 
@@ -1127,7 +1146,13 @@ mod tests {
         // the controller pictograms draw no text: no system face, no icons
         let pictograms = egui::FontFamily::Name(GAME_CONTROL.into());
         assert_eq!(with.families[&pictograms], [GAME_CONTROL.to_owned()]);
-        for (family, fonts) in with.families.iter().filter(|(family, _)| **family != pictograms) {
+        let script = egui::FontFamily::Name(SCRIPT.into());
+        assert_eq!(with.families[&script], [SCRIPT.to_owned()]);
+        for (family, fonts) in with
+            .families
+            .iter()
+            .filter(|(family, _)| **family != pictograms && **family != script)
+        {
             let embedded = &without.families[family];
             let text_len = embedded.len() - 1;
             assert_eq!(embedded.last().map(String::as_str), Some(ICON_FALLBACK));
