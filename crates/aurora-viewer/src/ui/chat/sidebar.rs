@@ -444,9 +444,13 @@ pub(super) fn show(
             st.flashes.begin(now);
             let sessions = st.reorder.sessions(world);
             // DREAMZ phone chat: pinned people at the top, iMessage-style
-            // (right-click a conversation to pin / unpin it)
-            if !rail && filter.is_empty() {
-                let pinned: Vec<(Uuid, usize, String)> = st
+            // (right-click a conversation to pin / unpin it). Only in the
+            // phone style, and always drawn there: with nothing pinned yet
+            // it shows the recent people, so the style is visible at once
+            // instead of looking like Aurora's column.
+            let phone = st.demo_style.unwrap_or(st.style) == crate::settings::ChatStyle::Bubbles;
+            if phone && !rail && filter.is_empty() {
+                let mut pinned: Vec<(Uuid, usize, String)> = st
                     .pinned
                     .iter()
                     .filter_map(|id| {
@@ -457,7 +461,16 @@ pub(super) fn show(
                     })
                     .take(9)
                     .collect();
-                if !pinned.is_empty() {
+                if pinned.is_empty() {
+                    pinned = sessions
+                        .iter()
+                        .filter(|(id, _)| kind(world, id) == Kind::Private && !st.popped.contains(Some(*id)))
+                        .take(9)
+                        .map(|(id, unread)| (*id, *unread, entry_name(world, id, Kind::Private)))
+                        .collect();
+                }
+                {
+                    let _ = &pinned;
                     plain_head(ui, p, aurora_i18n::tr!("ui-chat-pinned"));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
@@ -483,7 +496,7 @@ pub(super) fn show(
                                 }
                             }
                             if st.selected == Some(*id) && !st.contacts {
-                                ui.painter().circle_stroke(pic.center(), 21.0, egui::Stroke::new(2.0, p.violet));
+                                ui.painter().circle_stroke(pic.center(), 21.0, egui::Stroke::new(2.5, p.violet));
                             }
                             if *unread > 0 && st.selected != Some(*id) {
                                 ui.painter().circle_filled(pic.right_top() + egui::vec2(-2.0, 2.0), 5.0, p.violet);
@@ -503,6 +516,13 @@ pub(super) fn show(
                             }
                         }
                     });
+                    if st.pinned.is_empty() {
+                        ui.label(
+                            egui::RichText::new(aurora_i18n::tr!("ui-chat-pin-hint"))
+                                .size(10.5)
+                                .color(p.muted_dim),
+                        );
+                    }
                     ui.add_space(4.0);
                 }
             }
@@ -586,6 +606,32 @@ pub(super) fn show(
                         (picked, place)
                     });
                     two.note(picked.resp.rect);
+                    // DREAMZ phone: a visible pin button on every row, so
+                    // pinning is not hidden in the right-click menu
+                    let phone_row = st.demo_style.unwrap_or(st.style) == crate::settings::ChatStyle::Bubbles;
+                    let mut pin_clicked = false;
+                    if phone_row && !rail {
+                        let pinned_now = st.pinned.contains(&id);
+                        let slot = egui::Rect::from_center_size(
+                            egui::pos2(picked.resp.rect.right() - 34.0, picked.resp.rect.center().y),
+                            egui::Vec2::splat(20.0),
+                        );
+                        let btn = ui.interact(slot, eid.with("pin"), egui::Sense::click());
+                        if btn.hovered() || pinned_now {
+                            ui.painter().circle_filled(
+                                slot.center(),
+                                10.0,
+                                if pinned_now { p.violet.gamma_multiply(0.35) } else { p.raised },
+                            );
+                        }
+                        super::thread::paint_icon(
+                            ui.painter(),
+                            "pin-filled",
+                            egui::Rect::from_center_size(slot.center(), egui::Vec2::splat(13.0)),
+                            if pinned_now { p.violet } else { p.muted },
+                        );
+                        pin_clicked = btn.on_hover_text(aurora_i18n::tr!("ui-chat-pin-toggle")).clicked();
+                    }
                     if reveal == Some(id) {
                         picked.resp.scroll_to_me(None);
                         st.reveal = None;
@@ -596,7 +642,9 @@ pub(super) fn show(
                     if st.reorder.dragging(Some(id)) {
                         ghost(ui.ctx(), p, emoji, st, e, rail, Pinned::Conversation(id));
                     }
-                    if picked.close {
+                    if pin_clicked {
+                        actions.push(ConvAction::TogglePin(id));
+                    } else if picked.close {
                         actions.push(ConvAction::Close(id));
                     } else if picked.resp.clicked() {
                         st.reveal = None;

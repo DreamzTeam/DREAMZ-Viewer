@@ -4467,10 +4467,10 @@ impl TextureStreamer {
             self.target_ramp.update(texture_budget::relieve(target, cap), now)
         });
         let before = self.pressure.step();
-        // a window behind for a minute or minimised for a second gives its
-        // textures back, at once while the memory is short, and takes up
-        // again once in front (LLViewerTexture::updateClass,
-        // texture_budget::Background)
+        // a minimised window gives its textures back after a second, at
+        // once while the memory is short, and takes up again once in
+        // front; DREAMZ: a window merely behind (clicked away, visible)
+        // keeps them sharp (texture_budget::Background)
         let crowded = video.is_some_and(|v| v.usage > v.budget);
         // (gaming mode counts as minimised, `set_stepped_back`)
         let minimized = self.minimized || self.stepped_back;

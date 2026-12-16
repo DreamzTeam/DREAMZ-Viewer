@@ -43,6 +43,12 @@ pub const CLASSIC_MOVEMENT: &str = "movement_controls";
 pub const CLASSIC_CAMERA_SMALL: &str = "camera_controls_small";
 
 const WIDTH: f32 = 300.0;
+/// DREAMZ: the controls panel is resizable by its edges and corners
+/// (Kela: stuck at one size was frustrating); its height follows its
+/// content, the view chips wrap, the joysticks grow with the width, and
+/// the chosen width persists with the window layout.
+const MIN_WIDTH: f32 = 252.0;
+const MAX_WIDTH: f32 = 640.0;
 /// The body's width inside the window's margins (`widgets::Floater`).
 #[cfg(test)]
 const INNER: f32 = WIDTH - 24.0;
@@ -391,7 +397,8 @@ impl ControlsUi {
                     Pos2::new(60.0, 160.0),
                     size,
                 )
-                .auto_height()
+                .width_only()
+                .size_limits(Vec2::new(MIN_WIDTH, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
                 .show(ctx, p, camera, |ui| classic_camera(ui, p, view, &mut self.naming, &mut out));
             }
             if *movement {
@@ -402,7 +409,8 @@ impl ControlsUi {
                     Pos2::new(60.0, 400.0),
                     size,
                 )
-                .auto_height()
+                .width_only()
+                .size_limits(Vec2::new(220.0, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
                 .show(ctx, p, movement, |ui| classic_movement(ui, p, view, &mut out));
             }
             self.was = (*camera, *movement);
@@ -464,8 +472,8 @@ impl ControlsUi {
                 Pos2::new(screen.left() + 24.0, screen.bottom() - 460.0),
                 Vec2::new(controls_width(ctx, view, false), 420.0),
             )
-            .fixed()
-            .auto_height()
+            .width_only()
+            .size_limits(Vec2::new(MIN_WIDTH, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
             .compact_when_minimized(COMPACT_WIDTH + 20.0)
             .show(ctx, p, &mut open, |ui| {
                 // minimized: the camera's joysticks, zoom and roll (the
@@ -1006,8 +1014,10 @@ fn roll_held(ui: &egui::Ui, response: &egui::Response, direction: f32, out: &mut
 fn sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, width: f32) {
     // (drawn in place, then the row is taken: the slider's own ui must not
     // move the parent's cursor)
-    let row = Rect::from_min_size(ui.cursor().min, Vec2::new(width, STICK));
-    let at = SticksRow::new(row);
+    // DREAMZ: the joysticks grow and shrink with the panel's width
+    let stick = ((width - ZOOM_W - 4.0 * 12.0) / 2.0).clamp(60.0, 140.0);
+    let row = Rect::from_min_size(ui.cursor().min, Vec2::new(width, stick));
+    let at = SticksRow::sized(row, stick, ZOOM_W);
     let orbit = joystick(ui, p, at.orbit, "rotate-360", aurora_i18n::tr!("controls-orbit-tip"));
     if orbit.center {
         out.actions.push(ControlAction::ResetOrbit);
@@ -1044,7 +1054,7 @@ fn sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, width: 
         row.bottom(),
         [aurora_i18n::tr!("controls-orbit"), aurora_i18n::tr!("controls-pan")],
     );
-    ui.allocate_rect(Rect::from_min_size(row.min, Vec2::new(width, STICK + captions)), Sense::hover());
+    ui.allocate_rect(Rect::from_min_size(row.min, Vec2::new(width, stick + captions)), Sense::hover());
 }
 
 /// Captions stay in their own joystick's column and reserve their actual

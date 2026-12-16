@@ -247,6 +247,13 @@ pub struct Panels {
     /// Inventory's dual-panel layout (`InventoryPreferences::dual_panel`,
     /// saved by the app when it changes).
     pub inventory_dual: bool,
+    /// DREAMZ Closet: the separate picture dress-up section (Gallery
+    /// tiles in the inventory window); normal Inventory is the
+    /// classic folder list. Session-only, never saved.
+    pub closet: bool,
+    /// DREAMZ Groups & Notices: set by its toolbar icon, consumed by
+    /// the app to open the notification list on that tab.
+    pub groups_notices: bool,
     pub texture_library: bool,
     pub texture_library_presentation: texture_library::Presentation,
     pub gestures: bool,
@@ -368,6 +375,8 @@ impl Panels {
             // layout from an earlier session is not restored (the columns
             // button reopens the second pane for the session).
             inventory_dual: false,
+            closet: false,
+            groups_notices: false,
             texture_library: false,
             texture_library_presentation: settings.texture_library.presentation,
             gestures: false,

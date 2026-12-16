@@ -164,7 +164,8 @@ impl CameraPositionUi {
             Pos2::new(340.0, 200.0),
             Vec2::new(width, 200.0),
         )
-        .auto_height()
+        .width_only()
+        .size_limits(Vec2::new(300.0, 120.0), Vec2::new(640.0, f32::INFINITY))
         .show(ctx, p, open, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             let body = ui.add_enabled_ui(!locked, |ui| self.body(ui, p, s, &mut out));

@@ -56,6 +56,14 @@ static PROMPTFONT_TTF: &[u8] = include_bytes!("../../assets/fonts/Promptfont.ttf
 // assets/fonts/LICENSE-GreatVibes.txt; added 2026-12-16 at the owner's
 // request for a cute glam login font). Display only: never a text fallback.
 static GREAT_VIBES_TTF: &[u8] = include_bytes!("../../assets/fonts/GreatVibes-Regular.ttf");
+// DREAMZ cute-font fallback (Noto Sans Math / Symbols / Symbols 2, SIL OFL
+// 1.1, see assets/fonts/LICENSE-NotoSans.txt): decorative unicode people
+// paste into names and profiles (𝓈𝒸𝓇𝒾𝓅𝓉, 𝕕𝕠𝕦𝕓𝕝𝕖, Ⓒⓘⓡⓒⓛⓔⓓ, ✦♡♛) rendered as X boxes when the
+// system fallback scan found no face. Embedded so they always draw;
+// placed after the text faces, so ordinary text looks unchanged.
+static NOTO_MATH_TTF: &[u8] = include_bytes!("../../assets/fonts/NotoSansMath-Regular.ttf");
+static NOTO_SYMBOLS_TTF: &[u8] = include_bytes!("../../assets/fonts/NotoSansSymbols-Regular.ttf");
+static NOTO_SYMBOLS2_TTF: &[u8] = include_bytes!("../../assets/fonts/NotoSansSymbols2-Regular.ttf");
 
 // The embedded faces, read through these accessors only: a static read
 // from several modules (or through the BUILTINS const) was emitted twice
@@ -80,6 +88,9 @@ face_accessor!(open_dyslexic, OPEN_DYSLEXIC_OTF);
 face_accessor!(open_dyslexic_bold, OPEN_DYSLEXIC_BOLD_OTF);
 face_accessor!(promptfont, PROMPTFONT_TTF);
 face_accessor!(great_vibes, GREAT_VIBES_TTF);
+face_accessor!(noto_math, NOTO_MATH_TTF);
+face_accessor!(noto_symbols, NOTO_SYMBOLS_TTF);
+face_accessor!(noto_symbols2, NOTO_SYMBOLS2_TTF);
 
 /// An embedded interface font: its regular face and the face of its
 /// semi-bold texts.
@@ -587,6 +598,12 @@ const ICON_FALLBACK: &str = "emoji-icon-font";
 const GAME_CONTROL: &str = "aurora-game-control";
 /// The DREAMZ login script family's name and face (Great Vibes).
 const SCRIPT: &str = "dreamz-script";
+/// Embedded decorative-unicode fallback faces (cute fonts), in order.
+const DECORATIVE: [(&str, fn() -> &'static [u8]); 3] = [
+    ("dreamz-noto-math", noto_math),
+    ("dreamz-noto-symbols", noto_symbols),
+    ("dreamz-noto-symbols2", noto_symbols2),
+];
 
 fn semibold_family() -> egui::FontFamily {
     egui::FontFamily::Name(SEMIBOLD.into())
@@ -714,6 +731,13 @@ fn definitions(mut primary: egui::FontData, system: &[fallback::SystemFace]) -> 
     if !primary_is_noto {
         install_fallback(&mut defs, NOTO_FALLBACK, noto_regular(), row, shift);
     }
+    for (name, bytes) in DECORATIVE {
+        defs.font_data.insert(name.into(), Arc::new(aligned_fallback(bytes(), row, shift)));
+        for family in defs.families.values_mut() {
+            let before_icons = family.iter().position(|n| n == ICON_FALLBACK).unwrap_or(family.len());
+            family.insert(before_icons, name.into());
+        }
+    }
     // the semi-bold family starts as the proportional one: `apply` puts
     // its own face first when it has one
     let mut semibold = defs.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
@@ -740,7 +764,12 @@ fn definitions(mut primary: egui::FontData, system: &[fallback::SystemFace]) -> 
     // (likewise after the system faces: the script draws the wordmark only)
     defs.font_data
         .insert(SCRIPT.into(), Arc::new(egui::FontData::from_static(great_vibes())));
-    defs.families.insert(egui::FontFamily::Name(SCRIPT.into()), vec![SCRIPT.into()]);
+    // Great Vibes first, then the text/decorative chain: a cute-unicode
+    // name or status in script style falls back instead of X boxes.
+    let mut script_family = vec![SCRIPT.into(), MAIN.into()];
+    script_family.extend(DECORATIVE.iter().map(|(name, _)| (*name).into()));
+    script_family.push(ICON_FALLBACK.into());
+    defs.families.insert(egui::FontFamily::Name(SCRIPT.into()), script_family);
     defs
 }
 

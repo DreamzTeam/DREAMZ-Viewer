@@ -520,6 +520,14 @@ pub struct InventoryPreferences {
     /// window, each with its own folder, search and selection. Off by
     /// default (the Legacy Viewer has one pane).
     pub dual_panel: bool,
+    /// DREAMZ: the one-time move back to ONE normal folder-list
+    /// inventory window has happened (picture dress-up lives in the
+    /// separate Closet). Profiles saved before it (including .11,
+    /// where a saved dual layout / active filter split the window)
+    /// are migrated once: single pane, classic list, filters cleared.
+    /// Absent in old saves = not done.
+    #[serde(default)]
+    pub dreamz_single_gallery_migrated: bool,
     /// Folder icon colors (`folder_colors.rs`): this viewer only, on by default.
     pub folder_colors_enabled: bool,
     pub folder_colors: std::collections::BTreeMap<Uuid, [u8; 3]>,
@@ -584,6 +592,7 @@ impl Default for InventoryPreferences {
             show_details: true,
             preview_pane: false,
             dual_panel: false,
+            dreamz_single_gallery_migrated: true,
             folder_colors_enabled: true,
             folder_colors: Default::default(),
             pinned: Vec::new(),
@@ -903,6 +912,27 @@ impl InventoryPreferences {
             };
             self.folder_views.remove(&first);
         }
+    }
+
+    /// DREAMZ one-time migration (see `dreamz_single_gallery_migrated`):
+    /// ONE window, normal Aurora folder list, no stuck filter / "No
+    /// results", no forced Gallery. Returns true when it ran, so the app can
+    /// also drop the live dual pane, reset live filter state and
+    /// resize the window out of its split width.
+    pub fn dreamz_single_gallery_migration(&mut self) -> bool {
+        if self.dreamz_single_gallery_migrated {
+            return false;
+        }
+        self.dreamz_single_gallery_migrated = true;
+        self.dual_panel = false;
+        self.explorer.view = ExplorerView::List;
+        self.explorer.gallery_migrated = true;
+        self.view_per_folder = false;
+        self.folder_views.clear();
+        self.filter_defaults = Filters::default();
+        self.tab_filter_defaults = Default::default();
+        self.tab_filters_saved = [false; 4];
+        true
     }
 
     pub(super) fn filters_for(&self, tab: usize) -> &Filters {
@@ -3917,6 +3947,20 @@ mod tests {
             serde_json::from_str::<InventoryPreferences>(&json).expect("reload preferences"),
             changed
         );
+    }
+
+    #[test]
+    fn dreamz_migration_forces_single_pane_list_and_clears_filters_once() {
+        // a .11 profile: dual layout saved, List view, an active filter
+        let mut prefs: InventoryPreferences = serde_json::from_str(
+            r#"{"dual_panel":true,"explorer":{"view":"list","gallery_migrated":true},"filter_defaults":{"links":"Exclude"}}"#,
+        )
+        .expect("existing preferences");
+        assert!(prefs.dreamz_single_gallery_migration());
+        assert!(!prefs.dual_panel);
+        assert_eq!(prefs.explorer.view, ExplorerView::List);
+        assert!(!prefs.filter_defaults.active());
+        assert!(!prefs.dreamz_single_gallery_migration(), "runs once only");
     }
 
     #[test]

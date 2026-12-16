@@ -38,6 +38,10 @@ pub(crate) struct HoverTipsState {
     /// The avatar under the pointer last frame and the point on it (the
     /// hover search leaves avatars out).
     pub avatar: Option<(usize, Vec3)>,
+    /// DREAMZ quick-action pill: the object it is for, where it is anchored,
+    /// its rect last frame (the pointer may move onto it to click), and
+    /// since when the pointer has rested on the object.
+    quick: Option<(Subject, Vec3, egui::Pos2, Option<egui::Rect>, Instant)>,
 }
 
 impl App {
@@ -57,6 +61,15 @@ impl App {
             .then(crate::demo::hover_tips::scenario)
             .flatten()
             .unwrap_or_else(|| (self.settings.hover_tips.clone(), self.settings.classic_hover_tips));
+        // DREAMZ quick actions work even with hover tips off; the card form
+        // already carries the same buttons, so no pill beside it
+        if shown
+            && settings.quick_actions
+            && !(settings.enabled && !legacy && settings.form == HoverTipForm::Card)
+            && let Some(action) = self.draw_quick_actions(ctx, p, &settings)
+        {
+            return Some(action);
+        }
         if !tips::any_enabled(&settings) || !shown {
             self.hover_tips.timing.hide();
             self.hover_tips.rect = None;
@@ -186,12 +199,106 @@ impl App {
             TipAction::Buy(id) => CtxAction::Buy(id),
             TipAction::Pay(id) => CtxAction::Pay(id),
             TipAction::Touch(local_id) => CtxAction::Touch(local_id),
+            TipAction::Sit(id, point) => self.sit_action(id, point),
             TipAction::Inspect(id) => CtxAction::Inspect(id),
             TipAction::Profile(id) => CtxAction::Profile(id),
             TipAction::Im(id) => CtxAction::Im(id),
             TipAction::PayResident(id) => CtxAction::PayResident(id),
             TipAction::AboutLand(at) => CtxAction::AboutLand(at),
             TipAction::BuyLand(at) => CtxAction::BuyLand(at),
+        })
+    }
+
+    /// The CtxAction of a quick Sit: the offset a sit at `point` sends.
+    fn sit_action(&self, id: uuid::Uuid, point: Vec3) -> CtxAction {
+        let offset = self
+            .world
+            .objects
+            .index_of_uuid(&id)
+            .and_then(|idx| super::object_actions::object_sit_offset(&self.world, &self.camera, idx, point, None))
+            .unwrap_or(Vec3::ZERO);
+        CtxAction::Sit { target: id, offset }
+    }
+
+    /// DREAMZ quick actions: after a short rest on an interactive object, a
+    /// small pill (Buy L$…, Pay, Touch, Sit) by the pointer. One click on
+    /// Buy opens the usual confirmation — L$ is never paid automatically —
+    /// and a plain click on the object itself still touches its script.
+    fn draw_quick_actions(&mut self, ctx: &egui::Context, p: &Palette, settings: &crate::settings::HoverTips) -> Option<CtxAction> {
+        let pointer = ctx.input(|i| i.pointer.latest_pos())?;
+        let now = Instant::now();
+        let hovered = self
+            .look_hover
+            .and_then(|(idx, point)| tips::subject_at(&self.world, idx, point).map(|s| (s, point)))
+            .filter(|(s, _)| matches!(s, Subject::Object { .. }))
+            .filter(|(s, point)| tips::rlva_allows(&self.world, *s, *point));
+        // moving onto the pill itself: keep the object it was drawn for
+        let on_pill = self
+            .hover_tips
+            .quick
+            .as_ref()
+            .is_some_and(|(_, _, _, rect, _)| rect.is_some_and(|r| r.expand(6.0).contains(pointer)));
+        let (subject, point) = match (hovered, on_pill) {
+            (Some(h), _) => h,
+            (None, true) => {
+                let (s, point, ..) = self.hover_tips.quick?;
+                (s, point)
+            }
+            (None, false) => {
+                self.hover_tips.quick = None;
+                return None;
+            }
+        };
+        let key = subject.key(&self.hover_tips.parcels);
+        let same = self.hover_tips.quick.is_some_and(|(s, ..)| s.key(&self.hover_tips.parcels) == key);
+        if !same {
+            self.hover_tips.quick = Some((subject, point, pointer, None, now));
+            return None;
+        }
+        let (_, _, anchor, _, since) = self.hover_tips.quick?;
+        if now.duration_since(since) < Duration::from_millis(120) {
+            return None;
+        }
+        // the anchor follows the pointer until it moves onto the pill
+        let anchor = if on_pill { anchor } else { pointer };
+        let Subject::Object { root, root_id, .. } = subject else {
+            return None;
+        };
+        if self.world.objects.get(root).is_none_or(|o| o.full_id != root_id) {
+            self.hover_tips.quick = None;
+            return None;
+        }
+        if let Some(handle) = self.world.objects.get(root).map(|o| o.key.region)
+            && let Some(cmd) = self.interactions.tip_request(handle, root_id)
+        {
+            self.send(cmd);
+        }
+        let mut forced = settings.clone();
+        forced.enabled = true;
+        forced.all_objects = false;
+        forced.land = false;
+        let sources = tips::Sources {
+            props: &self.interactions.props,
+            parcels: &self.hover_tips.parcels,
+            land_impact: None,
+            point,
+            agent: self.world.agent.position,
+        };
+        let tip = tips::build(&mut self.world, subject, &sources, &forced)?;
+        if tip.actions.is_empty() {
+            self.hover_tips.quick = Some((subject, point, anchor, None, since));
+            return None;
+        }
+        let drawn = crate::ui::hover_tips::quick_pill(ctx, p, &tip, anchor)?;
+        self.hover_tips.quick = Some((subject, point, anchor, Some(drawn.rect), since));
+        let action = drawn.action?;
+        self.hover_tips.quick = None;
+        Some(match action {
+            TipAction::Buy(id) => CtxAction::Buy(id),
+            TipAction::Pay(id) => CtxAction::Pay(id),
+            TipAction::Touch(local_id) => CtxAction::Touch(local_id),
+            TipAction::Sit(id, at) => self.sit_action(id, at),
+            _ => return None,
         })
     }
 

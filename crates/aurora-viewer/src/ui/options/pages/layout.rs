@@ -198,6 +198,12 @@ pub fn page(cx: &mut Cx, tab: usize) {
         }
         1 => {
             cx.group(tr!("ui-options-hover-tips"), |cx| {
+                // DREAMZ quick actions: independent of the hover tips switch
+                cx.toggle(
+                    tr!("ui-options-quick-actions"),
+                    tr!("ui-options-quick-actions-help"),
+                    &field!(hover_tips.quick_actions),
+                );
                 cx.toggle(
                     tr!("ui-options-hover-tips-show"),
                     tr!("ui-options-hover-tips-show-help"),

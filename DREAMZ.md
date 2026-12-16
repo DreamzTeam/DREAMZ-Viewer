@@ -204,3 +204,76 @@ filenames), as do the macOS bundle executable and bundle identifier.
   existing profiles; folder tiles borrow item pictures, item tiles show
   grid/local/texture pictures with name under; one plain click opens a
   folder into its picture tiles in the same window.
+- Inventory split fix (.12): existing profiles migrate once
+  (`dreamz_single_gallery_migrated`) to ONE normal Aurora folder-list
+  window (classic inventory, List view, no split, no forced Gallery);
+  per-folder views and stuck filters/search cleared (a "Filters 1"
+  state forced "No results"), window resized out of its split width.
+  Picture dress-up is the separate DREAMZ Closet section with its own
+  hanger toolbar icon: Gallery picture tiles, click a folder to see
+  its items as pictures; normal Inventory stays the folder list.
+
+- Profile animation styles (sparkles, falling diamonds, butterflies, hearts, stars, rose petals, glitter rain, bubbles) via anim= marker; embedded Noto Sans Math/Symbols/Symbols2 fallback so cute unicode fonts no longer render as X boxes.
+- DREAMZ Closet dress-up (Appearance tab): separate section from classic
+  folder Inventory; category chips (Outfits picture gallery, Hair, Tops,
+  Bottoms, Shoes, Accessories, Tattoos, Worn with take-off), tap item to
+  wear, camera chips (Full Body/Front/Side/Back/Close-up/Selfie) to see
+  and rotate herself, Surprise me random outfit, Save this look.
+- Conversations phone fix (.12): existing profiles switch once to
+  DREAMZ phone style (settings v55, any prior style); pinned-people row
+  always visible in phone style (recent people until pins are set, with
+  right-click-to-pin hint), big round iMessage bubbles.
+
+- Object view non-blocking (2026-12-16): Object view is one-shot — click to
+  focus/orbit, release and it switches off; Escape or a movement key leaves
+  it; Build/edit tools win over it so objects can still be selected/moved.
+
+- Nearby chat contained (.12): floating preview defaults to 8 rows / 10 s (settings v56 migrates the former 40/20 defaults once), hard-capped at 35% of screen height, exact repeats collapsed and one sender floods at most 3 preview lines; full text stays in the Nearby panel. Sliders in Preferences > Chat still resize/hide it (0 = off).
+  Bubbles are rounder (22px corners, soft tail, more padding); every
+  conversation row carries a visible pin button (filled when pinned)
+  as well as right-click Pin / unpin.
+
+- Camera controls panel resizable (2026-12-16): drag its left/right
+  edges or any corner to resize (252–640 px wide); height follows
+  content, Front/Side/Back/Full Body view chips wrap, joysticks grow
+  with the width, chosen width persists with the window layout. Same
+  for Classic camera/movement windows and Camera Position panel.
+
+- No-popups notifications (default ON, Preferences › Chat › "No popups"
+  to turn popups back on): group notices, group invites, group messages
+  and conversation messages never pop up top-right in either
+  notification style; they wait behind a flashing numbered badge
+  (iMessage-style pulse) on the Conversations icon, the new
+  Groups & Notices toolbar icon, and the bell. Clicking Groups &
+  Notices opens the notification list on its Groups & Notices tab
+  (also a tab beside To do / History). Group messages are kept listed
+  for the badge even with group-chat popups off. Script dialogs,
+  text boxes, permission questions and other offers awaiting an
+  answer still show.
+
+- Male/guy themes (.12): Preferences > Appearance > Skin picker grouped
+  Signature / For Her / For Him. For Him adds Carbon Black (black/red),
+  Midnight Steel, Royal King (black/gold), Cyber Blue, Army Olive and
+  Crimson Night, so males are not left with only girly skins. MySpace
+  profile themes get the same six For Him options (grouped picker) plus
+  swords/fire/shield/skull badges.
+
+- Click-to-buy quick actions (.12, on by default; Preferences > Layout >
+  Hover tips > "Quick Buy / Pay / Touch / Sit buttons"): resting the
+  cursor on an interactive object shows a small pill by the pointer —
+  Buy with its L$ price on for-sale objects, Pay, Touch, Sit where the
+  object is meant for sitting — so buying needs no right-click menu.
+  One click on Buy opens the usual buy confirmation; L$ is never paid
+  automatically. Clicking the object itself still touches its script.
+
+- No pause/blur when clicking away (.12): the busy-card pause
+  (`background_gpu_pause`, which stopped drawing and blurred/darkened
+  the world when another program kept the card busy) is now OFF by
+  default, settings v57 turns it and the unfocused frame cap off once
+  for existing profiles, and even turned back on it never blurs or
+  darkens the world (small notice only). A visible window clicked away
+  from also keeps its textures sharp indefinitely (no Legacy
+  TextureDiscardBackgroundedTime minute); minimised/gaming-mode texture
+  release and the past-VRAM-budget safety pause stay. Switches:
+  Preferences > Graphics > "Pause the Render when the card is
+  overloaded" and "Limit when unfocused".

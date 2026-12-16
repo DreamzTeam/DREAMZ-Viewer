@@ -40,10 +40,10 @@ const PIC_GAP: f32 = 6.0;
 const MAX_SHARE: f32 = 0.78;
 /// Room between the edge of a bubble and its text.
 const PAD: egui::Margin = egui::Margin {
-    left: 10,
-    right: 10,
-    top: 6,
-    bottom: 6,
+    left: 13,
+    right: 13,
+    top: 8,
+    bottom: 8,
 };
 const TEXT_SIZE: f32 = 13.5;
 
@@ -376,13 +376,14 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
             });
         });
         let rect = bubble.response.rect;
-        let mut corners = ui.visuals().widgets.inactive.corner_radius;
+        // DREAMZ phone: big round iMessage corners, not Aurora's small radius
+        let mut corners = egui::CornerRadius::same(22); // theme-guard: content — iMessage bubble shape
         if look.tail {
             // square under the sender, like the tail of a speech bubble
             if own {
-                corners.se = 0;
+                corners.se = 6;
             } else {
-                corners.sw = 0;
+                corners.sw = 6;
             }
         }
         let shape = if own {

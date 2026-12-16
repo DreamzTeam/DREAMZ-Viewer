@@ -95,6 +95,12 @@ pub(super) fn recent(
 ) -> Vec<&ChatLine> {
     let mut remaining = max_lines as usize;
     let mut recent = Vec::new();
+    // DREAMZ spam guard for the floating preview only (history is
+    // untouched): an exact repeat from the same sender shows once, and
+    // one sender floods at most 3 preview lines, so a spammer cannot
+    // paint the whole screen. Own lines are exempt.
+    let mut seen: std::collections::HashSet<(uuid::Uuid, String)> = std::collections::HashSet::new();
+    let mut per_sender: std::collections::HashMap<uuid::Uuid, usize> = std::collections::HashMap::new();
     for line in world
         .chat
         .iter()
@@ -106,6 +112,16 @@ pub(super) fn recent(
         .take(max_lines as usize)
         .filter(|l| now.duration_since(l.time).map(|d| d.as_secs_f32() < seconds).unwrap_or(false))
     {
+        if !line.kind.is_own() {
+            if !seen.insert((line.source, line.text.trim().to_lowercase())) {
+                continue;
+            }
+            let shown = per_sender.entry(line.source).or_insert(0);
+            if *shown >= 3 {
+                continue;
+            }
+            *shown += 1;
+        }
         let count = rows(line).max(1);
         if count > remaining {
             break;

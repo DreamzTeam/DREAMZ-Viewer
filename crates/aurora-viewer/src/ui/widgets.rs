@@ -814,6 +814,9 @@ pub struct Floater<'a> {
     pub default_pos: egui::Pos2,
     pub default_size: Vec2,
     pub min_size: Vec2,
+    /// The largest size its edges may drag it to (`max_size`); the work
+    /// area bounds it otherwise.
+    pub max_size: Option<Vec2>,
     pub resizable: bool,
     pub help: Option<&'a str>,
     /// Extra title bar buttons: (Tabler icon, tooltip, set when clicked),
@@ -897,6 +900,7 @@ impl<'a> Floater<'a> {
             default_pos: pos,
             default_size: size,
             min_size: Vec2::new(220.0, 120.0),
+            max_size: None,
             resizable: true,
             height_only: false,
             width_only: false,
@@ -939,6 +943,14 @@ impl<'a> Floater<'a> {
 
     pub fn fixed(mut self) -> Self {
         self.resizable = false;
+        self
+    }
+
+    /// The least and greatest size its edges may drag it to (DREAMZ: the
+    /// camera controls panel, resizable but never unusable or huge).
+    pub fn size_limits(mut self, min: Vec2, max: Vec2) -> Self {
+        self.min_size = min;
+        self.max_size = Some(max);
         self
     }
 
@@ -1109,8 +1121,11 @@ impl<'a> Floater<'a> {
     }
 
     /// As tall as its content, with no scroll bar while the room holds it,
-    /// and resized in width by its left and right edges (the Aurora build
-    /// tools' Create window: its shape grid wraps to the width chosen).
+    /// and resized in width by its left and right edges and its corners
+    /// (the Aurora build tools' Create window: its shape grid wraps to the
+    /// width chosen; DREAMZ's camera controls, whose view chips wrap and
+    /// whose joysticks grow with the width). The chosen width persists
+    /// with the window layout between sessions.
     pub fn width_only(mut self) -> Self {
         self.auto_height = true;
         self.resizable = true;
@@ -1411,7 +1426,9 @@ impl<'a> Floater<'a> {
         let scroll_id = window_id.with("body_scrolls");
         let scrolls = content_sized && ctx.data(|d| d.get_temp::<bool>(scroll_id)).unwrap_or(false);
         let mut still_too_tall = false;
-        let resize_drag = resizable.then(|| resize::Drag::prepare(ctx, window_id, self.min_size)).flatten();
+        let resize_drag = resizable
+            .then(|| resize::Drag::prepare(ctx, window_id, self.min_size, self.max_size))
+            .flatten();
         // A resizable window left larger than the room (the viewer window
         // was made smaller) is brought down to it, as Firestorm's floaters
         // are (LLFloaterView::adjustToFitScreen).
@@ -1451,7 +1468,7 @@ impl<'a> Floater<'a> {
                     .and_then(|s| s.size)
                     .map_or(self.default_size.x, |size| size.x)
             }
-            .clamp(self.min_size.x, work.width());
+            .clamp(self.min_size.x, self.max_size.map_or(work.width(), |max| max.x.min(work.width())));
             w = w.auto_sized().min_width(width).max_width(width).min_height(work.height());
         } else if self.resizable && !minimized {
             w = w.default_size(self.default_size).min_size(self.min_size);
@@ -1562,7 +1579,13 @@ impl<'a> Floater<'a> {
             } else {
                 w.fixed_size(rect.size())
             };
-            asked = Some(rect.min);
+            // a width-only window dragged by a corner keeps its top where
+            // it was: its height follows its content, not the pointer
+            asked = Some(if self.width_only {
+                egui::pos2(rect.min.x, size_pos_y(ctx, window_id, rect.min.y))
+            } else {
+                rect.min
+            });
         }
         // Whatever places the window, its title bar stays in reach: egui
         // lets a window larger than its limits slide out of them by what it
@@ -2830,7 +2853,7 @@ pub(crate) fn bare_window(
     let drag = if locked {
         None
     } else {
-        resize::Drag::prepare(ctx, window_id, min_size)
+        resize::Drag::prepare(ctx, window_id, min_size, None)
     };
     let mut w = egui::Window::new(title)
         .id(window_id)
@@ -3269,6 +3292,11 @@ fn to_front(ctx: &egui::Context, id: &str) {
 }
 
 /// Is the floater `id` reduced to its title bar?
+/// The top a width-only window keeps while a corner drags its width.
+fn size_pos_y(ctx: &egui::Context, window_id: egui::Id, fallback: f32) -> f32 {
+    egui::AreaState::load(ctx, window_id).map_or(fallback, |s| s.left_top_pos().y)
+}
+
 pub fn floater_minimized(ctx: &egui::Context, id: &str) -> bool {
     ctx.data_mut(|d| d.get_persisted::<bool>(egui::Id::unique((id, "minimized"))))
         .unwrap_or(false)

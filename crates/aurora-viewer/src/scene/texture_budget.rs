@@ -323,9 +323,14 @@ impl Background {
             return false;
         }
         let since = *self.since.get_or_insert(now);
-        let after = if minimized { MINIMIZED_AFTER } else { BACKGROUNDED_AFTER };
         self.crowded |= crowded;
-        self.away |= crowded || now.duration_since(since) >= after;
+        // DREAMZ: a window merely clicked away from (visible, not
+        // minimised) keeps its textures sharp however long it stays
+        // behind — the Legacy Viewer's minute (BACKGROUNDED_AFTER) made
+        // the world turn blurry on a second screen. Only minimised (or
+        // gaming mode, which counts as minimised) gives them back, and
+        // past the driver's budget they still go at once (#1808).
+        self.away |= crowded || (minimized && now.duration_since(since) >= MINIMIZED_AFTER);
         self.away
     }
 
@@ -742,19 +747,17 @@ mod tests {
     }
 
     #[test]
-    fn a_window_behind_for_a_minute_or_minimised_for_a_second_gives_its_textures_back() {
+    fn a_window_minimised_for_a_second_gives_its_textures_back_but_behind_never_does() {
         let t0 = Instant::now();
         let s = Duration::from_secs;
         let mut b = Background::default();
         assert!(!b.update(t0, true, false, false));
-        // in the background: a minute, as TextureDiscardBackgroundedTime
+        // DREAMZ: clicked away but visible, the textures stay sharp
+        // however long it stays behind (no TextureDiscardBackgroundedTime)
         assert!(!b.update(t0 + s(1), false, false, false));
-        assert!(!b.update(t0 + s(60), false, false, false));
-        assert!(b.update(t0 + s(61), false, false, false));
-        // in front again: at once, and the minute starts over
-        assert!(!b.update(t0 + s(62), true, false, false));
-        assert!(!b.update(t0 + s(63), false, false, false));
-        assert!(!b.update(t0 + s(100), false, false, false));
+        assert!(!b.update(t0 + s(61), false, false, false));
+        assert!(!b.update(t0 + s(3600), false, false, false));
+        assert!(!b.update(t0 + s(3601), true, false, false));
         // minimised: a second, as TextureDiscardMinimizedTime
         let mut m = Background::default();
         assert!(!m.update(t0, false, true, false));
@@ -842,11 +845,12 @@ mod tests {
         // in front, crowded or not: its textures stay, the drawing resumes
         assert!(!b.update(t0 + s(7), true, false, true));
         assert!(!b.paused());
-        // behind again, not crowded: the Legacy minute again, still drawing
+        // behind again, not crowded: DREAMZ keeps drawing sharp, no
+        // Legacy minute, however long it stays behind
         assert!(!b.update(t0 + s(8), false, false, false));
-        assert!(!b.update(t0 + s(60), false, false, false));
-        assert!(b.update(t0 + s(69), false, false, false));
-        assert!(!b.paused(), "the Legacy minute alone does not pause");
+        assert!(!b.update(t0 + s(69), false, false, false));
+        assert!(!b.update(t0 + s(3600), false, false, false));
+        assert!(!b.paused(), "behind alone never pauses");
         // minimised and crowded: at once too
         let mut m = Background::default();
         assert!(m.update(t0, true, true, true));

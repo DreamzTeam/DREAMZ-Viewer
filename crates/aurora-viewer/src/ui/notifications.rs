@@ -121,6 +121,9 @@ pub struct ToastEnv<'a> {
     /// full-width bars are shown (their room has no margin of its own).
     pub presence_at: crate::settings::PresencePosition,
     pub classic_bars: bool,
+    /// DREAMZ no-popups mode (default on): group notices/messages and
+    /// conversation messages never toast; flashing badge instead.
+    pub no_popups: bool,
 }
 
 /// Show the Conversations window for a clicked card: opened if closed,
@@ -208,7 +211,12 @@ pub fn bell(ui: &mut egui::Ui, p: &Palette, icons: &Icons, unread: usize, open: 
             );
         }
         if unread > 0 {
-            super::bars::islands::count(ui, p, rect, unread, 1.0, dnd);
+            // DREAMZ: the badge flashes (iMessage-style pulse) instead
+            // of a popup taking the screen
+            let now = ui.input(|i| i.time);
+            let pulse = 1.0 + 0.22 * (now * 5.0).sin().abs() as f32;
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(90));
+            super::bars::islands::count(ui, p, rect, unread, pulse, dnd);
         }
         return resp.on_hover_text(tip);
     }
@@ -1096,12 +1104,27 @@ fn script_button(ui: &mut egui::Ui, p: &Palette, emoji: &mut super::emoji::Emoji
 /// until answered, whatever comes after it, and is only kept in while the
 /// list is open, the view must stay clear (the photo's full frame; mouselook
 /// still draws it, `clear_view_shows`) or do not disturb holds it.
-fn update_toasts(list: &mut Notifications, nui: &mut NotifUi, now: f64, message_seconds: f64, tip_seconds: f64, hidden: bool, dnd: bool) {
+fn update_toasts(
+    list: &mut Notifications,
+    nui: &mut NotifUi,
+    now: f64,
+    message_seconds: f64,
+    tip_seconds: f64,
+    hidden: bool,
+    dnd: bool,
+    no_popups: bool,
+) {
     // new arrivals become toasts (unless the list is open or the view must
     // stay clear, or they were already seen where they arrived: a card in
     // the conversation in sight)
     for n in list.list.iter().filter(|n| n.id > nui.last_seen && !n.stays_until_answered()) {
-        if !nui.open && !hidden && !n.read && !n.quiet && (!dnd || super::notification_center::dnd_shows(n)) {
+        if !nui.open
+            && !hidden
+            && !n.read
+            && !n.quiet
+            && !(no_popups && n.dreamz_silent())
+            && (!dnd || super::notification_center::dnd_shows(n))
+        {
             nui.toasts.push((n.id, now + toast_seconds(n, message_seconds, tip_seconds)));
         }
     }
@@ -1126,9 +1149,11 @@ fn update_toasts(list: &mut Notifications, nui: &mut NotifUi, now: f64, message_
         nui.toasts.sort_by_key(|(id, _)| *id);
     }
     nui.toasts.retain(|(id, until)| {
-        list.list
-            .iter()
-            .any(|n| n.id == *id && (n.stays_until_answered() || (*until > now && (!dnd || super::notification_center::dnd_shows(n)))))
+        list.list.iter().any(|n| {
+            n.id == *id
+                && !(no_popups && n.dreamz_silent())
+                && (n.stays_until_answered() || (*until > now && (!dnd || super::notification_center::dnd_shows(n))))
+        })
     });
     // the oldest information gives way; a scripted window waits its turn
     // (`shown_toasts`)
@@ -1189,7 +1214,7 @@ pub fn show(
     // Firestorm's toasts keep their own place: the islands' column is for
     // Aurora's center only (not kept for a later frame of it)
     nui.column = None;
-    update_toasts(list, nui, now, env.message_seconds, env.tip_seconds, env.hidden, dnd);
+    update_toasts(list, nui, now, env.message_seconds, env.tip_seconds, env.hidden, dnd, env.no_popups);
 
     let listed_now = list.listed().next().is_some();
     if nui.open && list_emptied(nui.was_listed, listed_now, nui.center.tab) {
@@ -1273,7 +1298,13 @@ pub fn show(
                             .show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 4.0;
                                 // newest first
-                                for n in list.list.iter_mut().rev().filter(|n| !n.transient) {
+                                let groups_only = nui.center.tab == super::notification_center::Tab::Groups;
+                                for n in list
+                                    .list
+                                    .iter_mut()
+                                    .rev()
+                                    .filter(|n| !n.transient && (!groups_only || n.is_group()))
+                                {
                                     if close_script_prompt(ctx, n, false) {
                                         answers.push((n.id, Response::Dismiss));
                                         continue;
@@ -1499,6 +1530,7 @@ mod tests {
                             presence_at: Default::default(),
                             classic_bars: true,
                             toast_gap: crate::settings::TOAST_GAP,
+                            no_popups: false,
                         };
                         let draw = if legacy { show } else { super::super::notification_center::show };
                         result.extend(draw(ui.ctx(), &p, &icons, &world, list, &mut hist, nui, &mut env, false).0);
@@ -1839,6 +1871,7 @@ mod tests {
                             presence_at: Default::default(),
                             classic_bars: true,
                             toast_gap: gap,
+                            no_popups: false,
                         };
                         show(ui.ctx(), &p, &icons, &world, &mut list, &mut hist, &mut nui, &mut env, false);
                     },
@@ -2518,17 +2551,17 @@ mod tests {
         let friend = list.push_presence(JANE, "Jane Doe is online.", true);
         let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
         let toast_only = list.push_message(JOHN, JOHN, "John Doe", "hi", false);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         assert_eq!(
             nui.toasts.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
             vec![friend, message, toast_only]
         );
         assert_eq!(list.unread(), 1, "the toast alone is not counted");
         // the friend's toast ends after TOAST_TIP, the messages' after 30 s
-        update_toasts(&mut list, &mut nui, TOAST_TIP + 1.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, TOAST_TIP + 1.0, 30.0, TOAST_TIP, false, false, false);
         assert!(!list.list.iter().any(|n| n.id == friend));
         assert!(list.list.iter().any(|n| n.id == message));
-        update_toasts(&mut list, &mut nui, 31.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 31.0, 30.0, TOAST_TIP, false, false, false);
         assert!(nui.toasts.is_empty());
         assert_eq!(list.list.iter().map(|n| n.id).collect::<Vec<_>>(), vec![message]);
         assert_eq!(list.unread(), 1);
@@ -2553,7 +2586,7 @@ mod tests {
         const JOHN: Uuid = Uuid::from_u128(3);
         list.push_message(JANE, JANE, "Jane Doe", "one", true);
         list.push_message(JOHN, JOHN, "John Doe", "two", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         update(&list, &mut nui.center, moment(0.0), 30.0);
         assert_eq!(nui.toasts.len(), 2);
         assert_eq!(nui.center.peek.len(), 2);
@@ -2561,7 +2594,7 @@ mod tests {
         let mut list = Notifications::default();
         nui.session_ended();
         let first = list.push_message(JANE, JANE, "Jane Doe", "again", true);
-        update_toasts(&mut list, &mut nui, 1.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 1.0, 30.0, TOAST_TIP, false, false, false);
         update(&list, &mut nui.center, moment(1.0), 30.0);
         assert_eq!(nui.toasts.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![first]);
         assert_eq!(nui.center.peek.iter().map(|p| p.id).collect::<Vec<_>>(), vec![first]);
@@ -2572,10 +2605,10 @@ mod tests {
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();
         let friend = list.push_presence(JANE, "Jane Doe is online.", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, 3.0, false, false);
-        update_toasts(&mut list, &mut nui, 2.9, 30.0, 3.0, false, false);
+        update_toasts(&mut list, &mut nui, 0.0, 30.0, 3.0, false, false, false);
+        update_toasts(&mut list, &mut nui, 2.9, 30.0, 3.0, false, false, false);
         assert!(nui.toasts.iter().any(|(id, _)| *id == friend));
-        update_toasts(&mut list, &mut nui, 3.1, 30.0, 3.0, false, false);
+        update_toasts(&mut list, &mut nui, 3.1, 30.0, 3.0, false, false, false);
         assert!(!nui.toasts.iter().any(|(id, _)| *id == friend));
         assert!(!list.list.iter().any(|n| n.id == friend), "it leaves with its toast");
     }
@@ -2588,7 +2621,7 @@ mod tests {
         let mut nui = NotifUi::default();
         list.push_presence(JANE, "Jane Doe is online.", true);
         let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, true, false);
+        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, true, false, false);
         assert!(nui.toasts.is_empty());
         assert_eq!(list.list.iter().map(|n| n.id).collect::<Vec<_>>(), vec![message]);
     }
@@ -2600,7 +2633,7 @@ mod tests {
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();
         let early = list.push_message(JANE, JANE, "Jane Doe", "before", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         assert_eq!(nui.toasts.iter().map(|t| t.0).collect::<Vec<_>>(), vec![early]);
         let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
         let menu = list.push(
@@ -2616,7 +2649,7 @@ mod tests {
                 buttons: vec!["Violet".into()],
             },
         );
-        update_toasts(&mut list, &mut nui, 1.0, 30.0, TOAST_TIP, false, true);
+        update_toasts(&mut list, &mut nui, 1.0, 30.0, TOAST_TIP, false, true, false);
         assert_eq!(nui.toasts.iter().map(|t| t.0).collect::<Vec<_>>(), vec![menu]);
         assert!(list.list.iter().any(|n| n.id == message));
     }
@@ -2630,38 +2663,38 @@ mod tests {
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();
         let windows = super::super::notification_center::tests::scripted_windows(&mut list);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         let infos: Vec<u64> = (0..4).map(|i| list.push(Kind::Info, format!("n{i}"), "", Data::None)).collect();
-        update_toasts(&mut list, &mut nui, 0.1, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 0.1, 30.0, TOAST_TIP, false, false, false);
         let ids = |nui: &NotifUi| nui.toasts.iter().map(|t| t.0).collect::<Vec<_>>();
         // the oldest information gave way, not a scripted window
         assert_eq!(ids(&nui), [windows.clone(), infos[1..].to_vec()].concat());
         // the newest three scripted windows drawn, the rest behind
         assert_eq!(shown_toasts(&list, &nui, false, false), (windows[1..].to_vec(), 4));
         // long after: only they are left
-        update_toasts(&mut list, &mut nui, TOAST_OFFER * 4.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, TOAST_OFFER * 4.0, 30.0, TOAST_TIP, false, false, false);
         assert_eq!(ids(&nui), windows);
         // the list opened (everything read), then closed: back
         nui.toasts.clear();
         list.mark_all_read();
-        update_toasts(&mut list, &mut nui, 200.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 200.0, 30.0, TOAST_TIP, false, false, false);
         assert_eq!(ids(&nui), windows);
         // the clear view keeps them (drawn once it ends); do not disturb
         // draws only the text box
-        update_toasts(&mut list, &mut nui, 201.0, 30.0, TOAST_TIP, true, false);
+        update_toasts(&mut list, &mut nui, 201.0, 30.0, TOAST_TIP, true, false, false);
         assert_eq!(ids(&nui), windows);
-        update_toasts(&mut list, &mut nui, 202.0, 30.0, TOAST_TIP, false, true);
+        update_toasts(&mut list, &mut nui, 202.0, 30.0, TOAST_TIP, false, true, false);
         assert_eq!(shown_toasts(&list, &nui, true, false), (vec![windows[0]], 0));
         assert_eq!(shown_toasts(&list, &nui, false, false).0, windows[1..].to_vec());
         // hidden by its cross: stays in the list, not brought back
         nui.toasts.retain(|t| t.0 != windows[3]);
         nui.hidden.insert(windows[3]);
-        update_toasts(&mut list, &mut nui, 203.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 203.0, 30.0, TOAST_TIP, false, false, false);
         assert_eq!(ids(&nui), windows[..3].to_vec());
         assert!(list.listed().any(|n| n.id == windows[3]));
         // answered: gone
         list.list.retain(|n| n.id != windows[0]);
-        update_toasts(&mut list, &mut nui, 204.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 204.0, 30.0, TOAST_TIP, false, false, false);
         assert_eq!(ids(&nui), windows[1..3].to_vec());
     }
 
@@ -2676,10 +2709,10 @@ mod tests {
         let windows = super::super::notification_center::tests::scripted_windows(&mut list);
         let info = list.push(Kind::Info, "Lune paid you L$50", "", Data::None);
         let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
-        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         // mouselook: the scripted windows only, the newest three, the
         // fourth behind (no "+ 1 more" link there)
-        update_toasts(&mut list, &mut nui, 0.1, 30.0, TOAST_TIP, true, false);
+        update_toasts(&mut list, &mut nui, 0.1, 30.0, TOAST_TIP, true, false, false);
         assert_eq!(shown_toasts(&list, &nui, false, true), (windows[1..].to_vec(), 1));
         assert!(!more_link_shows(1, true));
         assert!(more_link_shows(1, false));
@@ -2704,14 +2737,14 @@ mod tests {
                 buttons: vec!["Violet".into()],
             },
         );
-        update_toasts(&mut list, &mut nui, 0.2, 30.0, TOAST_TIP, true, false);
+        update_toasts(&mut list, &mut nui, 0.2, 30.0, TOAST_TIP, true, false, false);
         let (shown, behind) = shown_toasts(&list, &nui, false, true);
         assert_eq!(shown, vec![windows[2], windows[3], menu]);
         assert_eq!(behind, 2);
         // the information toasted before is not drawn, and is back once
         // mouselook ends if its time has not run out
         assert!(!shown.contains(&info) && !shown.contains(&message));
-        update_toasts(&mut list, &mut nui, 0.3, 30.0, TOAST_TIP, false, false);
+        update_toasts(&mut list, &mut nui, 0.3, 30.0, TOAST_TIP, false, false, false);
         assert!(nui.toasts.iter().any(|t| t.0 == message));
     }
 

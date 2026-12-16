@@ -860,8 +860,7 @@ fn tile(
             // DREAMZ IMVU-style: one plain click goes into the folder
             // (its items then show as picture tiles in this same window);
             // Ctrl/Shift-click still selects, right-click still menus.
-            let plain_click = r.clicked()
-                && !ui.input(|i| i.modifiers.ctrl || i.modifiers.shift || i.modifiers.alt);
+            let plain_click = r.clicked() && !ui.input(|i| i.modifiers.ctrl || i.modifiers.shift || i.modifiers.alt);
             if plain_click || r.double_clicked() || open {
                 st.browse = id;
                 st.selection.clear();

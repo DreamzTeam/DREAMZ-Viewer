@@ -7112,10 +7112,13 @@ impl World {
     /// preference.
     pub fn notify_message(&mut self, m: &ImMessage, in_sight: bool) {
         let prefs = self.notifications.toasts;
-        let wanted = match m.kind {
-            ImKind::Group => prefs.group_im,
-            ImKind::Private | ImKind::Conference => prefs.im,
-        };
+        // DREAMZ no-popups: every message is kept for the flashing
+        // badge (group chats too), it just never pops up
+        let wanted = prefs.no_popups
+            || match m.kind {
+                ImKind::Group => prefs.group_im,
+                ImKind::Private | ImKind::Conference => prefs.im,
+            };
         // Aurora's paused bell still keeps them in "To do", silently; a
         // toast alone has nothing to show then
         if !wanted || in_sight || (self.status.dnd && !(self.notifications.aurora && prefs.im_in_bell)) {
@@ -7136,7 +7139,14 @@ impl World {
         } else {
             (line.from.clone(), emote.unwrap_or(text))
         };
-        let notification = self.notifications.push_message(m.session, from, title, body, prefs.im_in_bell);
+        let notification = self.notifications.push_message(
+            m.session,
+            from,
+            title,
+            body,
+            prefs.im_in_bell || prefs.no_popups,
+            m.kind == ImKind::Group,
+        );
         self.notifications.link_name(
             notification,
             self.social.name_in(names::NameScope::Roster, &from),

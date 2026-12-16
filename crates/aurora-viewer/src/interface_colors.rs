@@ -62,6 +62,9 @@ impl InterfaceColors {
 pub struct DreamzTheme {
     pub id: &'static str,
     pub name: &'static str,
+    /// Picker group: "Signature", "For Her" or "For Him" — options for
+    /// females and males, so nobody is left with only girly skins.
+    pub group: &'static str,
     pub blurb: &'static str,
     pub colors: InterfaceColors,
 }
@@ -74,6 +77,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
     DreamzTheme {
         id: "royal",
         name: "DREAMZ Royal",
+        group: "Signature",
         blurb: "Glossy black, electric blue, diamond silver",
         colors: InterfaceColors {
             accent: None,
@@ -84,6 +88,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
     DreamzTheme {
         id: "blue-roses",
         name: "Blue Roses",
+        group: "For Her",
         blurb: "Deep navy velvet with rose-blue glow",
         colors: InterfaceColors {
             accent: rgba(0x2E, 0x7C, 0xFF),
@@ -94,6 +99,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
     DreamzTheme {
         id: "diamond-ice",
         name: "Diamond Ice",
+        group: "For Her",
         blurb: "Silver-white ice with sapphire accents",
         colors: InterfaceColors {
             accent: rgba(0x00, 0x6F, 0xD6),
@@ -104,6 +110,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
     DreamzTheme {
         id: "midnight-velvet",
         name: "Midnight Velvet",
+        group: "For Her",
         blurb: "Near-black plum velvet, violet-blue shine",
         colors: InterfaceColors {
             accent: rgba(0x7C, 0x5C, 0xFF),
@@ -114,11 +121,78 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
     DreamzTheme {
         id: "pink-dreamz",
         name: "Pink Dreamz",
+        group: "For Her",
         blurb: "Blush pink glam on soft black",
         colors: InterfaceColors {
             accent: rgba(0xFF, 0x4D, 0xA6),
             surface: rgba(0x1C, 0x0E, 0x16),
             text: rgba(0xFF, 0xEC, 0xF5),
+        },
+    },
+    DreamzTheme {
+        id: "carbon-black",
+        name: "Carbon Black",
+        group: "For Him",
+        blurb: "Matte carbon black with racing red",
+        colors: InterfaceColors {
+            accent: rgba(0xE1, 0x06, 0x00),
+            surface: rgba(0x0A, 0x0A, 0x0C),
+            text: rgba(0xF5, 0xF5, 0xF5),
+        },
+    },
+    DreamzTheme {
+        id: "midnight-steel",
+        name: "Midnight Steel",
+        group: "For Him",
+        blurb: "Dark gunmetal steel, cold blue-grey shine",
+        colors: InterfaceColors {
+            accent: rgba(0x5B, 0x8D, 0xB8),
+            surface: rgba(0x10, 0x15, 0x1C),
+            text: rgba(0xE8, 0xEE, 0xF4),
+        },
+    },
+    DreamzTheme {
+        id: "royal-king",
+        name: "Royal King",
+        group: "For Him",
+        blurb: "Black and gold, king energy",
+        colors: InterfaceColors {
+            accent: rgba(0xD4, 0xAF, 0x37),
+            surface: rgba(0x12, 0x10, 0x0A),
+            text: rgba(0xF7, 0xEC, 0xD0),
+        },
+    },
+    DreamzTheme {
+        id: "cyber-blue",
+        name: "Cyber Blue",
+        group: "For Him",
+        blurb: "Near-black navy with neon cyber cyan",
+        colors: InterfaceColors {
+            accent: rgba(0x00, 0xE5, 0xFF),
+            surface: rgba(0x05, 0x0A, 0x14),
+            text: rgba(0xDF, 0xF7, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "army-olive",
+        name: "Army Olive",
+        group: "For Him",
+        blurb: "Dark olive drab with army green",
+        colors: InterfaceColors {
+            accent: rgba(0xA3, 0xB8, 0x6B),
+            surface: rgba(0x14, 0x17, 0x0F),
+            text: rgba(0xEE, 0xF2, 0xDF),
+        },
+    },
+    DreamzTheme {
+        id: "crimson-night",
+        name: "Crimson Night",
+        group: "For Him",
+        blurb: "Black-cherry night with crimson glow",
+        colors: InterfaceColors {
+            accent: rgba(0xFF, 0x33, 0x55),
+            surface: rgba(0x18, 0x0A, 0x10),
+            text: rgba(0xFF, 0xE8, 0xEC),
         },
     },
 ];

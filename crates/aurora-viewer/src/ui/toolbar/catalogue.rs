@@ -86,6 +86,8 @@ pub const COMMANDS: &[Command] = commands![
     "friends", "Command_People_Icon", "common-friends", true;
     "inventory", "Command_Inventory_Icon", "common-inventory", true;
     "inventory_dual", "columns-2-filled", "inventory-dual-panel", true;
+    "closet", "hanger-2-filled", "dreamz-closet", true;
+    "groups_notices", "users-group", "dreamz-groups-notices", true;
     "texture_library", "stack-2-filled", "texture-library-title", true;
     "gestures", "Command_Gestures_Icon", "gesture-title", true;
     "appearance", "Command_Appearance_Icon", "common-appearance", true;

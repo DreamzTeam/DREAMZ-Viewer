@@ -743,6 +743,18 @@ pub fn resize_for_dual(ctx: &egui::Context, dual: bool) {
     super::widgets::size_floater(ctx, "inventory", size);
 }
 
+/// DREAMZ migration: back to ONE normal folder-list window, out of
+/// the split width that read as two inventories side by side.
+pub fn resize_for_single_gallery(ctx: &egui::Context) {
+    super::widgets::size_floater(ctx, "inventory", Vec2::new(460.0, 640.0));
+}
+
+/// DREAMZ Closet: the separate picture dress-up section, at the
+/// medium explorer width so Gallery tiles have room.
+pub fn resize_for_closet(ctx: &egui::Context) {
+    super::widgets::size_floater(ctx, "inventory", Vec2::new(860.0, 640.0));
+}
+
 const DUAL_SIZE: Vec2 = Vec2::new(900.0, 600.0);
 const DUAL_COMPACT_WIDTH: f32 = 520.0;
 
@@ -1238,6 +1250,20 @@ impl InventoryUi {
 
     /// The dual-panel layout's right pane, with its id from the start: the
     /// app tells the panes apart by it, shown or not.
+    /// DREAMZ migration: drop any live filter/search state, so a stuck
+    /// "Filters 1 / No results" cannot force the list over Gallery.
+    pub fn reset_filters_and_search(&mut self) {
+        self.filters = view::Filters::for_tab(self.tab);
+        self.filters_initialized = true;
+        self.tab_filters = Default::default();
+        self.saved_filters = None;
+        self.advanced = false;
+        self.filters_open = false;
+        self.search.clear();
+        self.searches = Default::default();
+        self.folder_filter = None;
+    }
+
     pub fn dual_pane() -> Self {
         Self {
             ui_id: DUAL_PANE,

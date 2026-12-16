@@ -6233,6 +6233,11 @@ impl App {
     /// runs while held (agent_handle_doubletap_run). The right button of
     /// mouse steering counts as a forward key, so a double right click runs.
     fn walk_tap(&mut self, group: u8, pressed: bool) {
+        // DREAMZ: moving the avatar leaves Object view, so a highlighted
+        // Object view button can never stop her walking around.
+        if pressed {
+            self.object_view = false;
+        }
         if pressed && self.in_world() {
             // LLAgent::setTempRun: @temprun leaves the double tap a plain walk;
             // @alwaysrun does not touch it.
@@ -6342,6 +6347,12 @@ impl App {
     fn on_input(&mut self, input: Input, pressed: bool) {
         // the Director's playback (or a held playhead) ends on Escape,
         // whatever Escape is bound to
+        // DREAMZ: Object view is never modal — Escape leaves it at once,
+        // without closing the Controls window or resetting the camera.
+        if pressed && self.object_view && input == Input::key(winit::keyboard::KeyCode::Escape) {
+            self.object_view = false;
+            return;
+        }
         if pressed && input == Input::key(winit::keyboard::KeyCode::Escape) && self.director_escape() {
             return;
         }
@@ -6710,7 +6721,7 @@ impl App {
         if self.plate_press(picked.tag) {
             return;
         }
-        let alt = self.alt || self.object_view;
+        let alt = self.alt || (self.object_view && !self.build.open);
         // (the modifiers of the press, which a click run again has restored)
         self.scene.rigged_clicks = self.rigged_clicks();
         // a rigged mesh the click has nothing to do with lets it through
@@ -7455,6 +7466,7 @@ impl App {
             // or click them
             im_in_bell: self.settings.ims_in_notification_center
                 || (self.demo && crate::demo::toasts::mode().is_some_and(|m| matches!(m.as_str(), "bell" | "click" | "minimized"))),
+            no_popups: self.settings.dreamz_no_popups,
         };
         // a conversation in sight: its tab shown in the Conversations window
         // or its own window (FSFloaterIM visible), whether or not the viewer
@@ -9786,12 +9798,13 @@ impl App {
             self.capture_shape_pick();
             return true;
         }
-        // Object view takes the camera tool even while Build is open, as
+        // DREAMZ: Object view yields to Build — with the edit tools open a
+        // click selects/moves objects as normal instead of being stolen by
+        // the camera tool. Real Alt still takes the camera tool, as
         // activate_camera_tool / LLToolMgr::getCurrentTool give the transient
         // LLToolCamera priority (llfloatercamera.cpp / lltoolmgr.cpp, LGPL 2.1).
         if !self.build.open
             || self.alt
-            || self.object_view
             || (self.hud_drag_requested() && self.huds_shown() && self.scene.hud_move_pick(&self.world, self.cursor_pos).is_some())
         {
             return false;
@@ -10169,6 +10182,12 @@ impl App {
             shift: release.mods.shift,
             command: release.command,
         });
+        // DREAMZ: Object view is one-shot — once the focus click/drag is
+        // released it switches itself off, so the next click touches,
+        // edits and moves things normally again.
+        if self.object_view && !self.alt && self.mouse_mode == MouseMode::FocusOrbit {
+            self.object_view = false;
+        }
         if self.mouse_mode == MouseMode::Steer && self.steer_by_right {
             // the right button steers (MMO-style buttons): the left one only
             // walked, its run ends
@@ -21462,6 +21481,14 @@ impl App {
                             || self.media.any_in_world_media()),
                     media_playing: self.media.any_media_on(),
                 };
+                // DREAMZ Groups & Notices badge + icon opens its tab
+                self.egui_ctx
+                    .data_mut(|d| d.insert_temp(egui::Id::unique("dreamz-groups-unread"), self.world.notifications.groups_unread()));
+                if self.panels.groups_notices {
+                    self.panels.groups_notices = false;
+                    self.notif_ui.open = true;
+                    self.notif_ui.center.tab = ui::notification_center::Tab::Groups;
+                }
                 let aurora = self.notifications_aurora();
                 let bell = ui::bars::BellState {
                     unread: if aurora {
@@ -23078,6 +23105,27 @@ impl App {
                 timed!("show_imports", self.show_imports(&ctx, &p));
                 timed!("show_lod_repair_bar", self.show_lod_repair_bar(&ctx, &p));
                 timed!("show_blender_live", self.show_blender_live(&ctx, &p));
+                // DREAMZ one-time: ONE normal folder-list inventory
+                // window, no stuck filter (existing profiles, .11
+                // included). Picture dress-up is the separate Closet.
+                if self.settings.inventory.dreamz_single_gallery_migration() {
+                    self.settings.classic_inventory = true;
+                    self.panels.closet = false;
+                    self.panels.inventory_dual = false;
+                    self.inventory_ui.reset_filters_and_search();
+                    self.dual_inventory_ui.reset_filters_and_search();
+                    ui::inventory::resize_for_single_gallery(&ctx);
+                    self.inventory_ui.preferences_dirty = true;
+                }
+                // DREAMZ: Inventory = classic folder list; Closet =
+                // Gallery picture tiles. Never split, never forced
+                // gallery in normal inventory.
+                self.panels.inventory_dual = false;
+                self.settings.inventory.explorer.view = if self.panels.closet {
+                    ui::inventory::view::ExplorerView::Gallery
+                } else {
+                    ui::inventory::view::ExplorerView::List
+                };
                 let inventory_preferences = self.settings.inventory.clone();
                 let import_preferences = self.settings.imports.clone();
                 let mut open = self.panels.inventory;
@@ -23110,7 +23158,9 @@ impl App {
                         &self.settings.script_editor,
                         // the inventory scenarios were written for the Legacy window,
                         // but for Aurora's own
-                        if self.demo && ui::inventory::aurora_demo_active() {
+                        if self.panels.closet {
+                            false
+                        } else if self.demo && ui::inventory::aurora_demo_active() {
                             false
                         } else {
                             self.settings.classic_inventory || (self.demo && ui::inventory::legacy_demo())
@@ -23528,6 +23578,7 @@ impl App {
                     presence_at,
                     classic_bars,
                     toast_gap: crate::settings::toast_gap(self.settings.toast_gap),
+                    no_popups: self.settings.dreamz_no_popups,
                 };
                 // the cards read the world for their links' names (#898): the
                 // lists leave it while they are drawn, then come back

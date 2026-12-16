@@ -1092,6 +1092,12 @@ fn notifications(cx: &mut Cx) {
             tr!("ui-options-region-message-prompt-hint"),
             &field!(region_message_prompt),
         );
+        // DREAMZ no-popups (default on): badge instead of popups
+        cx.toggle(
+            tr!("ui-options-no-popups"),
+            tr!("ui-options-no-popups-hint"),
+            &field!(dreamz_no_popups),
+        );
         cx.toggle(tr!("ui-options-toast-im"), tr!("ui-options-toast-im-hint"), &field!(toast_im));
         cx.toggle(tr!("ui-options-toast-group-im"), "", &field!(toast_group_im));
         // only what toasts can stay under the bell

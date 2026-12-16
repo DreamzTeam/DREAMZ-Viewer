@@ -5659,8 +5659,18 @@ fn align_line(
 /// `lines` draws them in it, and aligns each on the edge it is given
 /// (`align_line`). Returns what they were moved by after their layout, for
 /// the click areas laid over them.
-fn lines_area(ctx: &egui::Context, place: LinesPlace, width: f32, lines: impl FnOnce(&mut egui::Ui, Option<f32>)) -> egui::Vec2 {
+fn lines_area(ctx: &egui::Context, mut place: LinesPlace, width: f32, lines: impl FnOnce(&mut egui::Ui, Option<f32>)) -> egui::Vec2 {
     let screen = ctx.content_rect();
+    // DREAMZ: the nearby-chat preview is contained to its corner panel
+    // area -- never more than 35% of the screen height, whatever the
+    // line-count setting says. Older lines clip at the ceiling/limit;
+    // the full text stays in the Nearby chat panel.
+    let max_h = screen.height() * 0.35;
+    if place.down {
+        place.limit = place.limit.min(place.edge + max_h);
+    } else {
+        place.ceiling = place.ceiling.max(place.edge - max_h);
+    }
     let (left, aligned) = place.column(screen, width);
     let right = aligned.then_some(left + width);
     let mut shift = egui::Vec2::ZERO;

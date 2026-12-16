@@ -18,6 +18,8 @@ use egui::Color32;
 pub(super) struct Theme {
     pub id: &'static str,
     pub name: &'static str,
+    /// Picker group: "For Her" or "For Him".
+    pub group: &'static str,
     pub accent: Color32,
     pub accent2: Color32,
     /// Translucent wash over the window (r, g, b, a, unmultiplied).
@@ -28,6 +30,7 @@ pub(super) const THEMES: &[Theme] = &[
     Theme {
         id: "blue-roses",
         name: "Blue Roses",
+        group: "For Her",
         accent: Color32::from_rgb(0, 145, 255),
         accent2: Color32::from_rgb(191, 230, 255),
         wash: (0, 90, 200, 34),
@@ -35,6 +38,7 @@ pub(super) const THEMES: &[Theme] = &[
     Theme {
         id: "pink-glitter",
         name: "Pink Glitter",
+        group: "For Her",
         accent: Color32::from_rgb(255, 92, 184),
         accent2: Color32::from_rgb(255, 205, 235),
         wash: (220, 40, 140, 30),
@@ -42,6 +46,7 @@ pub(super) const THEMES: &[Theme] = &[
     Theme {
         id: "gold-luxe",
         name: "Gold Luxe",
+        group: "For Her",
         accent: Color32::from_rgb(232, 184, 75),
         accent2: Color32::from_rgb(255, 240, 200),
         wash: (190, 140, 30, 30),
@@ -49,6 +54,7 @@ pub(super) const THEMES: &[Theme] = &[
     Theme {
         id: "purple-haze",
         name: "Purple Haze",
+        group: "For Her",
         accent: Color32::from_rgb(168, 92, 255),
         accent2: Color32::from_rgb(230, 210, 255),
         wash: (120, 50, 220, 32),
@@ -56,6 +62,7 @@ pub(super) const THEMES: &[Theme] = &[
     Theme {
         id: "mint-fresh",
         name: "Mint Fresh",
+        group: "For Her",
         accent: Color32::from_rgb(45, 220, 180),
         accent2: Color32::from_rgb(200, 255, 240),
         wash: (20, 180, 140, 28),
@@ -63,9 +70,58 @@ pub(super) const THEMES: &[Theme] = &[
     Theme {
         id: "red-carpet",
         name: "Red Carpet",
+        group: "For Her",
         accent: Color32::from_rgb(240, 60, 80),
         accent2: Color32::from_rgb(255, 205, 205),
         wash: (200, 30, 50, 30),
+    },
+    Theme {
+        id: "carbon-black",
+        name: "Carbon Black",
+        group: "For Him",
+        accent: Color32::from_rgb(225, 6, 0),
+        accent2: Color32::from_rgb(255, 210, 205),
+        wash: (120, 10, 5, 32),
+    },
+    Theme {
+        id: "midnight-steel",
+        name: "Midnight Steel",
+        group: "For Him",
+        accent: Color32::from_rgb(91, 141, 184),
+        accent2: Color32::from_rgb(215, 230, 245),
+        wash: (40, 70, 110, 32),
+    },
+    Theme {
+        id: "royal-king",
+        name: "Royal King",
+        group: "For Him",
+        accent: Color32::from_rgb(212, 175, 55),
+        accent2: Color32::from_rgb(250, 235, 190),
+        wash: (150, 120, 25, 32),
+    },
+    Theme {
+        id: "cyber-blue",
+        name: "Cyber Blue",
+        group: "For Him",
+        accent: Color32::from_rgb(0, 229, 255),
+        accent2: Color32::from_rgb(200, 250, 255),
+        wash: (0, 110, 150, 32),
+    },
+    Theme {
+        id: "army-olive",
+        name: "Army Olive",
+        group: "For Him",
+        accent: Color32::from_rgb(163, 184, 107),
+        accent2: Color32::from_rgb(232, 242, 205),
+        wash: (80, 100, 45, 30),
+    },
+    Theme {
+        id: "crimson-night",
+        name: "Crimson Night",
+        group: "For Him",
+        accent: Color32::from_rgb(255, 51, 85),
+        accent2: Color32::from_rgb(255, 215, 222),
+        wash: (150, 20, 45, 32),
     },
 ];
 
@@ -89,6 +145,10 @@ pub(super) const BADGES: &[(&str, &str)] = &[
     ("star", "⭐ Star"),
     ("heart", "💙 Heart"),
     ("butterfly", "🦋 Butterfly"),
+    ("swords", "⚔ Swords"),
+    ("fire", "🔥 Fire"),
+    ("shield", "🛡 Shield"),
+    ("skull", "💀 Skull"),
 ];
 
 pub(super) fn badge_glyph(id: &str) -> Option<&'static str> {
@@ -99,7 +159,50 @@ pub(super) fn badge_glyph(id: &str) -> Option<&'static str> {
         "star" => Some("⭐"),
         "heart" => Some("💙"),
         "butterfly" => Some("🦋"),
+        "swords" => Some("⚔"),
+        "fire" => Some("🔥"),
+        "shield" => Some("🛡"),
+        "skull" => Some("💀"),
         _ => None,
+    }
+}
+
+/// Animated overlay styles a profile can wear (MySpace glitter, DREAMZ way).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Animation {
+    None,
+    Sparkles,
+    Diamonds,
+    Butterflies,
+    Hearts,
+    Stars,
+    Petals,
+    Glitter,
+    Bubbles,
+}
+
+pub(super) const ANIMATIONS: &[(Animation, &str, &str)] = &[
+    (Animation::None, "none", "None"),
+    (Animation::Sparkles, "sparkles", "✦ Sparkles"),
+    (Animation::Diamonds, "diamonds", "💎 Falling diamonds"),
+    (Animation::Butterflies, "butterflies", "🦋 Butterflies"),
+    (Animation::Hearts, "hearts", "💙 Hearts"),
+    (Animation::Stars, "stars", "⭐ Stars"),
+    (Animation::Petals, "petals", "🌹 Rose petals"),
+    (Animation::Glitter, "glitter", "✨ Glitter rain"),
+    (Animation::Bubbles, "bubbles", "🫧 Bubbles"),
+];
+
+impl Animation {
+    pub fn id(self) -> &'static str {
+        ANIMATIONS
+            .iter()
+            .find(|(a, _, _)| *a == self)
+            .map(|(_, id, _)| *id)
+            .unwrap_or("sparkles")
+    }
+    pub fn from_id(id: &str) -> Option<Self> {
+        ANIMATIONS.iter().find(|(_, i, _)| *i == id).map(|(a, _, _)| *a)
     }
 }
 
@@ -107,7 +210,7 @@ pub(super) fn badge_glyph(id: &str) -> Option<&'static str> {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Style {
     pub theme: &'static Theme,
-    pub sparkles: bool,
+    pub animation: Animation,
     pub script: bool,
     pub badge: String,
     /// Marquee status line (MySpace mood), spaces restored.
@@ -124,7 +227,7 @@ pub(super) fn parse(about: &str) -> Option<Style> {
     let end = rest.find(']')?;
     let mut style = Style {
         theme: &THEMES[0],
-        sparkles: true,
+        animation: Animation::Sparkles,
         script: true,
         badge: "none".into(),
         status: String::new(),
@@ -139,7 +242,13 @@ pub(super) fn parse(about: &str) -> Option<Style> {
                     themed = true;
                 }
             }
-            "sparkles" => style.sparkles = value != "0",
+            // legacy markers: sparkles=0 meant no animation
+            "sparkles" if value == "0" => style.animation = Animation::None,
+            "anim" => {
+                if let Some(a) = Animation::from_id(value) {
+                    style.animation = a;
+                }
+            }
             "script" => style.script = value != "0",
             "badge" if badge_glyph(value).is_some() => style.badge = value.into(),
             "status" => style.status = value.replace('_', " ").chars().take(48).collect(),
@@ -183,9 +292,9 @@ pub(super) fn apply(about: &str, style: Option<&Style>) -> String {
         .filter(|c| !matches!(c, '[' | ']' | '='))
         .collect();
     let marker = format!(
-        "{MARKER} theme={} sparkles={} script={} badge={} status={status}]",
+        "{MARKER} theme={} anim={} script={} badge={} status={status}]",
         style.theme.id,
-        u8::from(style.sparkles),
+        style.animation.id(),
         u8::from(style.script),
         style.badge,
     );
@@ -204,7 +313,7 @@ mod tests {
     fn marker_round_trips_and_strips() {
         let style = Style {
             theme: theme("pink-glitter").unwrap(),
-            sparkles: true,
+            animation: Animation::Butterflies,
             script: false,
             badge: "crown".into(),
             status: "Luxury Ink forever".into(),
@@ -213,7 +322,13 @@ mod tests {
         assert!(about.starts_with("Hello world"));
         let parsed = parse(&about).unwrap();
         assert_eq!(parsed.theme.id, "pink-glitter");
-        assert!(parsed.sparkles && !parsed.script);
+        assert_eq!(parsed.animation, Animation::Butterflies);
+        assert!(!parsed.script);
+        // legacy sparkles=0 marker still parses as no animation
+        assert_eq!(
+            parse("[dreamz-profile theme=blue-roses sparkles=0]").unwrap().animation,
+            Animation::None
+        );
         assert_eq!(parsed.badge, "crown");
         assert_eq!(parsed.status, "Luxury Ink forever");
         assert_eq!(strip(&about), "Hello world");
@@ -221,6 +336,13 @@ mod tests {
         let again = apply(&about, Some(&style));
         assert_eq!(again.matches(MARKER).count(), 1);
         assert_eq!(apply(&about, None), "Hello world");
+    }
+
+    #[test]
+    fn male_theme_marker_parses() {
+        let style = parse("[dreamz-profile theme=royal-king badge=swords]").unwrap();
+        assert_eq!(style.theme.group, "For Him");
+        assert_eq!(style.badge, "swords");
     }
 
     #[test]

@@ -79,6 +79,9 @@ pub struct Peek {
 pub enum Tab {
     #[default]
     ToDo,
+    /// DREAMZ Groups & Notices: group notices/invites/group messages,
+    /// kept here behind the flashing badge, never popped up.
+    Groups,
     History,
 }
 
@@ -126,6 +129,8 @@ pub struct Moment {
     /// The friends' toasts stand at the top right, where the cards unroll:
     /// they wait while the cards or the list are out.
     pub under_bell: bool,
+    /// DREAMZ no-popups mode: silent entries never roll out.
+    pub no_popups: bool,
 }
 
 /// How long `n` stays rolled out.
@@ -191,7 +196,7 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
         }
     }
     for n in list.list.iter().filter(|n| n.id > c.last_seen && card(n)) {
-        if !n.stays_until_answered() && !n.read && !n.quiet && may_show(n, &m) {
+        if !n.stays_until_answered() && !n.read && !n.quiet && !(m.no_popups && n.dreamz_silent()) && may_show(n, &m) {
             let total = show_seconds(n, message_seconds);
             c.peek.push(Peek {
                 id: n.id,
@@ -204,6 +209,10 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
     }
     if let Some(last) = list.list.iter().map(|n| n.id).max() {
         c.last_seen = c.last_seen.max(last);
+    }
+    if m.no_popups {
+        c.peek
+            .retain(|p| p.pinned || list.list.iter().find(|n| n.id == p.id).is_none_or(|n| !n.dreamz_silent()));
     }
     if m.open || (m.hidden && !m.scripts_in_view) {
         // the list shows everything / the view stays clear: no card stays out
@@ -359,6 +368,14 @@ pub fn bell(
         .map(|t| ((now - t) / BUMP) as f32)
         .filter(|t| *t < 1.0)
         .map_or(1.0, |t| 1.0 + 0.45 * (t * std::f32::consts::PI).sin());
+    // DREAMZ: while anything waits, the numbered badge keeps flashing
+    // (gentle iMessage-style pulse) instead of a popup
+    let s = if unread > 0 && !dnd {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(90));
+        s * (1.0 + 0.22 * (now * 5.0).sin().abs() as f32)
+    } else {
+        s
+    };
     if unread > 0 && island {
         super::bars::islands::count(ui, p, rect, unread, s, dnd);
     } else if unread > 0 {
@@ -422,6 +439,7 @@ pub fn show(
             scripts_in_view: env.scripts_in_view,
             open: nui.open,
             under_bell: env.presence_at == PresencePosition::TopRight,
+            no_popups: env.no_popups,
         },
         env.message_seconds,
     );
@@ -778,8 +796,9 @@ fn full_list(
     ui.add_space(4.0);
     let max_h = (ui.ctx().content_rect().height() * 0.65).min(ui.available_height().max(0.0));
     match nui.center.tab {
-        Tab::ToDo => {
-            if list.listed().next().is_none() {
+        Tab::ToDo | Tab::Groups => {
+            let groups_only = nui.center.tab == Tab::Groups;
+            if list.listed().filter(|n| !groups_only || n.is_group()).next().is_none() {
                 empty(ui, p, aurora_i18n::tr!("ui-notifications-nothing-to-do"));
                 return;
             }
@@ -791,7 +810,12 @@ fn full_list(
                     // the region restart pinned at the top, then newest first
                     let pinned = |n: &Notification| matches!(n.data, Data::RegionRestart);
                     for first in [true, false] {
-                        for n in list.list.iter_mut().rev().filter(|n| !n.transient && pinned(n) == first) {
+                        for n in list
+                            .list
+                            .iter_mut()
+                            .rev()
+                            .filter(|n| !n.transient && pinned(n) == first && (!groups_only || n.is_group()))
+                        {
                             if let Some(r) = center_card(ui, p, icons, world, env, &mut nui.wanted_pics, &mut nui.wanted_images, n, false) {
                                 answers.push((n.id, r));
                             }
@@ -808,11 +832,20 @@ fn full_list(
 pub(super) fn tabs(ui: &mut egui::Ui, p: &Palette, tab: &mut Tab) -> bool {
     let options = [
         (aurora_i18n::tr!("ui-notifications-to-do"), false),
+        (aurora_i18n::tr!("dreamz-groups-notices"), false),
         (aurora_i18n::tr!("ui-notifications-history"), false),
     ];
-    let mut i = usize::from(*tab == Tab::History);
+    let mut i = match *tab {
+        Tab::ToDo => 0,
+        Tab::Groups => 1,
+        Tab::History => 2,
+    };
     if super::widgets::segmented(ui, p, &mut i, &options) {
-        *tab = if i == 1 { Tab::History } else { Tab::ToDo };
+        *tab = match i {
+            1 => Tab::Groups,
+            2 => Tab::History,
+            _ => Tab::ToDo,
+        };
     }
     *tab == Tab::History
 }

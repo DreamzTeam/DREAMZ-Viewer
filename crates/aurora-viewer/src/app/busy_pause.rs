@@ -8,8 +8,10 @@
 //! #1808): empty draw lists and the 3D targets at `PAUSED_RESOLUTION_DIVISOR`,
 //! the chat, the network, the sounds and the interface going on. Unlike that
 //! one, the textures stay: the card is short of time, not of memory, and the
-//! world comes back sharp at once. What is left of the world is blurred
-//! and darkened; a notice over it and the window title say so. Not in the Legacy Viewer.
+//! world comes back sharp at once. DREAMZ: the pause is off by default
+//! (clicking away keeps the world moving), and even when it is turned on
+//! the world is never blurred or darkened behind the notice — a small
+//! notice and the window title say so. Not in the Legacy Viewer.
 
 use super::*;
 
@@ -118,17 +120,10 @@ impl App {
         if (!self.busy_pause.paused() && !gaming) || self.last_render.video_memory_full {
             return;
         }
-        // The paused world, blurred and darkened (the modals' blur, ui_blur.rs:
-        // the scene under the boundary, what is painted after it sharp), then
-        // the notice in amber; both under the windows, so the chat watched
-        // on a second screen stays whole. Asked by the human (2026-11-05).
-        // (one layer: the boundary and the shade first, the notice's area
-        // painted after them in it, sharp)
+        // DREAMZ: no blur, no darkening over the world — just the small
+        // notice in amber, under the windows, so the chat watched on a
+        // second screen stays whole and the world stays sharp.
         let id = egui::Id::unique("busy-pause-notice");
-        let layer = egui::LayerId::new(egui::Order::Background, id);
-        aurora_render::blurred_backdrop(ctx, layer);
-        ctx.layer_painter(layer)
-            .rect_filled(ctx.content_rect(), 0.0, p.navy.gamma_multiply(0.55));
         let room = crate::ui::layout::work_area(ctx);
         egui::Area::new(id)
             .order(egui::Order::Background)

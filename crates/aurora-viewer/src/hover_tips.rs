@@ -450,6 +450,8 @@ pub enum TipAction {
     Buy(Uuid),
     Pay(Uuid),
     Touch(u32),
+    /// Sit on the prim at the hovered world point (DREAMZ quick actions).
+    Sit(Uuid, Vec3),
     /// The window of the object's prims (the Legacy Viewer's object inspector).
     Inspect(Uuid),
     Profile(Uuid),
@@ -466,6 +468,7 @@ impl TipAction {
             TipAction::Buy(_) => aurora_i18n::tr!("hover-tips-buy"),
             TipAction::Pay(_) | TipAction::PayResident(_) => aurora_i18n::tr!("hover-tips-pay"),
             TipAction::Touch(_) => aurora_i18n::tr!("hover-tips-touch"),
+            TipAction::Sit(..) => aurora_i18n::tr!("ui-context-sit-here"),
             TipAction::Inspect(_) => aurora_i18n::tr!("hover-tips-inspect"),
             TipAction::Profile(_) => aurora_i18n::tr!("hover-tips-profile"),
             TipAction::Im(_) => aurora_i18n::tr!("hover-tips-message"),
@@ -479,6 +482,7 @@ impl TipAction {
             TipAction::Buy(_) | TipAction::BuyLand(_) => "shopping-cart-filled",
             TipAction::Pay(_) | TipAction::PayResident(_) => "coin-filled",
             TipAction::Touch(_) => "hand-finger",
+            TipAction::Sit(..) => "armchair",
             TipAction::Inspect(_) | TipAction::AboutLand(_) => "info-circle-filled",
             TipAction::Profile(_) => "id-filled",
             TipAction::Im(_) => "message-filled",
@@ -506,6 +510,8 @@ pub struct Tip {
     pub owner: Option<(String, bool)>,
     /// "For sale · L$ 250" and what is sold or the parcel's area.
     pub sale: Option<(String, String)>,
+    /// The sale price in L$, for the DREAMZ quick-action pill's Buy button.
+    pub price: Option<i32>,
     pub desc: Option<String>,
     /// The card's lines of facts.
     pub rows: Vec<(&'static str, String)>,
@@ -652,6 +658,7 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
         .and_then(|p| world.objects.get(p))
         .map_or(0, |p| p.update_flags);
     let (local_id, prim_id, region) = (prim.key.local_id, prim.full_id, root_o.key.region);
+    let (prim_click, root_click) = (prim.click_action, root_o.click_action);
     let prim_region = prim.key.region;
     let title = props
         .map(|p| p.name.trim())
@@ -713,6 +720,14 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
     if (prim_flags | parent_flags) & flag::HANDLE_TOUCH != 0 && world.rlva_can_touch_at(prim_region, local_id, Some(s.point)) {
         actions.push(TipAction::Touch(local_id));
     }
+    // DREAMZ quick Sit: only where sitting is the object's point (its click
+    // action or a sit text), never on every prim
+    let sit_pointed = prim_click == crate::interaction::code::SIT
+        || root_click == crate::interaction::code::SIT
+        || props.is_some_and(|p| !p.sit_name.trim().is_empty());
+    if sit_pointed && !world.agent.is_sitting() {
+        actions.push(TipAction::Sit(prim_id, s.point));
+    }
     let prims = crate::build::family(world, root).len();
     let position = crate::scene::Scene::object_transform(world, root, Instant::now(), 0).map(|xf| xf.0);
     // handleTooltipObject: no position line under @showloc (the distance stays)
@@ -757,6 +772,7 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
         title,
         sub: None,
         owner,
+        price: props.filter(|p| for_sale(p)).map(|p| p.sale_price),
         sale,
         desc,
         rows,
@@ -893,6 +909,7 @@ fn avatar_tip(world: &mut World, idx: usize, id: Uuid, s: &Sources, settings: &H
         sub,
         owner: None,
         sale: None,
+        price: None,
         desc: None,
         rows: vec![(aurora_i18n::tr!("common-distance"), meters(distance))],
         flags: Vec::new(),
@@ -997,6 +1014,7 @@ fn land_tip(world: &mut World, p: &ParcelInfo, point: Vec3) -> Tip {
         title,
         sub: None,
         owner: Some(owner),
+        price: for_sale.then_some(p.sale_price),
         sale,
         desc: Some(p.desc.trim().to_owned()).filter(|d| !d.is_empty()),
         rows,

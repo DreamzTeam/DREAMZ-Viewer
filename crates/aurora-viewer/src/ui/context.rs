@@ -446,6 +446,8 @@ pub enum CtxAction {
     /// handle_attachment_edit).
     TouchWorn(Uuid),
     EditWorn(Uuid),
+    /// DREAMZ Closet: frame/rotate the avatar for dressing up.
+    ClosetCamera(crate::camera::CameraPreset),
     /// Appearance > Export my appearance XML…: the whole avatar, the same
     /// export as the Appearance window's gear menu (`world::appearance_xml`).
     ExportAppearanceXml,

@@ -525,8 +525,144 @@ fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style) {
     let glow = 0.65 + 0.35 * (t * 1.4).sin();
     let frame = style.theme.accent.gamma_multiply(glow);
     painter.rect_stroke(rect.shrink(1.0), 8.0, egui::Stroke::new(2.0, frame), egui::StrokeKind::Inside);
-    if style.sparkles {
-        crate::ui::login::dreamz_sparkles(&painter, rect, t, 42, 0.9);
+    dreamz_animation(&painter, rect, style, t);
+}
+
+/// Deterministic 0..1 hash so particles keep their lanes frame to frame.
+fn lane(i: u32, salt: u32) -> f32 {
+    let mut x = i.wrapping_mul(2654435761) ^ salt.wrapping_mul(40503);
+    x ^= x >> 13;
+    x = x.wrapping_mul(0x5bd1e995);
+    x ^= x >> 15;
+    (x % 10000) as f32 / 10000.0
+}
+
+/// The chosen MySpace animation over the profile window: plain shapes,
+/// deterministic paths, ~20 fps through the login clock; Reduce
+/// animations freezes a still lit frame (dreamz_time handles that).
+fn dreamz_animation(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, t: f32) {
+    use dreamz::Animation as A;
+    let (accent, accent2) = (style.theme.accent, style.theme.accent2);
+    let mix = |i: u32| if i % 3 == 0 { accent2 } else { accent };
+    match style.animation {
+        A::None => {}
+        A::Sparkles => crate::ui::login::dreamz_sparkles(painter, rect, t, 42, 0.9),
+        A::Diamonds | A::Glitter | A::Petals | A::Hearts => {
+            let (count, speed) = match style.animation {
+                A::Glitter => (90, 0.16),
+                A::Petals => (26, 0.045),
+                A::Hearts => (22, 0.05),
+                _ => (30, 0.07),
+            };
+            for i in 0..count {
+                let x = rect.left() + lane(i, 1) * rect.width() + (t * 0.9 + lane(i, 2) * 6.28).sin() * 14.0;
+                let y = rect.top() + ((lane(i, 3) + t * speed * (0.7 + lane(i, 4) * 0.6)) % 1.0) * rect.height();
+                let c = pos2(x, y);
+                let col = mix(i).gamma_multiply(0.75);
+                match style.animation {
+                    A::Diamonds => {
+                        let r = 4.0 + lane(i, 5) * 5.0;
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(c.x, c.y - r),
+                                pos2(c.x + r * 0.8, c.y),
+                                pos2(c.x, c.y + r * 1.3),
+                                pos2(c.x - r * 0.8, c.y),
+                            ],
+                            col,
+                            egui::Stroke::new(1.0, accent2.gamma_multiply(0.8)),
+                        ));
+                    }
+                    A::Glitter => {
+                        painter.line_segment([pos2(c.x, c.y - 5.0), pos2(c.x, c.y + 5.0)], egui::Stroke::new(1.6, col));
+                        painter.circle_filled(c, 1.6, accent2.gamma_multiply(0.9));
+                    }
+                    A::Petals => {
+                        let r = 5.0 + lane(i, 5) * 5.0;
+                        let a = t * 1.3 + lane(i, 6) * 6.28;
+                        let (dx, dy) = (a.cos() * r, a.sin() * r * 0.55);
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(c.x - dx, c.y - dy),
+                                pos2(c.x - dy * 0.5, c.y + dx * 0.5),
+                                pos2(c.x + dx, c.y + dy),
+                                pos2(c.x + dy * 0.5, c.y - dx * 0.5),
+                            ],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    _ => {
+                        // hearts
+                        let r = 4.5 + lane(i, 5) * 4.5;
+                        painter.circle_filled(pos2(c.x - r * 0.5, c.y - r * 0.3), r * 0.55, col);
+                        painter.circle_filled(pos2(c.x + r * 0.5, c.y - r * 0.3), r * 0.55, col);
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![pos2(c.x - r, c.y - r * 0.1), pos2(c.x + r, c.y - r * 0.1), pos2(c.x, c.y + r * 1.1)],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                }
+            }
+        }
+        A::Stars => {
+            for i in 0..36u32 {
+                let c = pos2(rect.left() + lane(i, 1) * rect.width(), rect.top() + lane(i, 3) * rect.height());
+                let tw = 0.35 + 0.65 * (0.5 + 0.5 * (t * 2.2 + lane(i, 2) * 6.28).sin());
+                let r = (3.0 + lane(i, 5) * 5.0) * tw;
+                let col = mix(i).gamma_multiply(tw);
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        pos2(c.x, c.y - r),
+                        pos2(c.x + r * 0.28, c.y - r * 0.28),
+                        pos2(c.x + r, c.y),
+                        pos2(c.x + r * 0.28, c.y + r * 0.28),
+                        pos2(c.x, c.y + r),
+                        pos2(c.x - r * 0.28, c.y + r * 0.28),
+                        pos2(c.x - r, c.y),
+                        pos2(c.x - r * 0.28, c.y - r * 0.28),
+                    ],
+                    col,
+                    egui::Stroke::NONE,
+                ));
+            }
+        }
+        A::Bubbles => {
+            for i in 0..28u32 {
+                let x = rect.left() + lane(i, 1) * rect.width() + (t * 0.7 + lane(i, 2) * 6.28).sin() * 10.0;
+                let y = rect.bottom() - ((lane(i, 3) + t * 0.05 * (0.7 + lane(i, 4) * 0.6)) % 1.0) * rect.height();
+                let r = 3.0 + lane(i, 5) * 8.0;
+                painter.circle_stroke(pos2(x, y), r, egui::Stroke::new(1.4, mix(i).gamma_multiply(0.65)));
+                painter.circle_filled(pos2(x - r * 0.35, y - r * 0.35), r * 0.18, accent2.gamma_multiply(0.8));
+            }
+        }
+        A::Butterflies => {
+            for i in 0..7u32 {
+                let phase = lane(i, 1);
+                let x = rect.left() + ((phase + t * 0.03 * (0.8 + lane(i, 4) * 0.5)) % 1.0) * rect.width();
+                let y = rect.top() + (0.15 + lane(i, 3) * 0.7) * rect.height() + (t * 1.6 + phase * 6.28).sin() * 22.0;
+                let flap = 0.35 + 0.65 * (t * 9.0 + phase * 6.28).sin().abs();
+                let (w, h) = (13.0 * flap, 9.0);
+                let col = mix(i).gamma_multiply(0.85);
+                for side in [-1.0f32, 1.0] {
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![
+                            pos2(x, y),
+                            pos2(x + side * w, y - h),
+                            pos2(x + side * w * 0.9, y + h * 0.4),
+                            pos2(x + side * w * 0.45, y + h),
+                        ],
+                        col,
+                        egui::Stroke::new(1.0, accent2.gamma_multiply(0.7)),
+                    ));
+                }
+                painter.line_segment(
+                    [pos2(x, y - 6.0), pos2(x, y + 7.0)],
+                    egui::Stroke::new(2.0, accent2.gamma_multiply(0.9)),
+                );
+            }
+        }
     }
 }
 
@@ -2404,7 +2540,7 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
     let mut next = current.clone();
     card(ui, p, Some(("sparkles-filled", "DREAMZ profile theme")), None, false, |ui| {
         ui.label(
-            RichText::new("Make your profile cute: pick a theme and it animates for everyone on DREAMZ. Save below to publish it.")
+            RichText::new("Pick a theme — options for her and for him — and it animates for everyone on DREAMZ. Save below to publish it.")
                 .size(12.0)
                 .color(p.muted),
         );
@@ -2419,7 +2555,8 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
             {
                 next = None;
             }
-            for t in dreamz::THEMES {
+            ui.label(RichText::new("For Her:").size(12.5).color(p.muted));
+            for t in dreamz::THEMES.iter().filter(|t| t.group == "For Her") {
                 let on = current.as_ref().is_some_and(|s| s.theme.id == t.id);
                 let label = RichText::new(format!("✦ {}", t.name)).size(12.5).color(t.accent2);
                 if ui
@@ -2428,7 +2565,26 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                 {
                     let mut s = current.clone().unwrap_or(dreamz::Style {
                         theme: t,
-                        sparkles: true,
+                        animation: dreamz::Animation::Sparkles,
+                        script: true,
+                        badge: "crown".into(),
+                        status: w.dreamz_status.clone().unwrap_or_default(),
+                    });
+                    s.theme = t;
+                    next = Some(s);
+                }
+            }
+            ui.label(RichText::new("For Him:").size(12.5).color(p.muted));
+            for t in dreamz::THEMES.iter().filter(|t| t.group == "For Him") {
+                let on = current.as_ref().is_some_and(|s| s.theme.id == t.id);
+                let label = RichText::new(format!("✦ {}", t.name)).size(12.5).color(t.accent2);
+                if ui
+                    .add(egui::Button::new(label).fill(t.accent.gamma_multiply(0.55)).selected(on))
+                    .clicked()
+                {
+                    let mut s = current.clone().unwrap_or(dreamz::Style {
+                        theme: t,
+                        animation: dreamz::Animation::Sparkles,
                         script: true,
                         badge: "crown".into(),
                         status: w.dreamz_status.clone().unwrap_or_default(),
@@ -2441,7 +2597,17 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
         if let Some(s) = next.as_mut() {
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut s.sparkles, "Animated sparkles");
+                ui.label(RichText::new("Animation:").size(12.5).color(p.muted));
+                for (anim, _id, label) in dreamz::ANIMATIONS {
+                    if ui
+                        .add(egui::Button::new(RichText::new(*label).size(12.0)).selected(s.animation == *anim))
+                        .clicked()
+                    {
+                        s.animation = *anim;
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut s.script, "Script name");
             });
             ui.horizontal_wrapped(|ui| {

@@ -127,13 +127,14 @@ impl Edge {
     }
 
     /// Whether a window resized along `axes` offers this edge: in height
-    /// only the top and the bottom, in width only the left and the right,
-    /// each along its whole side (no corner).
+    /// only the top and the bottom; in width the left and the right and
+    /// the four corners (a corner drags the width, the height follows
+    /// the content), so the panel can be grabbed where people expect.
     fn offered(self, axes: Axes) -> bool {
         match axes {
             Axes::Both => true,
             Axes::Height => matches!(self, Self::Top | Self::Bottom),
-            Axes::Width => matches!(self, Self::Left | Self::Right),
+            Axes::Width => !matches!(self, Self::Top | Self::Bottom),
         }
     }
 
@@ -143,8 +144,12 @@ impl Edge {
         match (self, axes) {
             (Self::Top, Axes::Height) => Rect::from_x_y_ranges(rect.x_range(), rect.top() - SIDE_OUT..=rect.top() + SIDE_IN),
             (Self::Bottom, Axes::Height) => Rect::from_x_y_ranges(rect.x_range(), rect.bottom() - SIDE_IN..=rect.bottom() + SIDE_OUT),
-            (Self::Left, Axes::Width) => Rect::from_x_y_ranges(rect.left() - SIDE_OUT..=rect.left() + SIDE_IN, rect.y_range()),
-            (Self::Right, Axes::Width) => Rect::from_x_y_ranges(rect.right() - SIDE_IN..=rect.right() + SIDE_OUT, rect.y_range()),
+            (Self::Left, Axes::Width) => {
+                Rect::from_x_y_ranges(rect.left() - SIDE_OUT..=rect.left() + SIDE_IN, rect.y_range().shrink(CORNER_IN))
+            }
+            (Self::Right, Axes::Width) => {
+                Rect::from_x_y_ranges(rect.right() - SIDE_IN..=rect.right() + SIDE_OUT, rect.y_range().shrink(CORNER_IN))
+            }
             _ => self.hit_rect(rect),
         }
     }
@@ -177,6 +182,7 @@ pub(super) struct Drag {
     start: Rect,
     edge: Edge,
     minimum: Vec2,
+    maximum: Option<Vec2>,
     delta: Vec2,
     bounds: Rect,
 }
@@ -217,6 +223,23 @@ impl Drag {
                 .max(self.start.top() + self.minimum.y)
                 .min(self.bounds.bottom());
         }
+        // the greatest size asked for, the opposite edge staying put
+        if let Some(maximum) = self.maximum {
+            if rect.width() > maximum.x {
+                if self.edge.left() {
+                    rect.min.x = rect.right() - maximum.x;
+                } else {
+                    rect.max.x = rect.left() + maximum.x;
+                }
+            }
+            if rect.height() > maximum.y {
+                if self.edge.top() {
+                    rect.min.y = rect.bottom() - maximum.y;
+                } else {
+                    rect.max.y = rect.top() + maximum.y;
+                }
+            }
+        }
         rect
     }
 
@@ -227,7 +250,7 @@ impl Drag {
         aspect_rect(self.start, rect, self.edge, ratio, chrome, self.minimum, self.bounds)
     }
 
-    pub(super) fn prepare(ctx: &Context, window: Id, minimum: Vec2) -> Option<Self> {
+    pub(super) fn prepare(ctx: &Context, window: Id, minimum: Vec2, maximum: Option<Vec2>) -> Option<Self> {
         let mut drag = ctx.data_mut(|data| data.get_temp::<Self>(window.with("floater_resize")));
         if drag.is_some() && ctx.input(|input| !input.pointer.primary_down() && !input.pointer.primary_released()) {
             ctx.data_mut(|data| data.remove::<Self>(window.with("floater_resize")));
@@ -242,6 +265,7 @@ impl Drag {
                 start,
                 edge,
                 minimum,
+                maximum,
                 delta: Vec2::ZERO,
                 bounds: ctx.content_rect(),
             });
@@ -400,7 +424,7 @@ pub(super) fn handles_of(ctx: &Context, p: &Palette, response: &egui::Response, 
     let lit = std::array::from_fn(|side| strength * ctx.animate_bool(window.with(("floater_edge_lit", side)), lit[side]));
     let painter = ui.painter();
     outline(painter, p, response.rect, lit);
-    if axes == Axes::Both {
+    if axes != Axes::Height {
         corner_arc(
             painter,
             p,
@@ -913,6 +937,7 @@ mod tests {
                         start,
                         edge,
                         minimum,
+                        maximum: None,
                         delta,
                         bounds,
                     };
@@ -944,6 +969,7 @@ mod tests {
                 start,
                 edge,
                 minimum: egui::vec2(220.0, 120.0),
+                maximum: None,
                 delta,
                 bounds,
             };
@@ -970,6 +996,7 @@ mod tests {
             start: wide,
             edge: Edge::Right,
             minimum,
+            maximum: None,
             delta: egui::vec2(-2000.0, 0.0),
             bounds,
         };
@@ -981,6 +1008,7 @@ mod tests {
             start: tall,
             edge: Edge::Bottom,
             minimum,
+            maximum: None,
             delta: egui::vec2(0.0, -2000.0),
             bounds,
         };
@@ -991,6 +1019,7 @@ mod tests {
             start: Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(480.0, 300.0)),
             edge: Edge::Right,
             minimum,
+            maximum: None,
             delta: egui::vec2(2000.0, 0.0),
             bounds,
         };
@@ -1079,6 +1108,25 @@ mod tests {
     }
 
     #[test]
+    fn a_drag_stops_at_the_maximum_and_width_corners_are_offered() {
+        // DREAMZ camera controls: corners drag the width, size capped
+        assert!(Edge::RightBottom.offered(Axes::Width));
+        assert!(Edge::LeftTop.offered(Axes::Width));
+        assert!(!Edge::Bottom.offered(Axes::Width));
+        let start = Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(300.0, 420.0));
+        let drag = Drag {
+            start,
+            edge: Edge::RightBottom,
+            minimum: egui::vec2(252.0, 120.0),
+            maximum: Some(egui::vec2(640.0, f32::INFINITY)),
+            delta: egui::vec2(2000.0, 2000.0),
+            bounds: Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0)),
+        };
+        assert_eq!(drag.rect().width(), 640.0);
+        assert_eq!(drag.rect().left(), start.left());
+    }
+
+    #[test]
     fn expansion_stays_within_the_viewport_and_keeps_the_opposite_edges_fixed() {
         let start = Rect::from_min_size(egui::pos2(300.0, 200.0), egui::vec2(440.0, 300.0));
         let bounds = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0));
@@ -1091,6 +1139,7 @@ mod tests {
                 start,
                 edge,
                 minimum: egui::vec2(220.0, 120.0),
+                maximum: None,
                 delta,
                 bounds,
             }

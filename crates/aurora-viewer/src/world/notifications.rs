@@ -318,6 +318,8 @@ pub enum Data {
         /// The sender of the last message (the picture of the card).
         from: Uuid,
         count: usize,
+        /// A group chat (not a private IM): listed under Groups & Notices.
+        group: bool,
     },
     /// A voice call invitation (VoiceInviteP2P / VoiceInviteGroup /
     /// VoiceInviteAdHoc), answered by `World::respond_notification`.
@@ -562,6 +564,23 @@ impl Notification {
     /// Clicking the card itself acts (opens the conversation): a friend
     /// online opens an IM (LLAvatarActions::startIM, respond_on_mousedown),
     /// a message its conversation.
+    /// A group notice, group invite or group-chat message: the
+    /// Groups & Notices section's entries.
+    pub fn is_group(&self) -> bool {
+        matches!(
+            self.data,
+            Data::GroupNotice { .. } | Data::Group { .. } | Data::Message { group: true, .. }
+        )
+    }
+
+    /// DREAMZ no-popups mode keeps this behind the flashing badge
+    /// instead of popping it up top-right. Script dialogs/text boxes/
+    /// permission questions (`stays_until_answered`) and other offers
+    /// awaiting an answer are never silenced.
+    pub fn dreamz_silent(&self) -> bool {
+        !self.stays_until_answered() && matches!(self.data, Data::GroupNotice { .. } | Data::Group { .. } | Data::Message { .. })
+    }
+
     pub fn opens(&self) -> bool {
         matches!(self.data, Data::Presence { online: true, .. } | Data::Message { .. })
     }
@@ -629,6 +648,10 @@ pub struct ToastPrefs {
     /// is read. Off by default: the Legacy Viewer's notification well never
     /// lists IMs, the Conversations window has them (#752).
     pub im_in_bell: bool,
+    /// DREAMZ no-popups mode: messages (group ones too, whatever
+    /// `group_im`) are kept listed for the flashing badge instead of
+    /// popping up; the UI suppresses their toast/card.
+    pub no_popups: bool,
 }
 
 impl Default for ToastPrefs {
@@ -639,6 +662,7 @@ impl Default for ToastPrefs {
             im: true,
             group_im: false,
             im_in_bell: false,
+            no_popups: true,
         }
     }
 }
@@ -899,7 +923,15 @@ impl Notifications {
     /// that conversation still waiting (a new toast, the count of messages
     /// since it was last read), so that a chatty friend fills one card.
     /// Without `bell` (`ToastPrefs::im_in_bell`) it is a toast only.
-    pub fn push_message(&mut self, session: Uuid, from: Uuid, title: impl Into<String>, text: impl Into<String>, bell: bool) -> u64 {
+    pub fn push_message(
+        &mut self,
+        session: Uuid,
+        from: Uuid,
+        title: impl Into<String>,
+        text: impl Into<String>,
+        bell: bool,
+        group: bool,
+    ) -> u64 {
         let mut count = 1;
         let mut before = None;
         if let Some(i) = self
@@ -913,7 +945,17 @@ impl Notifications {
                 count += c;
             }
         }
-        let id = self.push(Kind::Message, title, text, Data::Message { session, from, count });
+        let id = self.push(
+            Kind::Message,
+            title,
+            text,
+            Data::Message {
+                session,
+                from,
+                count,
+                group,
+            },
+        );
         if !bell && let Some(n) = self.list.iter_mut().find(|n| n.id == id) {
             n.transient = true;
         }
@@ -949,6 +991,12 @@ impl Notifications {
 
     pub fn unread(&self) -> usize {
         self.listed().filter(|n| !n.read).count()
+    }
+
+    /// Unread group notices, group invites and group messages: the
+    /// number on the Groups & Notices icon.
+    pub fn groups_unread(&self) -> usize {
+        self.listed().filter(|n| !n.read && n.is_group()).count()
     }
 
     pub fn mark_all_read(&mut self) {
@@ -1343,6 +1391,39 @@ fn group_answer(group: Uuid, tx: Uuid, offline: bool, accept: bool) -> NetComman
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dreamz_no_popups_silences_groups_and_messages_not_scripts() {
+        let mut n = Notifications::default();
+        n.push(
+            Kind::Group,
+            "Group",
+            "notice",
+            Data::GroupNotice {
+                group: Uuid::nil(),
+                attachment: None,
+            },
+        );
+        n.push_message(Uuid::nil(), Uuid::nil(), "Group chat", "hi", true, true);
+        n.push_message(Uuid::from_u128(1), Uuid::nil(), "Friend", "hi", true, false);
+        assert_eq!(n.groups_unread(), 2);
+        assert!(n.list.iter().all(|x| x.dreamz_silent()));
+        let script = n.push(
+            Kind::Script,
+            "Object",
+            "pick",
+            Data::Dialog {
+                sender: ([127, 0, 0, 1], 1).into(),
+                object: Uuid::nil(),
+                object_name: String::new(),
+                own_object: false,
+                channel: 0,
+                buttons: vec!["OK".into()],
+            },
+        );
+        assert!(!n.list.iter().find(|x| x.id == script).unwrap().dreamz_silent());
+        assert!(crate::settings::Settings::default().dreamz_no_popups);
+    }
 
     #[test]
     fn identity_links_survive_history_storage_and_restore() {

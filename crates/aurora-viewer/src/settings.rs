@@ -546,6 +546,15 @@ pub struct HoverTips {
     /// Seconds the pointer rests before a tip shows (ObjectInspectorTooltipDelay
     /// and AvatarInspectorTooltipDelay, one setting here).
     pub delay: f32,
+    /// DREAMZ quick actions: a small Buy/Pay/Touch/Sit pill on the object
+    /// under the pointer, one click to the buy confirmation (never an
+    /// automatic payment), even while hover tips are off. On by default.
+    #[serde(default = "quick_actions_default")]
+    pub quick_actions: bool,
+}
+
+fn quick_actions_default() -> bool {
+    true
 }
 
 /// The longest hover tip delay of the preferences' slider (the Legacy
@@ -562,6 +571,7 @@ impl Default for HoverTips {
             land: false,
             group_titles: true,
             delay: 0.35,
+            quick_actions: true,
         }
     }
 }
@@ -1475,7 +1485,8 @@ pub struct Settings {
     /// The same notifications while the window is in front (FSGrowlWhenActive, off).
     pub system_notifications_when_active: bool,
     pub chat_toast_seconds: f32,
-    /// Wrapped text rows above the chat bar (ConsoleMaxLines, 40; 0 hides them).
+    /// Wrapped text rows above the chat bar (ConsoleMaxLines; DREAMZ
+    /// default 8 so nearby chat stays a small preview, 0 hides them).
     pub chat_console_max_lines: u32,
     /// Which way those rows stand from the chat bar they follow.
     pub chat_lines_direction: ChatLinesDirection,
@@ -1500,6 +1511,12 @@ pub struct Settings {
     pub toast_im: bool,
     /// Toast of a group chat message (EnableGroupChatPopups, off).
     pub toast_group_im: bool,
+    /// DREAMZ no-popups mode (on by default): group notices, group
+    /// messages and conversation messages never pop up top-right; they
+    /// wait behind a flashing numbered badge on the Conversations /
+    /// Groups & Notices icons and the bell. Script dialogs and other
+    /// things awaiting an answer still show. Off restores popups.
+    pub dreamz_no_popups: bool,
     /// The message toasts also stay under the bell until their conversation
     /// is read. Off: the toast only, as the Legacy Viewer's notification
     /// well never lists IMs (#752).
@@ -2177,8 +2194,10 @@ pub struct Settings {
     pub background_fps_limit: u32,
     /// A window behind whose GPU frames crawl (another program in front
     /// keeps the card busy) stops drawing its 3D until it has the focus
-    /// again, before Windows resets the card (app/busy_pause.rs). On by
-    /// default; not in the Legacy Viewer.
+    /// again, before Windows resets the card (app/busy_pause.rs). Off by
+    /// default in DREAMZ: clicking away keeps the world moving and sharp,
+    /// never paused or blurred; whoever wants the protection can turn it
+    /// on in Preferences > Graphics. Not in the Legacy Viewer.
     pub background_gpu_pause: bool,
     /// After a GPU device loss (a driver reset of the card, often caused
     /// by another program), a new window and device instead of closing
@@ -2538,7 +2557,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 54;
+const SETTINGS_VERSION: u32 = 57;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3196,8 +3215,8 @@ impl Default for Settings {
             script_dialog_limit: crate::world::script_dialog_limit::Limit::PerChannel,
             system_notifications: false,
             system_notifications_when_active: false,
-            chat_toast_seconds: 20.0,
-            chat_console_max_lines: 40,
+            chat_toast_seconds: 10.0,
+            chat_console_max_lines: 8,
             chat_lines_direction: ChatLinesDirection::Auto,
             toast_friends_online: true,
             friends_online_in_chat: false,
@@ -3206,6 +3225,7 @@ impl Default for Settings {
             region_message_prompt: true,
             toast_im: true,
             toast_group_im: false,
+            dreamz_no_popups: true,
             ims_in_notification_center: false,
             im_toast_seconds: 30.0,
             tip_toast_seconds: 10.0,
@@ -3418,7 +3438,7 @@ impl Default for Settings {
             graphics_saved_active: None,
             background_fps_cap: false,
             background_fps_limit: 30,
-            background_gpu_pause: true,
+            background_gpu_pause: false,
             gpu_recovery: true,
             gaming_mode_leave_on_focus: true,
             low_power_fps_cap: true,
@@ -4330,6 +4350,36 @@ impl Settings {
             if self.chat_style == ChatStyle::Aurora {
                 self.chat_style = ChatStyle::Bubbles;
             }
+        }
+        if self.settings_version < 56 {
+            // DREAMZ nearby chat contained: the former defaults (40 rows
+            // for 20 s) let chat/spam cover the screen when the Nearby
+            // panel was never opened. Profiles still on those exact
+            // defaults take the small preview once; values chosen in
+            // Preferences stay, and 0 still hides the lines entirely.
+            if self.chat_console_max_lines == 40 {
+                self.chat_console_max_lines = 8;
+            }
+            if self.chat_toast_seconds == 20.0 {
+                self.chat_toast_seconds = 10.0;
+            }
+        }
+        if self.settings_version < 55 {
+            // DREAMZ phone chat, again: .11's migration only moved the
+            // Aurora style, so an existing profile on Compact/Legacy (or
+            // one whose file was already stamped) never saw the iMessage
+            // bubbles + pinned people. Everyone existing switches once;
+            // a style chosen in Preferences afterwards stays.
+            self.chat_style = ChatStyle::Bubbles;
+        }
+        if self.settings_version < 57 {
+            // DREAMZ: clicking off the viewer must not pause it or turn
+            // the screen blurry. The busy-card pause (which blurred and
+            // darkened the world behind) and the unfocused frame cap go
+            // off once for existing profiles; both switches stay in
+            // Preferences > Graphics for whoever wants them back.
+            self.background_gpu_pause = false;
+            self.background_fps_cap = false;
         }
         if !self.audio.enabled[VOICE_CHANNEL] {
             // this box used to switch a mixer channel of its own, leaving
@@ -5452,7 +5502,7 @@ mod tests {
     #[test]
     fn console_max_lines_defaults_persist_and_sanitize() {
         let old: super::Settings = serde_json::from_str("{}").expect("old synthetic settings");
-        assert_eq!(old.chat_console_max_lines, 40);
+        assert_eq!(old.chat_console_max_lines, 8);
         for (saved, expected) in [(0, 0), (3, 3), (50, 50), (u32::MAX, 50)] {
             let settings = super::Settings {
                 chat_console_max_lines: saved,
@@ -7606,7 +7656,7 @@ mod tests {
         for (before, after) in [
             (ChatStyle::Bubbles, ChatStyle::Bubbles),
             (ChatStyle::Aurora, ChatStyle::Bubbles),
-            (ChatStyle::Legacy, ChatStyle::Legacy),
+            (ChatStyle::Legacy, ChatStyle::Bubbles),
         ] {
             let old = Settings {
                 settings_version: 12,
@@ -7991,6 +8041,29 @@ mod tests {
             ..Settings::default()
         };
         assert!(!off.sanitized().background_fps_cap);
+    }
+
+    #[test]
+    fn clicking_away_never_pauses_or_blurs_by_default() {
+        // DREAMZ v57: no busy-card pause (the blur overlay) and no
+        // unfocused frame cap, for new and existing profiles alike
+        let fresh = Settings::default().sanitized();
+        assert!(!fresh.background_gpu_pause && !fresh.background_fps_cap);
+        let existing = Settings {
+            settings_version: 56,
+            background_gpu_pause: true,
+            background_fps_cap: true,
+            background_fps_limit: 30,
+            ..Settings::default()
+        }
+        .sanitized();
+        assert!(!existing.background_gpu_pause && !existing.background_fps_cap);
+        // turned back on in Preferences after the migration: kept
+        let chosen = Settings {
+            background_gpu_pause: true,
+            ..Settings::default()
+        };
+        assert!(chosen.sanitized().background_gpu_pause);
     }
 
     #[test]

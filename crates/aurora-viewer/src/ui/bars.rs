@@ -3205,6 +3205,8 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "report_bug" => return BarAction::ReportBug,
         "location_bar" => return BarAction::ToggleAddressBar,
         "conversations" => toggle("conversations", &mut panels.chat),
+        // DREAMZ Groups & Notices: opens the list on its tab (app syncs)
+        "groups_notices" => panels.groups_notices = true,
         "people" => {
             toggle("people", &mut panels.people);
             panels.people_tab = 0;
@@ -3213,7 +3215,22 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
             toggle("people", &mut panels.people);
             panels.people_tab = 1;
         }
-        "inventory" => toggle("inventory", &mut panels.inventory),
+        "inventory" => {
+            panels.closet = false;
+            toggle("inventory", &mut panels.inventory);
+        }
+        "closet" => {
+            // DREAMZ Closet: separate picture dress-up section.
+            if panels.closet && panels.inventory {
+                panels.closet = false;
+                toggle("inventory", &mut panels.inventory);
+            } else {
+                panels.closet = true;
+                panels.inventory_dual = false;
+                super::widgets::open_floater(ctx, "inventory", &mut panels.inventory);
+                super::inventory::resize_for_closet(ctx);
+            }
+        }
         "inventory_dual" => {
             super::widgets::open_floater(ctx, "inventory", &mut panels.inventory);
             panels.inventory_dual = !panels.inventory_dual;
@@ -3364,6 +3381,7 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
 fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mouselook: bool) -> bool {
     match cmd {
         "conversations" => panels.chat,
+        "groups_notices" => panels.groups_notices,
         "people" | "friends" => panels.people,
         "radar" => panels.people && panels.people_tab == super::people::TAB_NEARBY,
         "block_list" => panels.people && panels.people_tab == super::people::TAB_BLOCKED,
@@ -3373,6 +3391,7 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "myenvironments" => panels.environment,
         "inventory" => panels.inventory,
         "inventory_dual" => panels.inventory_dual,
+        "closet" => panels.closet && panels.inventory,
         "texture_library" => panels.texture_library,
         "gestures" => panels.gestures,
         "appearance" => panels.appearance,
@@ -3657,7 +3676,10 @@ pub(crate) fn tool_button(
             egui::pos2(rect.left(), rect.top() - 1.0),
             egui::pos2(rect.right() - 5.0, rect.bottom()),
         );
-        islands::count(ui, p, slot, unread, 1.0, false);
+        let now = ui.input(|i| i.time);
+        let pulse = 1.0 + 0.22 * (now * 5.0).sin().abs() as f32;
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(90));
+        islands::count(ui, p, slot, unread, pulse, false);
     } else if unread > 0 {
         paint_unread_pill(ui, p, rect, icon_size, unread);
     }
@@ -4333,7 +4355,15 @@ pub(crate) fn toolbar_row(
         let badge = b.command == "conversations"
             && row.unread > 0
             && (!panels.chat || super::widgets::floater_minimized(ui.ctx(), "conversations"));
-        let count = if badge { row.unread } else { 0 };
+        // DREAMZ Groups & Notices flashing numbered badge
+        let groups_unread = if b.command == "groups_notices" {
+            ui.ctx()
+                .data(|d| d.get_temp::<usize>(egui::Id::unique("dreamz-groups-unread")))
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let count = if badge { row.unread } else { groups_unread };
         // the Photo roll's button, dimmed while the session has no photo
         // and the Avatar Welcome Pack's and the Destination Guide's on a grid without one (GridFeatureCheck),
         // and the pose stand's, dimmed while we sit (Agent.IsActionAllowed

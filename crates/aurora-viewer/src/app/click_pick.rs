@@ -534,7 +534,7 @@ impl App {
         // transparency overlay. Posed geometry avoids an attachment's bind pose.
         // (Alt in mouselook frees the cursor for the grab tool, not the camera.)
         let camera = (self.alt && !matches!(click, Click::Gun { .. }))
-            || self.object_view
+            || (self.object_view && !self.build.open)
             || (self.build.open && self.build.tool == crate::build::Tool::Focus);
         let through_ignored =
             !self.build.open && matches!(click, Click::Press | Click::World) && ray.is_some_and(|r| self.scene.may_pick_ignored(r));
@@ -942,7 +942,7 @@ impl App {
     fn click_target(&self, click: Click, ray: Option<(Vec3, Vec3)>, depth: Option<Vec3>) -> Target {
         let now = Instant::now();
         let build = self.build.open;
-        let tools = build && !self.alt && !self.object_view && matches!(click, Click::Press | Click::Build);
+        let tools = build && !self.alt && matches!(click, Click::Press | Click::Build);
         let selection_pick = if click == Click::Menu {
             Scene::selection_pick
         } else {

@@ -99,6 +99,51 @@ pub fn show(
     })
 }
 
+/// DREAMZ quick actions: a compact pill of one-click buttons (Buy with
+/// its price, Pay, Touch, Sit) next to the pointer, so buying never needs
+/// a right-click menu. Buy still opens the confirmation dialog.
+pub fn quick_pill(ctx: &egui::Context, p: &Palette, tip: &Tip, anchor: Pos2) -> Option<Drawn> {
+    if tip.actions.is_empty() {
+        return None;
+    }
+    let id = area_id("quick");
+    let screen = crate::ui::layout::work_area(ctx);
+    let size = ctx.memory(|m| m.area_rect(id)).map_or(Vec2::new(220.0, 38.0), |r| r.size());
+    let mut action = None;
+    let shown = egui::Area::new(id)
+        .order(egui::Order::Foreground)
+        .fixed_pos(place(anchor, size, screen))
+        .interactable(true)
+        .fade_in(false)
+        .show(ctx, |ui| {
+            widgets::overlay(ui, p, egui::Margin::symmetric(6, 5), |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for a in &tip.actions {
+                        let label = match (a, tip.price) {
+                            (TipAction::Buy(_), Some(price)) => {
+                                aurora_i18n::tr!("hover-tips-buy-price", price = price.to_string())
+                            }
+                            _ => a.label().to_owned(),
+                        };
+                        let kind = if matches!(a, TipAction::Buy(_)) {
+                            ActionKind::Primary
+                        } else {
+                            ActionKind::Flat
+                        };
+                        if widgets::action_button(ui, p, a.icon(), &label, kind, Vec2::new(0.0, 28.0)).clicked() {
+                            action = Some(*a);
+                        }
+                    }
+                });
+            });
+        });
+    Some(Drawn {
+        rect: shown.response.rect,
+        action,
+    })
+}
+
 /// A flag of the subject: its icon and its name on the raised face.
 fn chip(ui: &mut egui::Ui, p: &Palette, icon: &str, label: &str) {
     const PAD: f32 = 6.0;

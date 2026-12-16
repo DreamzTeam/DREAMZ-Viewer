@@ -74,6 +74,9 @@ pub struct AppearanceUi {
     fallback_pictures: (u64, HashMap<Uuid, (Option<u64>, Uuid)>),
     pub(crate) json: json::State,
     pub tab: usize,
+    /// DREAMZ Closet category (tab 3): 0 outfits, 1 hair, 2 tops,
+    /// 3 bottoms, 4 shoes, 5 accessories, 6 tattoos, 7 worn.
+    closet_category: usize,
     pub fill_previews: bool,
     /// The gallery tab as Aurora's showcase (`showcase.rs`) rather than the
     /// Legacy Viewer's tiles: the app sets it from Preferences › Aurora.
@@ -247,7 +250,7 @@ impl AppearanceUi {
         self.search.clear();
     }
     pub fn open(&mut self, tab: usize, editing: bool) {
-        self.tab = tab.min(2);
+        self.tab = tab.min(3);
         self.editing = editing;
         self.adding = false;
     }
@@ -255,7 +258,7 @@ impl AppearanceUi {
     /// as LLPanelOutfitsInventory::onOpen selects `LastAppearanceTab`.
     pub fn restored(tab: u8) -> Self {
         Self {
-            tab: usize::from(tab).min(2),
+            tab: usize::from(tab).min(3),
             ..Default::default()
         }
     }
@@ -1699,6 +1702,10 @@ fn temporary_menu(response: &egui::Response, p: &Palette, t: &crate::world::temp
 }
 
 fn add_list(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut AppearanceUi, actions: &mut Vec<Action>) {
+    add_list_mode(ui, p, world, st, actions, false)
+}
+
+fn add_list_mode(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut AppearanceUi, actions: &mut Vec<Action>, closet: bool) {
     widgets::search_field(
         ui,
         p,
@@ -1717,7 +1724,7 @@ fn add_list(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut Appearan
         .collect();
     for id in folders {
         if st.add_search.trim().is_empty() {
-            add_folder(ui, p, &mut world.inventory, &locks, id, st, actions, 0);
+            add_folder(ui, p, &mut world.inventory, &locks, id, st, actions, 0, closet);
         } else {
             world.inventory.request(id);
         }
@@ -1749,7 +1756,7 @@ fn add_list(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut Appearan
         if response.clicked() {
             st.selected_item = Some(it.id);
         }
-        if response.double_clicked() && locks.wear(&world.inventory, it.id, 0).add {
+        if (response.double_clicked() || (closet && response.clicked())) && locks.wear(&world.inventory, it.id, 0).add {
             actions.push(Action::Add(it.id));
             st.adding = false;
         }
@@ -1767,6 +1774,7 @@ fn add_folder(
     st: &mut AppearanceUi,
     actions: &mut Vec<Action>,
     depth: usize,
+    closet: bool,
 ) {
     if depth > 24 {
         return;
@@ -1783,7 +1791,7 @@ fn add_folder(
     widgets::collapsing_forced(ui, p, ("add_outfit_folder", id), name, depth == 0, reveal, |ui| {
         inv.request(id);
         for child in children {
-            add_folder(ui, p, inv, locks, child, st, actions, depth + 1);
+            add_folder(ui, p, inv, locks, child, st, actions, depth + 1, closet);
         }
         let worn: HashSet<_> = model::cof(inv)
             .map(|id| model::folder_links(inv, id))
@@ -1810,12 +1818,98 @@ fn add_folder(
             if response.clicked() {
                 st.selected_item = Some(entry);
             }
-            if response.double_clicked() && locks.wear(inv, entry, 0).add {
+            if (response.double_clicked() || (closet && response.clicked())) && locks.wear(inv, entry, 0).add {
                 actions.push(Action::Add(entry));
                 st.adding = false;
             }
         }
     });
+}
+
+/// DREAMZ Closet: a separate IMVU-style dress-up section. The main
+/// inventory stays classic folders; here she sees herself (camera chips
+/// frame/rotate the avatar in-world beside this window), picks a
+/// category, and clicks a picture/item to wear it. Outfits use the
+/// picture gallery, Worn lists everything on with take-off, other
+/// categories search wearable inventory by keyword (clear the search
+/// to browse folders). Save/Save As below save the look.
+#[allow(clippy::too_many_arguments)]
+fn closet(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    world: &mut World,
+    st: &mut AppearanceUi,
+    entries: &[Entry],
+    outfits: &[Uuid],
+    base: Option<Uuid>,
+    actions: &mut Vec<Action>,
+    images: &HashMap<Uuid, egui::TextureHandle>,
+    list_width: f32,
+) {
+    use crate::camera::CameraPreset;
+    ui.label(
+        RichText::new("DREAMZ Closet — see yourself, tap to wear")
+            .size(15.0)
+            .strong()
+            .color(p.ink),
+    );
+    ui.horizontal_wrapped(|ui| {
+        for (label, preset) in [
+            ("Full Body", CameraPreset::FullBody),
+            ("Front", CameraPreset::Front),
+            ("Side", CameraPreset::Side),
+            ("Back", CameraPreset::Rear),
+            ("Close-up", CameraPreset::CloseUp),
+            ("Selfie", CameraPreset::Selfie),
+        ] {
+            if ui.button(label).clicked() {
+                super::context::request(ui.ctx(), super::context::CtxAction::ClosetCamera(preset));
+            }
+        }
+    });
+    ui.add_space(4.0);
+    const CATS: [(&str, &str); 8] = [
+        ("Outfits", ""),
+        ("Hair", "hair"),
+        ("Tops", "top"),
+        ("Bottoms", "pants"),
+        ("Shoes", "shoes"),
+        ("Accessories", "jewelry"),
+        ("Tattoos", "tattoo"),
+        ("Worn", ""),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        for (i, (label, keyword)) in CATS.iter().enumerate() {
+            if ui.selectable_label(st.closet_category == i, *label).clicked() {
+                st.closet_category = i;
+                if i >= 1 && i <= 6 {
+                    st.add_search = (*keyword).to_owned();
+                }
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("Surprise me").clicked() && !outfits.is_empty() {
+            let t = ui.input(|i| i.time);
+            let pick = outfits[(t * 997.0) as usize % outfits.len()];
+            actions.push(Action::Wear(pick, false));
+        }
+        if ui.button("Save this look").clicked() {
+            st.begin_save_as(&world.inventory);
+        }
+    });
+    ui.add_space(6.0);
+    match st.closet_category {
+        0 => gallery(ui, p, world, st, entries, outfits, base, actions, images, list_width),
+        7 => {
+            ui.label(RichText::new("Everything you are wearing — take off from here").color(p.muted));
+            worn_list(ui, p, world, st, actions, false);
+        }
+        _ => {
+            ui.label(RichText::new("Tap an item to wear it. Clear the search to browse folders.").color(p.muted));
+            add_list_mode(ui, p, world, st, actions, true);
+        }
+    }
 }
 
 pub fn show(
@@ -2026,6 +2120,7 @@ pub fn show(
                     (aurora_i18n::tr!("ui-appearance-outfit-gallery"), true),
                     (aurora_i18n::tr!("ui-appearance-outfits"), !inventory_hidden),
                     (&worn, true),
+                    ("DREAMZ Closet", true),
                 ],
             );
         } else {
@@ -2079,6 +2174,7 @@ pub fn show(
                                     match st.tab {
                                         0 => gallery(ui, p, world, st, &entries, &outfits, base, &mut actions, images, list_width),
                                         1 => outfit_list(ui, p, world, st, &entries, &outfits, base, &mut actions),
+                                        3 => closet(ui, p, world, st, &entries, &outfits, base, &mut actions, images, list_width),
                                         _ => {
                                             ui.label(RichText::new(aurora_i18n::tr!("ui-appearance-items-to-wear")).color(p.muted));
                                             worn_list(ui, p, world, st, &mut actions, false);
