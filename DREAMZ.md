@@ -37,3 +37,35 @@ HTTP user agent is DREAMZViewer/<version> (unique identifier, not shared
 with Aurora or Linden Lab viewers). No features were added that the
 Third-Party Viewer Policy prohibits; DREAMZ changes are branding, theme,
 graphics defaults and the disclosures above.
+
+Phase 4 changes (2026-12-16, IMVU-style inventory preview): inventory
+explorer starts new profiles in the Gallery picture-tile view; texture
+items preview their own texture on their tile; entries can carry a
+DREAMZ local picture (right-click: set from file, capture current look,
+remove) stored only on the user's computer under the account folder
+(inventory_thumbnails/<entry-uuid>.png, max 256 px), never uploaded.
+Grid thumbnails, folder borrowed previews, search, categories and
+wear-on-double-click are the existing Aurora inventory features.
+
+Phase 5 changes (2026-12-16, login screen upgrade at the owner's request:
+"plain", wanted a cute font and a little animation): Great Vibes script
+(SIL OFL 1.1, license in crates/aurora-viewer/assets/fonts/
+LICENSE-GreatVibes.txt) embedded for the login wordmark and tagline only,
+silver "Dreamz" into electric-blue "Viewer" with a breathing blue glow;
+twinkling diamond sparkles over the lounge background and around the
+crown emblem; jeweled frame with diamond gems and breathing glow on the
+login card. Animation is capped at about 20 fps, uses no textures or
+per-frame heavy work, and freezes still under the Reduce animations
+setting, so login and load-in stay fast. Background art, login fields,
+remember/start-location, status pill and non-endorsement text unchanged.
+
+Phase 6 changes (2026-12-16, branded Windows installer at the owner's
+request — the plain zip setup was not her style): Inno Setup script in
+packaging/windows with crown/diamond lounge wizard art, script wordmark,
+glossy black / electric blue wizard, per-user install (no admin prompt),
+desktop and Start menu shortcuts with the DREAMZ icon, uninstaller, and
+an optional launch checkbox. The Release workflow builds
+DREAMZ-Viewer-<tag>-windows-x64-setup.exe as an extra asset beside the
+zip (installer failure never blocks the zip). Still unsigned, so
+SmartScreen warns on first run (More info -> Run anyway); updates remain
+manual downloads.
