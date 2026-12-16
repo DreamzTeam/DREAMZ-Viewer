@@ -167,6 +167,7 @@ pub fn show(
     info: &LoginInfo,
     progress: Option<(&str, f32)>,
 ) -> LoginAction {
+    super::set_dreamz_animate(ui.ctx(), !settings.reduce_motion);
     super::draw_background(ui, p);
     let ctx = ui.ctx().clone();
     let grids_open = crate::ui::grids::is_open(&ctx);
@@ -278,44 +279,21 @@ pub fn show(
                 .show(ui, |ui| {
                     ui.vertical_centered(|ui| {
                         if let Some(logo) = logo {
-                            ui.add(
-                                egui::Image::new(logo)
-                                    .fit_to_exact_size(Vec2::splat((if screen.height() < 800.0 { 32.0 } else { 64.0 }) * layout.scale)),
-                            );
+                            let r = ui
+                                .add(
+                                    egui::Image::new(logo).fit_to_exact_size(Vec2::splat(
+                                        (if screen.height() < 800.0 { 54.0 } else { 104.0 }) * layout.scale,
+                                    )),
+                                )
+                                .rect;
+                            // crown shimmer: sparkles drifting around the emblem
+                            let t = super::dreamz_time(ui.ctx(), !settings.reduce_motion);
+                            super::dreamz_sparkles(ui.painter(), r.expand(36.0), t, 16, 1.0);
                         }
-                        // DREAMZ wordmark: script-feel treatment without a
-                        // script font asset (keeps login light): large
-                        // italic, silver "Dreamz" + electric-blue "Viewer",
-                        // with a soft blue glow painted behind it.
-                        {
-                            let size = 36.0 * layout.text_scale;
-                            let font = egui::FontId::proportional(size);
-                            let mut job = egui::text::LayoutJob::default();
-                            for (text, color) in [("Dreamz ", p.ink), ("Viewer", p.violet_light)] {
-                                job.append(
-                                    text,
-                                    0.0,
-                                    egui::TextFormat {
-                                        font_id: font.clone(),
-                                        color,
-                                        italics: true,
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                            let galley = ui.painter().layout_job(job);
-                            let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
-                            for offset in [Vec2::new(0.0, 2.0), Vec2::new(0.0, -1.0)] {
-                                ui.painter()
-                                    .galley(rect.min + offset, galley.clone(), p.violet.gamma_multiply(0.35));
-                            }
-                            ui.painter().galley(rect.min, galley, p.ink);
-                        }
-                        ui.label(
-                            RichText::new(crate::ui::login::client_tagline())
-                                .size(13.0 * layout.text_scale)
-                                .color(p.violet_pale),
-                        );
+                        // DREAMZ wordmark: Great Vibes script, silver
+                        // into electric blue, breathing glow + sparkles
+                        // (login.rs::dreamz_wordmark).
+                        super::dreamz_wordmark(ui, p, layout.text_scale, !settings.reduce_motion);
                         ui.add_space(8.0);
                         if first_account {
                             ui.label(
@@ -579,13 +557,12 @@ pub fn show(
                                                     }
                                                     favorites.keep(&mut form.start_favorite, previous.clone());
                                                     ui.add_space(12.0);
-                                                    let response = widgets::action_button_if(
+                                                    let response = super::dreamz_enter_button(
                                                         ui,
                                                         p,
-                                                        "login-2",
                                                         aurora_i18n::tr!("ui-login-log-in"),
-                                                        if selected { ActionKind::Primary } else { ActionKind::Flat },
-                                                        Vec2::new(inner_width, 36.0 * layout.text_scale),
+                                                        selected,
+                                                        Vec2::new(inner_width, 48.0 * layout.text_scale),
                                                         form.block_reason.is_none(),
                                                     );
                                                     action_rect = response.rect;

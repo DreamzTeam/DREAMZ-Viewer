@@ -14,10 +14,7 @@ use super::{LoginForm, REMEMBERED_PASSWORD_MASK, field};
 use crate::login_accounts::Account;
 use crate::settings::Settings;
 use crate::theme::Palette;
-use crate::ui::{
-    icons::Icons,
-    widgets::{self, ActionKind},
-};
+use crate::ui::{icons::Icons, widgets};
 use egui::{Id, RichText, Vec2};
 
 pub(super) fn connection_progress(ui: &mut egui::Ui, p: &Palette, progress: Option<(&str, f32)>) {
@@ -231,16 +228,7 @@ pub fn content(
     } else {
         aurora_i18n::tr!("ui-login-log-in")
     };
-    let pressed = widgets::action_button_if(
-        ui,
-        p,
-        "login-2",
-        label,
-        ActionKind::Primary,
-        Vec2::new(ui.available_width(), 38.0),
-        can,
-    )
-    .clicked()
+    let pressed = super::dreamz_enter_button(ui, p, label, true, Vec2::new(ui.available_width(), 48.0), can).clicked()
         || (can && enter && !egui::Popup::is_any_open(ui.ctx()));
     // a new account: "Create an account" under the login button
     if new_account && !grids_open {
