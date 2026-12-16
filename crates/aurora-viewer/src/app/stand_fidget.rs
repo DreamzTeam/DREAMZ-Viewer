@@ -120,7 +120,11 @@ impl App {
             .is_some_and(|anims| anims.iter().any(|a| a.id == crate::own_motion::ANIM_STAND));
         let ao = self.settings.ao.accounts.get(&me).is_some_and(|a| a.enabled);
         let blocked = ao || self.world.agent.is_sitting();
-        let Some(change) = self.stand_fidget.step(standing, blocked, self.world.status.away, now, random_pick) else {
+        // DREAMZ AFK idle: while away with AFK idle on, keep cycling the
+        // stock stand variants (GTA-style idle shifting); AO stands already
+        // cycle on their own when the AO is on (blocked above).
+        let fidget_away = self.world.status.away && !self.settings.autoresponse.afk_idle;
+        let Some(change) = self.stand_fidget.step(standing, blocked, fidget_away, now, random_pick) else {
             return;
         };
         log::info!(

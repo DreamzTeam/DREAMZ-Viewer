@@ -28,7 +28,14 @@ use aurora_net::inventory::operations::{Mutation, Operation};
 use aurora_net::outfits::OutfitLink;
 use std::collections::HashSet;
 
-pub const FOLDER: &str = "Aurora AO";
+pub const FOLDER: &str = "DREAMZ AO";
+/// Pre-rename AO folder name, still read (never deleted or moved).
+pub(super) const OLD_AO_FOLDER: &str = "Aurora AO";
+/// Brand folder: #DREAMZ, falling back to the pre-rename #Aurora until
+/// the bridge renames it in place at login.
+pub fn brand(inv: &Inventory) -> Option<Uuid> {
+    child(inv, inv.root, "#DREAMZ").or_else(|| child(inv, inv.root, "#Aurora"))
+}
 pub(super) const OLD_FOLDER: &str = "AO";
 const STAGING: &str = "Aurora AO (Legacy Viewer import)";
 // Existing interrupted imports must still prevent an automatic second copy.
@@ -47,7 +54,7 @@ pub struct Recovery {
 /// AO window offers an explicit, reviewable recovery whose name clashes are
 /// known. A failed fetch is not asked again here: like `fetch`, no retry loop.
 pub fn recoveries(inv: &mut Inventory) -> Vec<Recovery> {
-    let Some(brand) = child(inv, inv.root, "#Aurora") else {
+    let Some(brand) = brand(inv) else {
         return Vec::new();
     };
     let Some(folder) = inv.folders.get(&brand) else { return Vec::new() };
@@ -57,7 +64,7 @@ pub fn recoveries(inv: &mut Inventory) -> Vec<Recovery> {
         .filter_map(|id| {
             inv.folders
                 .get(id)
-                .filter(|f| !f.library && f.info.parent == brand && f.info.name == FOLDER)
+                .filter(|f| !f.library && f.info.parent == brand && (f.info.name == FOLDER || f.info.name == OLD_AO_FOLDER))
                 .map(|_| *id)
         })
         .collect();
@@ -218,7 +225,7 @@ impl Source {
     /// Inventory path shown to the user; folder names are not translated.
     pub fn path(self) -> &'static str {
         match self {
-            Self::Native => "#Aurora/Aurora AO",
+            Self::Native => "#DREAMZ/DREAMZ AO",
             Self::Legacy => "#Firestorm/#AO",
             Self::Alchemy => ALCHEMY_FOLDER,
         }
@@ -226,7 +233,7 @@ impl Source {
 
     fn root(self, inv: &Inventory) -> Option<Uuid> {
         match self {
-            Self::Native => child(inv, inv.root, "#Aurora").and_then(|brand| native_root(inv, brand)),
+            Self::Native => brand(inv).and_then(|brand| native_root(inv, brand)),
             Self::Legacy => child(inv, inv.root, "#Firestorm").and_then(|fs| child(inv, fs, "#AO")),
             Self::Alchemy => child(inv, inv.root, ALCHEMY_FOLDER),
         }
@@ -278,7 +285,7 @@ fn named_native_root(inv: &Inventory, brand: Uuid) -> Option<Uuid> {
         .filter_map(|id| {
             inv.folders
                 .get(id)
-                .filter(|f| !f.library && f.info.parent == brand && f.info.name == FOLDER)
+                .filter(|f| !f.library && f.info.parent == brand && (f.info.name == FOLDER || f.info.name == OLD_AO_FOLDER))
                 .map(|f| (f.children.len(), *id))
         })
         .collect();
@@ -409,12 +416,15 @@ impl Catalog {
         // A Hypergrid teleport renames it in place. Keep the loaded id; look
         // up by name only when nothing is known, or after reload forgot it.
         let brand_name = match source {
-            Source::Native => Some("#Aurora"),
+            Source::Native => Some("#DREAMZ"),
             Source::Legacy => Some("#Firestorm"),
             Source::Alchemy => None,
         };
         let brand = if let Some(name) = brand_name {
-            let Some(id) = still_there(inv, self.brand, inv.root).or_else(|| child(inv, inv.root, name)) else {
+            let Some(id) = still_there(inv, self.brand, inv.root)
+                .or_else(|| child(inv, inv.root, name))
+                .or_else(|| (source == Source::Native).then(|| child(inv, inv.root, "#Aurora")).flatten())
+            else {
                 self.brand = None;
                 self.root = None;
                 self.sets.clear();
@@ -591,7 +601,16 @@ impl Catalog {
             .filter(|id| root.is_some_and(|root| actions::under(inv, *id, root)))
             .collect();
         inv.mark_unread(ids);
-        for name in ["#Aurora", FOLDER, OLD_FOLDER, "#Firestorm", "#AO", ALCHEMY_FOLDER] {
+        for name in [
+            "#DREAMZ",
+            "#Aurora",
+            FOLDER,
+            OLD_AO_FOLDER,
+            OLD_FOLDER,
+            "#Firestorm",
+            "#AO",
+            ALCHEMY_FOLDER,
+        ] {
             let ids: Vec<_> = inv
                 .folders
                 .values()
@@ -705,8 +724,8 @@ pub fn create(inv: &Inventory, catalog: &Catalog, set: &Set) -> Result<(Mutation
         None => {
             let brand = catalog
                 .native_brand()
-                .or_else(|| child(inv, inv.root, "#Aurora"))
-                .unwrap_or_else(|| folder(&mut change, inv.root, "#Aurora".into()));
+                .or_else(|| brand(inv))
+                .unwrap_or_else(|| folder(&mut change, inv.root, "#DREAMZ".into()));
             folder(&mut change, brand, FOLDER.into())
         }
     };
@@ -757,7 +776,7 @@ fn append_set(change: &mut Mutation, root: Uuid, set: &Set) -> Result<Uuid, Stri
 /// Publish only after every set/link was acknowledged. A partially failed
 /// import stays separate and is never blindly replayed over user AO data.
 pub(super) fn reconstruct(inv: &Inventory, source: &Catalog, selected: Uuid) -> Result<(Mutation, Option<Uuid>), String> {
-    let brand = child(inv, inv.root, "#Aurora").ok_or(aurora_i18n::tr!("ao-name-or-loading"))?;
+    let brand = brand(inv).ok_or(aurora_i18n::tr!("ao-name-or-loading"))?;
     if let Some(name) = [STAGING, OLD_STAGING]
         .iter()
         .find(|name| child(inv, brand, name).is_some())

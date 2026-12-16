@@ -43,6 +43,11 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     0,
                 );
                 cx.note(tr!("ui-options-customize-colors-icons-and-the-toolbar-in"));
+                cx.toggle(
+                    tr!("ui-options-toolbar-labels"),
+                    tr!("ui-options-toolbar-labels-hint"),
+                    &field!(toolbar_labels),
+                );
                 cx.link_as("appearance.skin_folder")
                     .below()
                     .row(tr!("ui-options-skin-folder"), "", &Nothing, |ui, _| {
@@ -157,6 +162,7 @@ fn interface_colors(cx: &mut Cx) {
             tr!("ui-options-interface-colors-help")
         });
         cx.greyed(high_contrast);
+        dreamz_themes(cx);
         base_color(
             cx,
             tr!("ui-options-accent-color"),
@@ -208,6 +214,69 @@ fn interface_colors(cx: &mut Cx) {
             }
         }
     });
+}
+
+/// DREAMZ-exclusive themes: preview cards (surface, accent and text
+/// swatches) that apply live and persist with the profile. Manual colour
+/// picks below turn the choice into custom colours.
+fn dreamz_themes(cx: &mut Cx) {
+    let p = cx.p;
+    cx.link_as("appearance.dreamz_themes").row(
+        "DREAMZ themes",
+        "Exclusive DREAMZ skins — tap one, it applies right away",
+        &Nothing,
+        |ui, s| {
+            let mut changed = false;
+            ui.horizontal_wrapped(|ui| {
+                for theme in crate::interface_colors::DREAMZ_THEMES {
+                    let selected = crate::interface_colors::dreamz_theme(&s.interface_colors).is_some_and(|t| t.id == theme.id);
+                    let c = &theme.colors;
+                    let sw = |v: Option<crate::settings::Rgba>, fallback: egui::Color32| {
+                        v.map_or(fallback, |v| egui::Color32::from_rgb(v[0], v[1], v[2]))
+                    };
+                    let (surface, accent, text) = (
+                        sw(c.surface, egui::Color32::from_rgb(0x0B, 0x0E, 0x14)),
+                        sw(c.accent, egui::Color32::from_rgb(0x00, 0x91, 0xFF)),
+                        sw(c.text, egui::Color32::from_rgb(0xF2, 0xF6, 0xFF)),
+                    );
+                    let (rect, resp) = ui.allocate_exact_size(egui::vec2(118.0, 62.0), egui::Sense::click());
+                    let painter = ui.painter();
+                    painter.rect_filled(rect, 6.0, surface);
+                    painter.rect_stroke(
+                        rect,
+                        6.0,
+                        egui::Stroke::new(if selected { 2.5 } else { 1.0 }, if selected { accent } else { p.muted_dim }),
+                        egui::StrokeKind::Inside,
+                    );
+                    // accent bar + swatch dots preview
+                    painter.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), 8.0)), 3.0, accent);
+                    for (i, dot) in [accent, text, surface].iter().enumerate() {
+                        painter.circle_filled(rect.min + egui::vec2(14.0 + i as f32 * 16.0, 52.0), 5.0, *dot);
+                    }
+                    painter.text(
+                        rect.min + egui::vec2(8.0, 14.0),
+                        egui::Align2::LEFT_TOP,
+                        theme.name,
+                        egui::FontId::proportional(12.0),
+                        text,
+                    );
+                    painter.text(
+                        rect.min + egui::vec2(8.0, 30.0),
+                        egui::Align2::LEFT_TOP,
+                        if selected { "Selected" } else { "Tap to wear" },
+                        egui::FontId::proportional(10.0),
+                        accent,
+                    );
+                    let resp = resp.on_hover_text(theme.blurb);
+                    if resp.clicked() && !selected {
+                        s.interface_colors = theme.colors.clone();
+                        changed = true;
+                    }
+                }
+            });
+            changed
+        },
+    );
 }
 
 /// One base colour: its swatch shows the colour in use (a demo run's

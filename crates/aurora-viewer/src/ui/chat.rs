@@ -222,6 +222,9 @@ pub struct ChatUi {
     pub demo_scrolled: bool,
     /// Presentation order of currently open conversations, shared by all styles.
     reorder: reorder::State,
+    /// DREAMZ phone chat: pinned conversations, in pin order, given every
+    /// frame by the app from `Settings::pinned_conversations`.
+    pub pinned: Vec<uuid::Uuid>,
     /// Avatars whose profile picture the conversation wants (filled while drawing).
     pub wanted_pics: HashSet<uuid::Uuid>,
     /// Textures the conversation wants by id (the groups' insignias), drawn
@@ -1982,6 +1985,9 @@ fn line_job(
 pub enum ConvAction {
     /// The column's button changed `ColumnChoice::collapsed`: to keep.
     ColumnCollapsed(bool),
+    /// Pin / unpin a conversation at the top of the column (DREAMZ
+    /// phone chat): the app keeps it in the settings.
+    TogglePin(uuid::Uuid),
     Local(OutgoingChat),
     Im {
         to: uuid::Uuid,
@@ -4643,6 +4649,7 @@ pub fn show(
                 friends: friends.take(),
                 docked,
                 compact: style == crate::settings::ChatStyle::Compact,
+                bubbles: style == crate::settings::ChatStyle::Bubbles,
             };
             workspace::show(ui, env, world, st, &mut actions);
             if !st.contacts && !minimized {
@@ -7505,9 +7512,9 @@ mod tests {
     #[test]
     fn the_workspace_by_default_bubbles_and_legacy_lines_on_demand() {
         use crate::settings::ChatStyle;
-        assert_eq!(crate::settings::Settings::default().chat_style, ChatStyle::Aurora);
-        assert!(ChatStyle::Aurora.workspace() && ChatStyle::Compact.workspace());
-        assert!(!ChatStyle::Bubbles.workspace() && !ChatStyle::Legacy.workspace());
+        assert_eq!(crate::settings::Settings::default().chat_style, ChatStyle::Bubbles);
+        assert!(ChatStyle::Aurora.workspace() && ChatStyle::Compact.workspace() && ChatStyle::Bubbles.workspace());
+        assert!(!ChatStyle::Legacy.workspace());
         // the nearby chat and the groups name their senders, a 1:1 does not
         assert_eq!(line_style(ChatStyle::Bubbles, None), Some(true));
         assert_eq!(line_style(ChatStyle::Bubbles, Some(true)), Some(true));

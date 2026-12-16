@@ -443,6 +443,69 @@ pub(super) fn show(
             let now = ui.input(|i| i.time);
             st.flashes.begin(now);
             let sessions = st.reorder.sessions(world);
+            // DREAMZ phone chat: pinned people at the top, iMessage-style
+            // (right-click a conversation to pin / unpin it)
+            if !rail && filter.is_empty() {
+                let pinned: Vec<(Uuid, usize, String)> = st
+                    .pinned
+                    .iter()
+                    .filter_map(|id| {
+                        sessions
+                            .iter()
+                            .find(|(other, _)| other == id)
+                            .map(|(_, unread)| (*id, *unread, entry_name(world, id, kind(world, id))))
+                    })
+                    .take(9)
+                    .collect();
+                if !pinned.is_empty() {
+                    plain_head(ui, p, aurora_i18n::tr!("ui-chat-pinned"));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
+                        for (id, unread, name) in &pinned {
+                            if kind(world, id) == Kind::Private {
+                                st.wanted_pics.insert(*id);
+                            }
+                            let (cell, _) = ui.allocate_exact_size(egui::vec2(52.0, 62.0), egui::Sense::hover());
+                            let resp = ui.interact(cell, egui::Id::unique(("pinned_person", *id)), egui::Sense::click());
+                            let pic = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 22.0), egui::Vec2::splat(40.0));
+                            match pics.get(id) {
+                                Some(t) => crate::ui::widgets::square_picture(ui, pic, t),
+                                None => {
+                                    ui.painter().circle_filled(pic.center(), 20.0, p.raised);
+                                    let initial: String = name.chars().take(1).collect();
+                                    ui.painter().text(
+                                        pic.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        initial,
+                                        egui::FontId::proportional(16.0),
+                                        p.ink,
+                                    );
+                                }
+                            }
+                            if st.selected == Some(*id) && !st.contacts {
+                                ui.painter().circle_stroke(pic.center(), 21.0, egui::Stroke::new(2.0, p.violet));
+                            }
+                            if *unread > 0 && st.selected != Some(*id) {
+                                ui.painter().circle_filled(pic.right_top() + egui::vec2(-2.0, 2.0), 5.0, p.violet);
+                            }
+                            let first = name.split_whitespace().next().unwrap_or(name.as_str());
+                            ui.painter().text(
+                                egui::pos2(cell.center().x, cell.top() + 50.0),
+                                egui::Align2::CENTER_CENTER,
+                                first,
+                                egui::FontId::proportional(10.5),
+                                p.muted,
+                            );
+                            super::conv_menu::attach(&resp, p, world, actions, Some(*id));
+                            if resp.on_hover_text(name.as_str()).clicked() {
+                                st.reveal = None;
+                                st.select_tab(Some(*id));
+                            }
+                        }
+                    });
+                    ui.add_space(4.0);
+                }
+            }
             for section in sections(world) {
                 let kind = section.kind();
                 let ids: Vec<(Uuid, usize)> = sessions
@@ -450,7 +513,7 @@ pub(super) fn show(
                     .copied()
                     .filter(|(id, _)| !st.popped.contains(Some(*id)) && self::section(world, id) == section)
                     .collect();
-                let titled: Vec<(Uuid, usize, String)> = ids
+                let mut titled: Vec<(Uuid, usize, String)> = ids
                     .into_iter()
                     .map(|(id, unread)| (id, unread, entry_name(world, &id, kind)))
                     .filter(|(_, _, name)| matches(name))
@@ -460,6 +523,8 @@ pub(super) fn show(
                 if titled.is_empty() {
                     continue;
                 }
+                // pinned conversations first in their section, in pin order
+                titled.sort_by_key(|(id, _, _)| st.pinned.iter().position(|pin| pin == id).unwrap_or(usize::MAX));
                 section_head(ui, p, world, section, rail);
                 for (id, unread, name) in titled {
                     if kind == Kind::Private {

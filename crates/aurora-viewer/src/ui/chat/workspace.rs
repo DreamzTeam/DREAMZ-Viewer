@@ -158,6 +158,8 @@ pub(super) struct Env<'a> {
     pub friends: Option<crate::ui::people::FriendsPane<'a, 'a>>,
     pub docked: bool,
     pub compact: bool,
+    /// DREAMZ phone style: iMessage bubbles instead of grouped rows.
+    pub bubbles: bool,
 }
 
 pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut ChatUi, actions: &mut Vec<ConvAction>) {
@@ -174,6 +176,7 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
         mut friends,
         docked,
         compact,
+        bubbles,
     } = env;
     let size = ui.available_size();
     let h = size.y.max(160.0);
@@ -246,7 +249,9 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
                 });
                 return;
             }
-            pane(ui, p, icons, emoji, pics, images, gestures, world, st, actions, compact, narrow, h);
+            pane(
+                ui, p, icons, emoji, pics, images, gestures, world, st, actions, compact, bubbles, narrow, h,
+            );
         });
     });
 }
@@ -290,6 +295,7 @@ pub(super) fn pane(
     st: &mut ChatUi,
     actions: &mut Vec<ConvAction>,
     compact: bool,
+    bubbles: bool,
     // the window, not the column: a column collapsed in a wide window
     // leaves the members' panel more room, not less
     narrow: bool,
@@ -388,7 +394,20 @@ pub(super) fn pane(
                 own_name: &own_name,
                 height: lines_h,
             };
-            to_field = conversation_lines(ui, p, lines, st, Rows::Thread(&mut th));
+            to_field = if bubbles {
+                // DREAMZ phone style: the messenger bubbles of the classic
+                // pane, inside the workspace column layout
+                let group = st.selected.map(|id| w.is_group_session(&id));
+                conversation_lines(
+                    ui,
+                    p,
+                    lines,
+                    st,
+                    Rows::Classic(super::line_style(crate::settings::ChatStyle::Bubbles, group)),
+                )
+            } else {
+                conversation_lines(ui, p, lines, st, Rows::Thread(&mut th))
+            };
         });
         if members_shown && let Some(id) = st.selected {
             members::show(ui, p, pics, w, st, actions, id, members_w, lines_h);

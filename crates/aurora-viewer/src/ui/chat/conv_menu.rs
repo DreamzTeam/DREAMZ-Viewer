@@ -70,6 +70,12 @@ pub(super) fn items(ui: &mut egui::Ui, p: &Palette, world: &World, actions: &mut
     if super::close_all::menu_item(ui, p, !world.social.ims.is_empty()) {
         actions.push(ConvAction::CloseAll);
     }
+    // DREAMZ phone chat: pin people you message constantly at the top
+    if let Some(id) = conversation
+        && menu::item(ui, p, "pin-filled", aurora_i18n::tr!("ui-chat-pin-toggle"))
+    {
+        actions.push(ConvAction::TogglePin(id));
+    }
     // Nearby chat itself always stays open.
     let Some(id) = conversation else {
         history(ui);

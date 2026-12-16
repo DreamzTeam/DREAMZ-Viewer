@@ -2331,6 +2331,7 @@ impl App {
         crate::colorblind::set(wanted_vision(&settings));
         crate::high_contrast::set(wanted_high_contrast(&settings));
         crate::disable_glass::set(wanted_disable_glass(&settings));
+        ui::toolbar::set_labels(settings.toolbar_labels);
         crate::interface_colors::set(wanted_interface_colors(&settings));
         ui::surface_opacity::set(wanted_opacity(&settings));
         ui::widgets::title_buttons::publish(&wanted_title_buttons(&settings));
@@ -6404,6 +6405,14 @@ impl App {
             Action::SitGround => self.sit_stand_shortcut(),
             Action::Mouselook => self.toggle_mouselook(),
             Action::CameraControls => self.request_controls(false, true),
+            // DREAMZ POV presets, Alt+1..Alt+7
+            Action::PovFront => self.switch_camera_view(crate::camera::CameraPreset::Front),
+            Action::PovSide => self.switch_camera_view(crate::camera::CameraPreset::Side),
+            Action::PovBack => self.switch_camera_view(crate::camera::CameraPreset::Rear),
+            Action::PovShoulder => self.switch_camera_view(crate::camera::CameraPreset::Shoulder),
+            Action::PovCloseUp => self.switch_camera_view(crate::camera::CameraPreset::CloseUp),
+            Action::PovFullBody => self.switch_camera_view(crate::camera::CameraPreset::FullBody),
+            Action::PovSelfie => self.switch_camera_view(crate::camera::CameraPreset::Selfie),
             Action::LensZoomIn | Action::LensZoomOut | Action::LensZoomDefault => {
                 // LLZoomer (indra/newview/llviewermenu.cpp): no RLVa check,
                 // the lens bounded by the fov limits only; it zooms from the
@@ -12404,6 +12413,7 @@ impl App {
         self.world.inventory_offers.auto_accept_chat = self.settings.auto_accept_inventory_chat;
         self.world.inventory_offers.auto_accept_notify = self.settings.auto_accept_inventory_notify;
         self.world.inventory_offers.show_accepted = self.settings.show_accepted_in_inventory;
+        self.world.auto_accept_group_invites = self.settings.auto_accept_group_invites;
         self.world.payments.open_received = self.settings.payment_received_opens;
         self.world.payments.open_sent = self.settings.payment_sent_opens;
         let ((direct, toast), rows) = match self.demo_money_notices {
@@ -12684,6 +12694,12 @@ impl App {
             // AFKTimeout: away after some idle time, back on the next input
             let idle_limit = if self.world.rlva.has("allowidle") {
                 30 * 60
+            } else if self.settings.autoresponse.afk_idle {
+                // DREAMZ AFK idle (default 5 min); a shorter explicit
+                // away-after setting still wins.
+                let idle = self.settings.autoresponse.afk_idle_after_minutes as u64 * 60;
+                let away = self.settings.autoresponse.away_after_minutes as u64 * 60;
+                if away > 0 { idle.min(away) } else { idle }
             } else {
                 self.settings.autoresponse.away_after_minutes as u64 * 60
             };
@@ -12693,6 +12709,16 @@ impl App {
             } else if self.auto_away && self.last_input.elapsed().as_secs() < 1 {
                 self.world.set_away(false);
                 self.auto_away = false;
+            }
+            // DREAMZ AFK cinematic orbit: while away on the AFK idle timer,
+            // the camera slowly circles the avatar (GTA-style idle shot).
+            // Any input clears auto_away above, so the orbit stops at once;
+            // the camera stays at the angle it reached (Esc resets the view).
+            if self.auto_away && self.settings.autoresponse.afk_idle && !self.camera.mouselook() && self.camera.free().is_none() {
+                self.camera.orbit_yaw += dt * 0.12;
+                if self.camera.orbit_yaw > std::f32::consts::TAU {
+                    self.camera.orbit_yaw -= std::f32::consts::TAU;
+                }
             }
             // QuitAfterSecondsOfAFK: an ordinary quit (unsaved scripts still
             // ask); asked once per time away
@@ -13636,7 +13662,9 @@ impl App {
             } else {
                 self.build.face_picks(&self.world)
             };
-            let build_faces = if revealing {
+            // DREAMZ creator highlight: face halo also hides mid-drag.
+            let drag_focus = self.settings.build.creator_highlight && self.build.manip.dragging();
+            let build_faces = if revealing || drag_focus {
                 Default::default()
             } else {
                 crate::build::BuildTool::halo_faces(|| pattern.clone(), &self.settings.build)
@@ -15678,6 +15706,7 @@ impl App {
             apply_ui_scale(&self.egui_ctx, &self.settings);
         }
         crate::theme::apply_motion(&self.egui_ctx, self.settings.reduce_motion);
+        ui::toolbar::set_labels(self.settings.toolbar_labels);
         crate::ui::aurora_bg::snow::update(&self.egui_ctx, self.settings.reduce_motion);
         self.demo_gains_tick(Instant::now());
         if actions.settings_changed || std::mem::take(&mut self.snapshots.settings_changed) {
@@ -21193,6 +21222,12 @@ impl App {
                         },
                     );
                 }
+                // DREAMZ creator highlight: name of the right-clicked
+                // attachment/object beside the menu, so detach/edit target
+                // is unmistakable.
+                if !bare && self.settings.build.creator_highlight {
+                    self.draw_creator_highlight_label(&ctx, &p);
+                }
                 ui::debug_overlay::draw_hitboxes(
                     &ctx,
                     &self.world,
@@ -22449,6 +22484,7 @@ impl App {
                 let mut open = self.panels.chat;
                 let mut contact_actions = Vec::new();
                 self.chat_ui.set_style(self.settings.chat_style);
+                self.chat_ui.pinned.clone_from(&self.settings.pinned_conversations);
                 self.chat_ui.voice_on = self.settings.audio.voice_enabled;
                 self.chat_ui.conversation_voice_indicator = self.settings.audio.conversation_voice_indicator;
                 self.chat_ui.mic = (!self.settings.audio.mic_hold).then_some(self.mic_on);
@@ -22733,6 +22769,16 @@ impl App {
                             {
                                 self.settings.save();
                             }
+                        }
+                        ui::chat::ConvAction::TogglePin(id) => {
+                            // DREAMZ phone chat: pin / unpin, kept in settings
+                            if let Some(at) = self.settings.pinned_conversations.iter().position(|pin| *pin == id) {
+                                self.settings.pinned_conversations.remove(at);
+                            } else {
+                                self.settings.pinned_conversations.push(id);
+                            }
+                            self.chat_ui.pinned.clone_from(&self.settings.pinned_conversations);
+                            self.settings.save();
                         }
                         ui::chat::ConvAction::Local(out) => a.chat = Some(out),
                         ui::chat::ConvAction::Im { to, text } => a.ims.push((to, text)),

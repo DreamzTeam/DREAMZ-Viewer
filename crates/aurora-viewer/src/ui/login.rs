@@ -289,9 +289,9 @@ pub fn fill_from_signup(settings: &mut Settings, form: &mut LoginForm, username:
     form.focused = false;
 }
 
-/// DREAMZ login background art, decoded once (the owner's design
-/// reference, cropped to the lounge/waterfront sides with a dark centre
-/// for the real glass login card; modified 2026-12-15).
+/// DREAMZ login background art, decoded once: logo-style scene
+/// (crown, diamond butterflies, blue roses, dark centre for the real
+/// glass login card; replaced the lounge art 2026-12-16).
 fn login_bg_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
     let id = egui::Id::unique("dreamz_login_bg");
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
@@ -309,8 +309,10 @@ fn login_bg_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
     Some(tex)
 }
 
-/// Luxury lounge background (also behind the loading screens without a
-/// last view), with the animated glow/snow kept subtle over it.
+/// DREAMZ logo-style background (also behind the loading screens
+/// without a last view): crown, blue roses and diamond butterflies in
+/// the art, with falling diamonds, sparkles and flying butterflies
+/// animated over it. Replaced the lounge art 2026-12-16.
 pub fn draw_background(ui: &egui::Ui, p: &Palette) {
     let ctx = ui.ctx();
     let rect = ctx.content_rect();
@@ -335,6 +337,7 @@ pub fn draw_background(ui: &egui::Ui, p: &Palette) {
         // under Reduce animations); here we only paint this frame's.
         let t = dreamz_time(ctx, dreamz_animate(ctx));
         dreamz_sparkles(&painter, rect, t, 52, 1.0);
+        dreamz_animated_overlay(&painter, rect, t, 1.0);
     } else {
         let t = ctx.input(|i| i.time) as f32;
         super::aurora_bg::paint(&painter, p, rect, t, 1.0, super::aurora_bg::snow::amount(ctx));
@@ -399,6 +402,109 @@ pub(crate) fn dreamz_sparkles(painter: &egui::Painter, rect: egui::Rect, t: f32,
             Color32::from_rgba_unmultiplied(255, 255, 255, (170.0 * tw * strength) as u8)
         };
         sparkle(painter, at, 3.0 + 5.0 * tw, color);
+    }
+}
+
+/// DREAMZ animated background layer: diamonds falling like rain and
+/// diamond butterflies flying across, over the logo-style backdrop art
+/// (crown, blue roses). Plain shapes, deterministic paths from `t`,
+/// no textures or allocation per frame beyond the shapes themselves.
+/// Callers own the ~20 fps clock and pass a frozen `t` under Reduce
+/// animations, so this stays a still, pretty frame then.
+pub(crate) fn dreamz_animated_overlay(painter: &egui::Painter, rect: egui::Rect, t: f32, strength: f32) {
+    let a = strength.clamp(0.0, 1.0);
+    if a <= 0.01 || rect.width() < 10.0 {
+        return;
+    }
+    // falling diamonds: each gem loops top->bottom on its own lane,
+    // swaying and twinkling as it falls
+    for i in 0..34u32 {
+        let h = i.wrapping_mul(2_654_435_761);
+        let lane = ((h >> 8) & 0xffff) as f32 / 65535.0;
+        let speed = 0.028 + 0.05 * (((h >> 24) & 0xff) as f32 / 255.0); // screens/sec
+        let fall = (t * speed + lane * 7.31).fract();
+        let sway = (t * 0.9 + i as f32 * 1.7).sin() * 14.0;
+        let at = egui::pos2(
+            rect.left() + lane * rect.width() + sway,
+            rect.top() - 16.0 + fall * (rect.height() + 32.0),
+        );
+        let tw = 0.55 + 0.45 * (t * 2.8 + i as f32 * 2.39).sin();
+        let fade = (fall * 6.0).min(1.0) * ((1.0 - fall) * 6.0).min(1.0);
+        let r = 3.0 + 4.5 * tw;
+        let alpha = (190.0 * tw * fade * a) as u8;
+        let fill = if i % 3 == 0 {
+            Color32::from_rgba_unmultiplied(191, 230, 255, alpha)
+        } else {
+            Color32::from_rgba_unmultiplied(77, 184, 255, alpha)
+        };
+        let points = vec![
+            at + Vec2::new(0.0, -r),
+            at + Vec2::new(r * 0.72, 0.0),
+            at + Vec2::new(0.0, r),
+            at + Vec2::new(-r * 0.72, 0.0),
+        ];
+        painter.add(egui::Shape::convex_polygon(
+            points,
+            fill,
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, (alpha as f32 * 0.8) as u8)),
+        ));
+        if tw > 0.82 {
+            sparkle(
+                painter,
+                at,
+                r * 2.1,
+                Color32::from_rgba_unmultiplied(255, 255, 255, (150.0 * fade * a) as u8),
+            );
+        }
+    }
+    // butterflies flying slow loops across the scene, wings flapping
+    for i in 0..5u32 {
+        let phase = i as f32 * 1.256_637; // 2pi/5 spread
+        let speed = 0.045 + 0.012 * i as f32;
+        let u = (t * speed + phase).fract();
+        let flip = if i % 2 == 0 { 1.0 } else { -1.0 };
+        let x = if flip > 0.0 {
+            rect.left() - 40.0 + u * (rect.width() + 80.0)
+        } else {
+            rect.right() + 40.0 - u * (rect.width() + 80.0)
+        };
+        let base_y = rect.top() + rect.height() * (0.16 + 0.15 * i as f32);
+        let y = base_y + (t * 1.3 + phase * 3.0).sin() * 26.0;
+        let flap = 0.5 + 0.5 * (t * 9.0 + phase * 5.0).sin();
+        let size = 13.0 + 3.0 * (i % 3) as f32;
+        let spread = 0.25 + 0.75 * flap;
+        let at = egui::pos2(x, y);
+        for side in [-1.0_f32, 1.0] {
+            let dir = side * flip;
+            for (lift, reach, color) in [
+                (-0.55, 1.0, Color32::from_rgba_unmultiplied(77, 184, 255, (205.0 * a) as u8)),
+                (0.45, 0.72, Color32::from_rgba_unmultiplied(0, 145, 255, (185.0 * a) as u8)),
+            ] {
+                let wing = vec![
+                    at,
+                    at + Vec2::new(dir * size * reach * spread, size * lift - size * 0.28),
+                    at + Vec2::new(dir * size * (reach + 0.22) * spread, size * lift + size * 0.18),
+                    at + Vec2::new(dir * size * 0.38 * spread, size * lift + size * 0.42),
+                ];
+                painter.add(egui::Shape::convex_polygon(
+                    wing,
+                    color,
+                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(232, 240, 250, (170.0 * a) as u8)),
+                ));
+            }
+        }
+        painter.line_segment(
+            [at + Vec2::new(0.0, -size * 0.5), at + Vec2::new(0.0, size * 0.62)],
+            Stroke::new(
+                (size * 0.14).max(1.2),
+                Color32::from_rgba_unmultiplied(232, 240, 250, (220.0 * a) as u8),
+            ),
+        );
+        painter.circle_filled(
+            at + Vec2::new(0.0, -size * 0.58),
+            size * 0.16,
+            Color32::from_rgba_unmultiplied(232, 240, 250, (220.0 * a) as u8),
+        );
     }
 }
 

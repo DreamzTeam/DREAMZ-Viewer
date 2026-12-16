@@ -287,6 +287,12 @@ pub struct BuildSettings {
     pub double_click_linked: bool,
     /// RenderHighlightSelections.
     pub show_highlight: bool,
+    /// DREAMZ creator highlight: right-clicking an attachment/object clearly
+    /// outlines it (with its name in the menu facts) so detach/edit targets
+    /// are obvious; while a move/rotate/stretch drag is under way the
+    /// selection outline hides so the item itself is the focus, and returns
+    /// on release. On by default.
+    pub creator_highlight: bool,
     /// Show triangle edges on selected prims. When off, outline each prim.
     pub show_detailed_selection: bool,
     /// Hide selection lines behind opaque scene geometry.
@@ -1003,6 +1009,7 @@ impl Default for BuildSettings {
             ctrl_right_click: CtrlRightClick::Edit,
             double_click_linked: true,
             show_highlight: true,
+            creator_highlight: true,
             show_detailed_selection: true,
             occlude_selection: true,
             show_light_radius: false,
@@ -3525,7 +3532,8 @@ impl BuildTool {
         if bare {
             return highlights;
         }
-        if !self.face_mode() && (self.open || self.menu_selection) && s.show_highlight {
+        let drag_focus = s.creator_highlight && self.manip.dragging();
+        if !drag_focus && !self.face_mode() && (self.open || self.menu_selection) && s.show_highlight {
             let selected = highlighted_of(world, &self.selection, self.selection_linked);
             highlights.through_walls = !selected.is_empty() && !s.occlude_selection;
             if self.wireframe_supported && s.show_detailed_selection {

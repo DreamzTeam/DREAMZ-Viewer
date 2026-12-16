@@ -23,6 +23,11 @@ pub const LABEL_PAD: f32 = 8.0;
 /// Between an icon and its label.
 pub const ICON_GAP: f32 = 5.0;
 pub const LABEL_FONT: f32 = 12.0;
+/// DREAMZ compact toolbar label: small wording under the icon (Kela:
+/// labels must not be too big or take up space).
+pub const COMPACT_LABEL_FONT: f32 = 9.0;
+/// Widest compact labelled button; longer wording is cut with "…".
+pub const MAX_COMPACT_LABELLED: f32 = 64.0;
 /// The widest button with a label (floater_toybox.xml
 /// `button_icon_and_text.button_width.max`).
 pub const MAX_LABELLED: f32 = 172.0;
@@ -33,7 +38,9 @@ pub const MAX_LABELLED: f32 = 172.0;
 pub fn natural(mode: ButtonMode, square: f32, icon: f32, text: f32, extra: f32) -> f32 {
     let wanted = match mode {
         ButtonMode::IconsOnly => return square,
-        ButtonMode::IconsWithText => LABEL_PAD * 2.0 + icon + ICON_GAP + text + extra,
+        // stacked: small icon, tiny label under it; width is the label's
+        // room only, capped compact (text measured at COMPACT_LABEL_FONT)
+        ButtonMode::IconsWithText => (text + 6.0 + extra).min(MAX_COMPACT_LABELLED),
         ButtonMode::TextOnly => LABEL_PAD * 2.0 + text + extra,
     };
     wanted.ceil().clamp(square, MAX_LABELLED.max(square))
@@ -573,13 +580,11 @@ mod tests {
     #[test]
     fn icons_keep_their_square_and_labels_their_text() {
         assert_eq!(natural(ButtonMode::IconsOnly, 34.0, 18.0, 80.0, 0.0), 34.0);
-        assert_eq!(
-            natural(ButtonMode::IconsWithText, 34.0, 18.0, 50.0, 0.0),
-            8.0 + 18.0 + 5.0 + 50.0 + 8.0
-        );
+        // DREAMZ compact stacked label: label room only, capped
+        assert_eq!(natural(ButtonMode::IconsWithText, 34.0, 18.0, 50.0, 0.0), 56.0);
         assert_eq!(natural(ButtonMode::TextOnly, 34.0, 18.0, 50.0, 0.0), 66.0);
         assert_eq!(natural(ButtonMode::TextOnly, 34.0, 18.0, 5.0, 0.0), 34.0, "never under the square");
-        assert_eq!(natural(ButtonMode::IconsWithText, 34.0, 18.0, 500.0, 0.0), MAX_LABELLED);
+        assert_eq!(natural(ButtonMode::IconsWithText, 34.0, 18.0, 500.0, 0.0), MAX_COMPACT_LABELLED);
     }
 
     #[test]

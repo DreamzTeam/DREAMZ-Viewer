@@ -39,6 +39,7 @@
 
 mod tabs;
 
+use super::dreamz;
 use super::{
     Edit, PictureSlot, ProfileAction, TAB_CLASSIFIEDS, TAB_FEED, TAB_NOTES, TAB_PICKS, TAB_RL, TAB_SL, WebContext, Window, has_unsaved,
     loading, rich, save_all,
@@ -432,6 +433,9 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
         env.wanted_pics.insert(w.id);
     }
     let compact = ui.available_width() < COMPACT_W;
+    let full_rect = ui.max_rect();
+    // DREAMZ profile theme declared in the About marker (own edits preview live)
+    let style = dreamz::parse(&w.about.text);
     // the gaps between the header and the tabs are the mock-up's
     ui.spacing_mut().item_spacing.y = 0.0;
     let f = facts(world, &w.id, own, profile);
@@ -448,6 +452,12 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
         // the tabs along the banner's bottom
         header(ui, env, w, &f);
         ui.add_space(10.0);
+    }
+    if let Some(style) = &style {
+        if !style.status.trim().is_empty() {
+            marquee(ui, style);
+            ui.add_space(8.0);
+        }
     }
     if before == TAB_FEED && w.tab != TAB_FEED {
         w.web.focused = false;
@@ -499,6 +509,45 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
         let mut bottom = ui.new_child(egui::UiBuilder::new().max_rect(r));
         unsaved_bar(&mut bottom, env, w, closing);
     }
+    if let Some(style) = &style {
+        theme_overlay(ui, full_rect, style);
+    }
+}
+
+/// DREAMZ theme overlay: a translucent colour wash, a glowing accent
+/// frame and twinkling sparkles over the whole profile window. Painted
+/// last, never interactive; animation honours Reduce animations through
+/// the login clock flag (still pretty frame, no repaints, when reduced).
+fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style) {
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect_filled(rect, 0.0, style.theme.wash_color());
+    let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
+    let glow = 0.65 + 0.35 * (t * 1.4).sin();
+    let frame = style.theme.accent.gamma_multiply(glow);
+    painter.rect_stroke(rect.shrink(1.0), 8.0, egui::Stroke::new(2.0, frame), egui::StrokeKind::Inside);
+    if style.sparkles {
+        crate::ui::login::dreamz_sparkles(&painter, rect, t, 42, 0.9);
+    }
+}
+
+/// The MySpace-style marquee status strip under the header: the
+/// resident's status line scrolling in script over the theme accent.
+fn marquee(ui: &mut egui::Ui, style: &dreamz::Style) {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::hover());
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.rect_filled(rect, 6.0, style.theme.accent.gamma_multiply(0.85));
+    let family = if style.script {
+        fonts::script(ui.ctx()).unwrap_or(egui::FontFamily::Proportional)
+    } else {
+        egui::FontFamily::Proportional
+    };
+    let text = format!("✦ {} ✦ {} ✦ {} ✦", style.status, style.status, style.status);
+    let galley = painter.layout_no_wrap(text, FontId::new(19.0, family), Color32::WHITE);
+    let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
+    let span = (galley.size().x / 3.0).max(1.0);
+    let x = rect.left() + 10.0 - (t * 36.0) % span;
+    painter.galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
 }
 
 /// The banner as tall as what it holds (`widgets::hero`): the picture on
@@ -758,17 +807,27 @@ fn who_it_is(
         // a staff member's tag after the name, cut before it
         let staff = mark.map_or(0.0, |mark| crate::ui::staff::Tag::new(ui, p, mark, tag).size().x + 8.0);
         let max = (ui.available_width() - if w.editing { 30.0 } else { 0.0 } - staff).max(40.0);
+        let style = dreamz::parse(&w.about.text);
+        let name_font = match &style {
+            Some(st) if st.script => fonts::script(ui.ctx())
+                .map(|f| FontId::new(size * 1.55, f))
+                .unwrap_or_else(|| semibold(ui, size)),
+            _ => semibold(ui, size),
+        };
         let shown = ui.add(
             widgets::elided_label(
                 ui,
                 RichText::new(&name)
-                    .font(semibold(ui, size))
+                    .font(name_font)
                     .color(crate::ui::colors::resident_name(world, &id, p.ink)),
                 max,
             )
             .sense(Sense::click()),
         );
         widgets::copy_on_click(ui, p, shown, &name);
+        if let Some(glyph) = style.as_ref().and_then(|st| dreamz::badge_glyph(&st.badge)) {
+            ui.label(RichText::new(glyph).size(size));
+        }
         crate::ui::staff::after_name(ui, p, mark, tag);
         if w.editing && widgets::icon_button(ui, p, "pencil-filled", aurora_i18n::tr!("common-set-display-name"), true) {
             env.actions.push(ProfileAction::DisplayName);
@@ -1688,6 +1747,9 @@ fn profile_tab(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, compact: bool) 
             ui.vertical(|ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = 8.0;
+                if w.editing {
+                    dreamz_card(ui, env, w);
+                }
                 about_card(ui, env, w, true);
                 info_card(ui, env, w, true);
                 picks_card(ui, env, w);
@@ -1700,6 +1762,9 @@ fn profile_tab(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, compact: bool) 
             ui.vertical(|ui| {
                 ui.set_width(main_w);
                 ui.spacing_mut().item_spacing.y = GAP;
+                if w.editing {
+                    dreamz_card(ui, env, w);
+                }
                 about_card(ui, env, w, false);
                 picks_card(ui, env, w);
             });
@@ -1732,7 +1797,7 @@ fn about_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, compact: bool) {
             about_editor(ui, env, w);
             return;
         }
-        if w.about.text.trim().is_empty() {
+        if dreamz::strip(&w.about.text).trim().is_empty() {
             ui.label(
                 RichText::new(aurora_i18n::tr!("ui-profile-aurora-no-about"))
                     .size(12.5)
@@ -1740,7 +1805,7 @@ fn about_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, compact: bool) {
             );
         } else {
             ui.spacing_mut().item_spacing.y = 4.0;
-            rich(ui, p, env.emoji, world, env.want_names, &w.about.text);
+            rich(ui, p, env.emoji, world, env.want_names, &dreamz::strip(&w.about.text));
         }
     });
 }
@@ -1768,7 +1833,7 @@ fn about_editor(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
     });
     ui.add_space(4.0);
     if w.about_preview {
-        rich(ui, p, env.emoji, env.world, env.want_names, &w.about.text);
+        rich(ui, p, env.emoji, env.world, env.want_names, &dreamz::strip(&w.about.text));
     } else {
         crate::ui::widgets::text_edit(
             ui,
@@ -2322,5 +2387,87 @@ mod privacy_tests {
         assert!(region_of(&world, &own, true).is_some(), "our own region is not nearby information");
         world.rlva_console_input("@shownearby=y");
         assert!(region_of(&world, &near, false).is_some());
+    }
+}
+
+/// DREAMZ profile theme picker (own profile, edit mode): MySpace-style
+/// cute animated profile — theme swatches, sparkles, script name, a
+/// sticker badge and a marquee status. Choices write the marker line
+/// into About, so the existing save bar publishes them and every other
+/// DREAMZ user sees the theme; other viewers see one small text line.
+fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
+    let p = env.p;
+    let current = dreamz::parse(&w.about.text);
+    if w.dreamz_status.is_none() {
+        w.dreamz_status = Some(current.as_ref().map(|s| s.status.clone()).unwrap_or_default());
+    }
+    let mut next = current.clone();
+    card(ui, p, Some(("sparkles-filled", "DREAMZ profile theme")), None, false, |ui| {
+        ui.label(
+            RichText::new("Make your profile cute: pick a theme and it animates for everyone on DREAMZ. Save below to publish it.")
+                .size(12.0)
+                .color(p.muted),
+        );
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(6.0);
+            // Classic = no theme
+            let classic_on = current.is_none();
+            if ui
+                .add(egui::Button::new(RichText::new("Classic").size(12.5)).selected(classic_on))
+                .clicked()
+            {
+                next = None;
+            }
+            for t in dreamz::THEMES {
+                let on = current.as_ref().is_some_and(|s| s.theme.id == t.id);
+                let label = RichText::new(format!("✦ {}", t.name)).size(12.5).color(t.accent2);
+                if ui
+                    .add(egui::Button::new(label).fill(t.accent.gamma_multiply(0.55)).selected(on))
+                    .clicked()
+                {
+                    let mut s = current.clone().unwrap_or(dreamz::Style {
+                        theme: t,
+                        sparkles: true,
+                        script: true,
+                        badge: "crown".into(),
+                        status: w.dreamz_status.clone().unwrap_or_default(),
+                    });
+                    s.theme = t;
+                    next = Some(s);
+                }
+            }
+        });
+        if let Some(s) = next.as_mut() {
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut s.sparkles, "Animated sparkles");
+                ui.checkbox(&mut s.script, "Script name");
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Badge:").size(12.5).color(p.muted));
+                for (id, label) in dreamz::BADGES {
+                    if ui
+                        .add(egui::Button::new(RichText::new(*label).size(12.0)).selected(s.badge == *id))
+                        .clicked()
+                    {
+                        s.badge = (*id).into();
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Status:").size(12.5).color(p.muted));
+                let status = w.dreamz_status.get_or_insert_with(String::new);
+                if ui
+                    .add(egui::TextEdit::singleline(status).hint_text("Your marquee status…").char_limit(48))
+                    .changed()
+                {
+                    s.status = status.clone();
+                }
+            });
+        }
+    });
+    if next != current {
+        w.about.text = dreamz::apply(&w.about.text, next.as_ref());
     }
 }

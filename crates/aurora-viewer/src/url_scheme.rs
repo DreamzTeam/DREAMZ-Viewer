@@ -209,7 +209,7 @@ mod win {
         write(&class, None, "URL:Virtual World")?;
         write(&class, Some("URL Protocol"), "")?;
         write(&format!(r"{class}\DefaultIcon"), None, &format!("\"{exe}\",0"))?;
-        write(&format!(r"{class}\shell\open"), Some("FriendlyAppName"), "Aurora Viewer")?;
+        write(&format!(r"{class}\shell\open"), Some("FriendlyAppName"), "DREAMZ Viewer")?;
         write(
             &format!(r"{class}\shell\open\command"),
             None,
@@ -276,7 +276,9 @@ mod win {
             let Some(exe) = command_exe(&command) else {
                 continue;
             };
-            let aurora = exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("aurora-viewer.exe"));
+            let aurora = exe
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("aurora-viewer.exe") || n.eq_ignore_ascii_case("DREAMZ-Viewer.exe"));
             if aurora && !exe.exists() {
                 log::info!("{scheme} links: the registered viewer moved");
                 if let Err(e) = register_scheme(scheme) {

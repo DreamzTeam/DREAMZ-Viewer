@@ -22,8 +22,10 @@ use crate::world::inventory::{FetchState, Inventory, actions};
 use aurora_net::inventory::operations::{Mutation, Operation};
 use uuid::Uuid;
 
-pub(super) const BRAND: &str = "#Aurora";
-pub(super) const FOLDER: &str = "Aurora Interfaces";
+pub(super) const BRAND: &str = "#DREAMZ";
+pub(super) const OLD_BRAND: &str = "#Aurora";
+pub(super) const OLD_FOLDER: &str = "Aurora Interfaces";
+pub(super) const FOLDER: &str = "DREAMZ Interfaces";
 
 pub(super) enum Path {
     Ready(Uuid),
@@ -49,7 +51,11 @@ pub(super) fn resolve(inv: &mut Inventory) -> Result<Path, String> {
         if !ready(inv, parent)? {
             return Ok(Path::Loading);
         }
-        let next = child(inv, parent, name);
+        let next = child(inv, parent, name).or_else(|| match name {
+            BRAND => child(inv, parent, OLD_BRAND),
+            FOLDER => child(inv, parent, OLD_FOLDER),
+            _ => None,
+        });
         let Some(next) = next else {
             return Ok(Path::Missing { parent, brand: index == 0 });
         };
@@ -101,7 +107,11 @@ pub(super) fn retry(inv: &mut Inventory) {
             inv.request(parent);
         }
         let Some(name) = names.next() else { break };
-        let next = child(inv, parent, name);
+        let next = child(inv, parent, name).or_else(|| match name {
+            BRAND => child(inv, parent, OLD_BRAND),
+            FOLDER => child(inv, parent, OLD_FOLDER),
+            _ => None,
+        });
         let Some(next) = next else { break };
         parent = next;
     }

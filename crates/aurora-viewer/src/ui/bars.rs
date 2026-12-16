@@ -3500,7 +3500,7 @@ pub(crate) fn label_width(ctx: &egui::Context, text: &str) -> f32 {
     ctx.fonts_mut(|f| {
         f.layout_no_wrap(
             text.to_owned(),
-            egui::FontId::proportional(sizing::LABEL_FONT),
+            egui::FontId::proportional(sizing::COMPACT_LABEL_FONT),
             Color32::PLACEHOLDER,
         )
         .size()
@@ -3541,25 +3541,37 @@ pub(crate) fn natural_width(
 }
 
 /// Where a button's icon and label go in `rect`: the icon's rectangle (None
-/// with the label alone) and the label's left end and width (none with the
-/// icon alone).
-fn content(ui: &egui::Ui, rect: egui::Rect, look: ButtonLook, text: &str) -> (Option<egui::Rect>, Option<(f32, f32)>) {
+/// with the label alone) and the label's left end, width, centre height and
+/// font size (none with the icon alone). DREAMZ: icon small on top, tiny
+/// compact wording under it, centred — never beside it taking up space.
+fn content(ui: &egui::Ui, rect: egui::Rect, look: ButtonLook, text: &str) -> (Option<egui::Rect>, Option<(f32, f32, f32, f32)>) {
     use super::toolbar::ButtonMode;
-    let icon = look.icon;
     if look.mode == ButtonMode::IconsOnly {
-        return (Some(egui::Rect::from_center_size(rect.center(), Vec2::splat(icon))), None);
+        return (Some(egui::Rect::from_center_size(rect.center(), Vec2::splat(look.icon))), None);
     }
-    let with_icon = look.mode == ButtonMode::IconsWithText;
-    let lead = if with_icon { icon + sizing::ICON_GAP } else { 0.0 };
-    let room = (rect.width() - sizing::LABEL_PAD * 2.0 - lead).max(0.0);
+    let room = (rect.width() - 4.0).max(0.0);
+    if look.mode == ButtonMode::TextOnly {
+        let text_w = label_width(ui.ctx(), text).min(room);
+        return (
+            None,
+            Some((rect.center().x - text_w / 2.0, room, rect.center().y, sizing::LABEL_FONT)),
+        );
+    }
+    // IconsWithText, stacked compact: icon shrinks a little so the tiny
+    // label fits under it inside the button's own height.
+    let label_h = sizing::COMPACT_LABEL_FONT + 2.0;
+    let icon = look.icon.min((rect.height() - label_h - 3.0).max(10.0));
+    let icon_rect = egui::Rect::from_center_size(egui::pos2(rect.center().x, rect.top() + 2.0 + icon / 2.0), Vec2::splat(icon));
     let text_w = label_width(ui.ctx(), text).min(room);
-    let start = if look.left {
-        rect.left() + sizing::LABEL_PAD
-    } else {
-        (rect.center().x - (lead + text_w) / 2.0).max(rect.left() + sizing::LABEL_PAD)
-    };
-    let icon_rect = with_icon.then(|| egui::Rect::from_center_size(egui::pos2(start + icon / 2.0, rect.center().y), Vec2::splat(icon)));
-    (icon_rect, Some((start + lead, room)))
+    (
+        Some(icon_rect),
+        Some((
+            rect.center().x - text_w / 2.0,
+            room,
+            rect.bottom() - label_h / 2.0 - 1.0,
+            sizing::COMPACT_LABEL_FONT,
+        )),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3635,15 +3647,8 @@ pub(crate) fn tool_button(
         }
         super::widgets::paint_ink_centered(painter, galley, ir.center(), tint);
     }
-    if let Some((left, width)) = text {
-        super::widgets::paint_elided(
-            ui,
-            label,
-            egui::pos2(left, rect.center().y),
-            width,
-            egui::FontId::proportional(sizing::LABEL_FONT),
-            tint,
-        );
+    if let Some((left, width, center_y, font)) = text {
+        super::widgets::paint_elided(ui, label, egui::pos2(left, center_y), width, egui::FontId::proportional(font), tint);
     }
     if unread > 0 && look.dock {
         // the one counter of the islands, as on the bell: 3 px in from the
@@ -3837,20 +3842,13 @@ fn mic_button(
     if let Some(icon_rect) = icon_rect {
         paint_icon(ui, icons, icon, icon_rect, icon_size, tint);
     }
-    if let Some((left, room)) = text {
-        super::widgets::paint_elided(
-            ui,
-            label,
-            egui::pos2(left, rect.center().y),
-            room,
-            egui::FontId::proportional(sizing::LABEL_FONT),
-            tint,
-        );
+    if let Some((left, room, center_y, font)) = text {
+        super::widgets::paint_elided(ui, label, egui::pos2(left, center_y), room, egui::FontId::proportional(font), tint);
     }
     if let Some((light, _)) = &mic.voice_dot {
         // on the microphone, or past the label's end without it
         let anchor = icon_rect.unwrap_or_else(|| {
-            let (left, room) = text.unwrap_or((rect.left(), 0.0));
+            let (left, room, _, _) = text.unwrap_or((rect.left(), 0.0, rect.center().y, sizing::LABEL_FONT));
             let end = left + label_width(ui.ctx(), label).min(room);
             egui::Rect::from_center_size(egui::pos2(end, rect.center().y), Vec2::splat(icon_size))
         });
@@ -4696,6 +4694,9 @@ pub fn bottom_bar(
     let buttons = display.buttons();
     let row_height: f32 = if buttons.iter().any(|button| super::toolbar::structure::is_block(&button.command)) {
         islands::HEIGHT
+    } else if style.mode == super::toolbar::ButtonMode::IconsWithText {
+        // DREAMZ compact label under the icon needs a little more height
+        32.0
     } else {
         22.0
     };

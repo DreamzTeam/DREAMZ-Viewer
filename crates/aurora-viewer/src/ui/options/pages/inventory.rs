@@ -142,6 +142,11 @@ pub fn page(cx: &mut Cx) {
                 &field!(auto_accept_inventory_notify),
             );
         });
+        cx.toggle(
+            tr!("received-auto-accept-group"),
+            tr!("received-auto-accept-group-help"),
+            &field!(auto_accept_group_invites),
+        );
         // ShowInInventory ("Automatically show newly accepted items in
         // inventory", panel_preferences_privacy.xml)
         cx.toggle(

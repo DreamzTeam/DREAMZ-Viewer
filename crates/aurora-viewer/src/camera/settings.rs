@@ -162,16 +162,25 @@ pub enum CameraPreset {
     Side,
     /// TPP.xml ("Shoulder View").
     Shoulder,
+    /// DREAMZ: face close-up, camera in front at head height.
+    CloseUp,
+    /// DREAMZ: whole outfit in frame, three-quarter front.
+    FullBody,
+    /// DREAMZ: arm's-length selfie angle.
+    Selfie,
     /// Offsets edited by hand.
     Custom,
 }
 
 impl CameraPreset {
-    pub const ALL: [CameraPreset; 5] = [
+    pub const ALL: [CameraPreset; 8] = [
         CameraPreset::Rear,
         CameraPreset::Front,
         CameraPreset::Side,
         CameraPreset::Shoulder,
+        CameraPreset::CloseUp,
+        CameraPreset::FullBody,
+        CameraPreset::Selfie,
         CameraPreset::Custom,
     ];
 
@@ -181,6 +190,9 @@ impl CameraPreset {
             CameraPreset::Front => aurora_i18n::tr!("camera-settings-front-view"),
             CameraPreset::Side => aurora_i18n::tr!("camera-settings-side-view"),
             CameraPreset::Shoulder => aurora_i18n::tr!("camera-settings-shoulder-view"),
+            CameraPreset::CloseUp => aurora_i18n::tr!("camera-settings-close-up-view"),
+            CameraPreset::FullBody => aurora_i18n::tr!("camera-settings-full-body-view"),
+            CameraPreset::Selfie => aurora_i18n::tr!("camera-settings-selfie-view"),
             CameraPreset::Custom => aurora_i18n::tr!("camera-settings-custom"),
         }
     }
@@ -193,6 +205,10 @@ impl CameraPreset {
             CameraPreset::Front => ([2.2, 0.0, 0.0], [0.0, 0.0, 0.0], 1.0),
             CameraPreset::Side => ([-1.0, 0.7, 0.5], [1.5, 0.7, 1.0], 1.0),
             CameraPreset::Shoulder => ([-3.0, -0.4, -0.2], [0.9, -0.7, 0.2], 1.1),
+            // DREAMZ POV presets: offsets x forward, y left, z up from avatar
+            CameraPreset::CloseUp => ([1.1, 0.0, 0.55], [0.0, 0.0, 0.55], 1.0),
+            CameraPreset::FullBody => ([3.4, -1.2, 0.2], [0.0, 0.0, -0.1], 1.0),
+            CameraPreset::Selfie => ([1.6, -0.55, 0.65], [0.0, 0.0, 0.5], 1.0),
             CameraPreset::Custom => return None,
         })
     }
@@ -225,6 +241,9 @@ impl CameraPreset {
             (CameraPreset::Front, "Front View"),
             (CameraPreset::Side, "Side View"),
             (CameraPreset::Shoulder, "TPP View"),
+            (CameraPreset::CloseUp, "Close Up View"),
+            (CameraPreset::FullBody, "Full Body View"),
+            (CameraPreset::Selfie, "Selfie View"),
         ]
         .into_iter()
         .find(|(view, legacy)| name.eq_ignore_ascii_case(legacy) || name.to_lowercase() == view.label().to_lowercase())
@@ -267,6 +286,8 @@ impl SavedViews {
             CameraPreset::Front => Some(&mut self.front),
             CameraPreset::Side => Some(&mut self.side),
             CameraPreset::Shoulder => Some(&mut self.shoulder),
+            // DREAMZ POV presets keep their template (not user-saved views)
+            CameraPreset::CloseUp | CameraPreset::FullBody | CameraPreset::Selfie => None,
             CameraPreset::Custom => None,
         }
     }
@@ -277,6 +298,7 @@ impl SavedViews {
             CameraPreset::Front => self.front,
             CameraPreset::Side => self.side,
             CameraPreset::Shoulder => self.shoulder,
+            CameraPreset::CloseUp | CameraPreset::FullBody | CameraPreset::Selfie => None,
             CameraPreset::Custom => None,
         }
     }

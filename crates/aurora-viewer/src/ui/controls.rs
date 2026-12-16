@@ -556,11 +556,16 @@ impl ControlsUi {
         sticks(ui, p, view, out, width);
         roll_controls(ui, p, view, out);
         // the four views of Preferences › Camera, in one click
+        // DREAMZ POV presets: Front, Side, Back, Shoulder, Close-up,
+        // Full body, Selfie (Alt+1..Alt+7)
         let presets = [
-            (CameraPreset::Rear, "user"),
             (CameraPreset::Front, "user-circle"),
             (CameraPreset::Side, "user-square"),
+            (CameraPreset::Rear, "user"),
             (CameraPreset::Shoulder, "user-scan"),
+            (CameraPreset::CloseUp, "zoom-in-filled"),
+            (CameraPreset::FullBody, "star-filled"),
+            (CameraPreset::Selfie, "camera-filled"),
         ];
         let widest = presets
             .iter()
@@ -586,6 +591,7 @@ impl ControlsUi {
                 }
             });
         }
+        ui.label(egui::RichText::new(aurora_i18n::tr!("controls-pov-keys")).size(10.0).color(p.muted));
         // Equal action buttons wrap before their text would collide. The
         // saved positions below still fill the row up to its square button.
         let height = control_height(ui);
@@ -1422,7 +1428,15 @@ fn classic_camera(ui: &mut egui::Ui, p: &Palette, view: &View, naming: &mut Shot
     ui.spacing_mut().item_spacing.y = 6.0;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(3.0, ROW_GAP);
-        for preset in [CameraPreset::Front, CameraPreset::Side, CameraPreset::Rear, CameraPreset::Shoulder] {
+        for preset in [
+            CameraPreset::Front,
+            CameraPreset::Side,
+            CameraPreset::Rear,
+            CameraPreset::Shoulder,
+            CameraPreset::CloseUp,
+            CameraPreset::FullBody,
+            CameraPreset::Selfie,
+        ] {
             let button = widgets::flat_button(ui, p, short_view(preset));
             view_menu(&button, p, view, preset, out);
             if button.on_hover_text(view_tip(preset)).clicked() {
@@ -1818,7 +1832,10 @@ fn short_view(preset: CameraPreset) -> &'static str {
         CameraPreset::Front => aurora_i18n::tr!("controls-view-front"),
         CameraPreset::Side => aurora_i18n::tr!("controls-view-side"),
         CameraPreset::Shoulder => aurora_i18n::tr!("controls-view-shoulder"),
-        _ => aurora_i18n::tr!("controls-view-rear"),
+        CameraPreset::CloseUp => aurora_i18n::tr!("controls-view-close-up"),
+        CameraPreset::FullBody => aurora_i18n::tr!("controls-view-full-body"),
+        CameraPreset::Selfie => aurora_i18n::tr!("controls-view-selfie"),
+        _ => aurora_i18n::tr!("controls-view-back"),
     }
 }
 

@@ -107,6 +107,11 @@ pub struct AutoResponse {
     pub away_after_minutes: u32,
     /// AvatarSitOnAway: sit on the ground when going away (off).
     pub sit_when_away: bool,
+    /// DREAMZ AFK idle: after inactivity, go away automatically and play
+    /// idle behaviour (away animation + stand variants / AO stands cycle).
+    pub afk_idle: bool,
+    /// Minutes of inactivity before AFK idle starts (0 = use away_after).
+    pub afk_idle_after_minutes: u32,
     /// QuitAfterSecondsOfAFK in minutes: quit the viewer after being away
     /// this long (0 = never, the default).
     pub quit_after_away_minutes: u32,
@@ -141,6 +146,8 @@ impl Default for AutoResponse {
             reject_friendship_text: aurora_i18n::tr!("world-status-auto-reply-rejects-friendship").into(),
             away_after_minutes: 0,
             sit_when_away: false,
+            afk_idle: true,
+            afk_idle_after_minutes: 5,
             quit_after_away_minutes: 0,
             friends_only: false,
         }

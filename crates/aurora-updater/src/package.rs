@@ -61,8 +61,8 @@ impl Format {
     /// system's: the tests extract the packages of both on any system.
     fn exe(self) -> &'static str {
         match self {
-            Self::Zip => "aurora-viewer.exe",
-            Self::TarGz => "aurora-viewer",
+            Self::Zip => "DREAMZ-Viewer.exe",
+            Self::TarGz => "DREAMZ-Viewer",
         }
     }
 }
@@ -221,7 +221,15 @@ pub fn extract(path: &Path, root: &Path, tag: &str, cancel: &Cancel) -> Result<P
     } else {
         unpack_tar_gz(path, root, &format.root(tag), cancel)?;
     }
-    let manifest: InstallManifest = serde_json::from_slice(&fs::read(root.join("aurora-install.json"))?)?;
+    // DREAMZ manifest; fall back to the pre-rename upstream name so an
+    // older package still verifies.
+    let manifest_path = root.join("dreamz-install.json");
+    let manifest_path = if manifest_path.is_file() {
+        manifest_path
+    } else {
+        root.join("aurora-install.json")
+    };
+    let manifest: InstallManifest = serde_json::from_slice(&fs::read(manifest_path)?)?;
     ensure!(
         manifest.schema == 1 && manifest.version == tag.trim_start_matches('v'),
         "package version mismatch"
@@ -412,8 +420,8 @@ mod tests {
     fn each_format_names_its_own_package_layout() {
         assert_eq!(Format::Zip.root("v1.2.3"), "DREAMZ-Viewer-v1.2.3-windows-x64");
         assert_eq!(Format::TarGz.root("v1.2.3"), "DREAMZ-Viewer-v1.2.3-linux-x64");
-        assert_eq!(Format::Zip.exe(), "aurora-viewer.exe");
-        assert_eq!(Format::TarGz.exe(), "aurora-viewer");
+        assert_eq!(Format::Zip.exe(), "DREAMZ-Viewer.exe");
+        assert_eq!(Format::TarGz.exe(), "DREAMZ-Viewer");
         assert_eq!(Format::Zip.file(), "download.zip");
         assert_eq!(Format::TarGz.file(), "download.tar.gz");
     }

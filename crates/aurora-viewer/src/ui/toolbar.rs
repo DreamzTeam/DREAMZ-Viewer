@@ -49,6 +49,19 @@ mod surface_drop;
 
 pub use catalogue::{COMMANDS, find as command};
 
+/// DREAMZ toolbar labels: small compact wording under each icon by
+/// default (Preferences › Appearance › Toolbar labels; Kela 2026-12-16).
+/// An explicitly chosen per-bar mode still wins over this default.
+static LABELS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub fn set_labels(on: bool) {
+    LABELS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn labels() -> bool {
+    LABELS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 use super::{
     menu,
     skin::{Layout, ToolButton},
@@ -177,19 +190,29 @@ impl BarStyle {
     /// bottom bar: icons filling the bar, as Aurora drew it before; the side
     /// bars: icons, centred (skins/default/toolbars.xml).
     pub fn resolve(&self, bar: Bar, islands: bool) -> Style {
+        // DREAMZ: compact labels under the icons unless turned off
+        let labelled = if labels() {
+            ButtonMode::IconsWithText
+        } else {
+            ButtonMode::IconsOnly
+        };
         let default = match (bar, islands) {
             // Keep Aurora at the left when the address block folds. An
             // explicitly selected alignment still applies to the whole row.
             (Bar::Top, _) => Style {
+                mode: labelled,
                 align: Align::Start,
                 ..Default::default()
             },
             (Bar::Bottom, false) => Style {
-                mode: ButtonMode::IconsOnly,
+                mode: labelled,
                 align: Align::Start,
-                sizing: Sizing::Fill,
+                sizing: if labels() { Sizing::Auto } else { Sizing::Fill },
             },
-            _ => Style::default(),
+            _ => Style {
+                mode: labelled,
+                ..Default::default()
+            },
         };
         Style {
             mode: self.mode.unwrap_or(default.mode),

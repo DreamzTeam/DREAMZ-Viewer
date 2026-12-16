@@ -324,14 +324,50 @@ impl App {
     /// build tools select it too (`selects_for_menu`); this outline stays
     /// for when they refuse it (RLVa, distance).
     pub(super) fn menu_outline(&self) -> Vec<usize> {
+        // DREAMZ creator highlight: our own attachment (detach target) and
+        // world objects outline too, even if build selection refused them,
+        // so it is always clear what would come off / be edited.
         let idx = match self.context_menu.as_ref().map(|m| &m.target) {
             Some(Target::Avatar { attachment: Some(id), .. }) => self.world.objects.index_of_uuid(id),
+            Some(Target::Attachment { key }) if self.settings.build.creator_highlight => self.world.objects.index_of(key),
+            Some(Target::Object { key, .. }) if self.settings.build.creator_highlight => self.world.objects.index_of(key),
             _ => None,
         };
         match idx.filter(|i| self.scene.gpu.get(*i).is_some_and(|g| !g.hud)) {
             Some(idx) => crate::build::family(&self.world, linkset_root(&self.world, idx)),
             None => Vec::new(),
         }
+    }
+
+    /// DREAMZ creator highlight label: the right-clicked attachment/object
+    /// name in a small electric-blue pill above the menu.
+    pub(super) fn draw_creator_highlight_label(&self, ctx: &egui::Context, pal: &crate::theme::Palette) {
+        let Some(menu) = &self.context_menu else { return };
+        let idx = match &menu.target {
+            Target::Attachment { key } | Target::Object { key, .. } => self.world.objects.index_of(key),
+            _ => None,
+        };
+        let Some(idx) = idx else { return };
+        let name = self.object_facts(idx).name;
+        if name.trim().is_empty() {
+            return;
+        }
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::unique("dreamz-creator-highlight"),
+        ));
+        let font = egui::FontId::proportional(13.0);
+        let galley = painter.layout_no_wrap(name, font, pal.on_accent);
+        let pos = menu.pos + egui::vec2(14.0, -34.0);
+        let rect = egui::Rect::from_min_size(pos, galley.size() + egui::vec2(16.0, 8.0));
+        painter.rect(
+            rect,
+            ctx.global_style().visuals.window_corner_radius,
+            pal.violet,
+            egui::Stroke::new(1.0, pal.violet_light),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(rect.min + egui::vec2(8.0, 4.0), galley, pal.on_accent);
     }
 
     /// What the open menu's entries depend on, this frame.

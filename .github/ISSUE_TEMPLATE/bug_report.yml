@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in Aurora
+description: Report a bug in DREAMZ Viewer
 type: Bug
 body:
   - type: textarea
@@ -31,8 +31,8 @@ body:
     attributes:
       label: Viewer version
       description: |
-        The number of the Aurora version where the bug happens (not your operating system).
-        To copy it: right-click the bug button of the top bar and choose **Copy viewer version**, or open **Help › About Aurora Viewer**.
+        The number of the DREAMZ Viewer version where the bug happens (not your operating system).
+        To copy it: right-click the bug button of the top bar and choose **Copy viewer version**, or open **Help › About DREAMZ Viewer**.
       placeholder: 0.9.15-beta.20261210.1
     validations:
       required: true

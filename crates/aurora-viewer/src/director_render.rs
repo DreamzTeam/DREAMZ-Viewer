@@ -132,10 +132,10 @@ pub fn free_folder(parent: &Path, stamp: &str) -> PathBuf {
     (0u32..)
         .map(|n| {
             let suffix = if n == 0 { String::new() } else { format!("_{n}") };
-            parent.join(format!("Aurora_{stamp}{suffix}"))
+            parent.join(format!("DREAMZ_{stamp}{suffix}"))
         })
         .find(|path| !path.exists())
-        .unwrap_or_else(|| parent.join(format!("Aurora_{stamp}")))
+        .unwrap_or_else(|| parent.join(format!("DREAMZ_{stamp}")))
 }
 
 /// Seconds left to render `count - done` frames, at the pace of the `done`

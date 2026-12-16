@@ -29,7 +29,7 @@ pub enum Look {
 /// turns them off.
 pub fn set_all(s: &mut Settings, look: Look) {
     let aurora = look == Look::Aurora;
-    s.chat_style = if aurora { ChatStyle::Aurora } else { ChatStyle::Legacy };
+    s.chat_style = if aurora { ChatStyle::Bubbles } else { ChatStyle::Legacy };
     s.classic_name_tags = !aurora;
     s.lookat.style = if aurora { Style::Aurora } else { Style::Legacy };
     s.beams.style = if aurora { BeamStyle::Aurora } else { BeamStyle::Legacy };
@@ -131,13 +131,13 @@ pub(crate) fn aurora_text(p: &Palette, text: &str, font: FontId) -> egui::text::
 pub(crate) fn aurora_word(p: &Palette, text: &str, font: FontId, ink: Color32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let mut rest = text;
-    while let Some(at) = rest.find("Aurora") {
+    while let Some(at) = rest.find("DREAMZ") {
         job.append(&rest[..at], 0.0, egui::TextFormat::simple(font.clone(), ink));
-        for (i, ch) in "Aurora".chars().enumerate() {
+        for (i, ch) in "DREAMZ".chars().enumerate() {
             let color = aurora_color(p, i as f32 / 5.0);
             job.append(&ch.to_string(), 0.0, egui::TextFormat::simple(font.clone(), color));
         }
-        rest = &rest[at + "Aurora".len()..];
+        rest = &rest[at + "DREAMZ".len()..];
     }
     job.append(rest, 0.0, egui::TextFormat::simple(font, ink));
     job

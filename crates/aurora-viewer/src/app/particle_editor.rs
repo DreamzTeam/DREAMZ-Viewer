@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// The viewer's folder at the root (ROOT_FIRESTORM_FOLDER).
-const FOLDER: &str = "#Aurora";
+const FOLDER: &str = "#DREAMZ";
 /// FT_LSL_TEXT: the Scripts system folder, when ours cannot be made.
 const FT_LSL_TEXT: i32 = 10;
 /// AT_LSL_TEXT.
@@ -189,7 +189,9 @@ impl App {
             since: Instant::now(),
         };
         let inv = &self.world.inventory;
-        if let Some(folder) = crate::ao::inventory::child(inv, inv.root, FOLDER) {
+        if let Some(folder) =
+            crate::ao::inventory::child(inv, inv.root, FOLDER).or_else(|| crate::ao::inventory::child(inv, inv.root, "#Aurora"))
+        {
             self.particle_inject.pending = Some(pending(Step::Item { folder }));
             self.particle_create_script(folder);
             return;

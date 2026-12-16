@@ -46,9 +46,9 @@ pub const MAX_SIDE: f32 = 256.0;
 /// One Ctrl+wheel notch.
 const STEP: f32 = 16.0;
 /// Inside a tile, around its picture and name.
-const PAD: f32 = 4.0;
+const PAD: f32 = 8.0; // DREAMZ: breathing room around picture and name
 /// Between tiles (LLInventoryGallery's horizontal and vertical gaps).
-const GAP: f32 = 10.0;
+const GAP: f32 = 16.0; // DREAMZ: decluttered tile spacing
 const NAME: f32 = 12.5;
 const ICON: f32 = 16.0;
 
@@ -857,9 +857,12 @@ fn tile(
         (_, Some(_)) => {
             let mut open = false;
             let r = folder_response(ui, p, inv, id, r, None, &mut open, st, prefs, facts, actions);
-            // a double-click, or cargo held over it, goes into the folder
-            // (LLInventoryGalleryItem::handleDoubleClick)
-            if r.double_clicked() || open {
+            // DREAMZ IMVU-style: one plain click goes into the folder
+            // (its items then show as picture tiles in this same window);
+            // Ctrl/Shift-click still selects, right-click still menus.
+            let plain_click = r.clicked()
+                && !ui.input(|i| i.modifiers.ctrl || i.modifiers.shift || i.modifiers.alt);
+            if plain_click || r.double_clicked() || open {
                 st.browse = id;
                 st.selection.clear();
                 st.selected = None;

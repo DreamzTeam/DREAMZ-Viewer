@@ -32,7 +32,7 @@ use egui::{Rangef, Rect, RichText, Vec2};
 
 /// Width of the panel under the bell (the mockup's 360 px), with
 /// Firestorm's bars; the islands give it theirs (`NotifUi::column`).
-pub const WIDTH: f32 = 360.0;
+pub const WIDTH: f32 = 300.0;
 /// What the panel's overlay adds around its content: 6 px of margin and the
 /// 1 px border on each side.
 const PANEL_FRAME: f32 = 14.0;
@@ -45,8 +45,8 @@ const SCREEN_INSET: f32 = 6.0;
 /// just outside would close the list).
 const GRIP: f32 = 5.0;
 /// Seconds a card stays rolled out: information / waiting for an answer.
-pub const SHOW_INFO: f64 = 6.0;
-pub const SHOW_ANSWER: f64 = 12.0;
+pub const SHOW_INFO: f64 = 4.5;
+pub const SHOW_ANSWER: f64 = 9.0;
 /// Unrolling and folding (the mockup's 220 and 260 ms).
 pub const UNROLL: f32 = 0.22;
 pub const FOLD: f64 = 0.26;

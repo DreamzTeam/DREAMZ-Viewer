@@ -34,14 +34,15 @@ use uuid::Uuid;
 pub(crate) mod text;
 
 /// Seconds a toast stays: information / waiting for an answer.
-const TOAST_INFO: f64 = 7.0;
-const TOAST_OFFER: f64 = 25.0;
+const TOAST_INFO: f64 = 5.0;
+const TOAST_OFFER: f64 = 15.0;
 const MAX_TOASTS: usize = 3;
-const WIDTH: f32 = 320.0;
+/// DREAMZ compact toasts: small corner cards, never screen-taking.
+const WIDTH: f32 = 280.0;
 /// Side of the picture of a friend's or a message's card.
 const PIC: f32 = 32.0;
 /// Characters of a message shown on its card (the rest is in the conversation).
-const MESSAGE_CHARS: usize = 160;
+const MESSAGE_CHARS: usize = 100;
 /// Between the rows inside a toast's card. The gap between two cards is
 /// ToastGap (`ToastEnv::toast_gap`), and does not reach inside them.
 pub(crate) const CARD_ROW_SPACING: f32 = 6.0;

@@ -364,7 +364,10 @@ impl Panels {
             environment: false,
             personal_lighting: false,
             inventory: settings.show_inventory,
-            inventory_dual: settings.inventory.dual_panel,
+            // DREAMZ: inventory always opens as ONE pane; a saved dual-panel
+            // layout from an earlier session is not restored (the columns
+            // button reopens the second pane for the session).
+            inventory_dual: false,
             texture_library: false,
             texture_library_presentation: settings.texture_library.presentation,
             gestures: false,

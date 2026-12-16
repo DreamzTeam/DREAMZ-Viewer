@@ -97,6 +97,12 @@ pub fn page(cx: &mut Cx) {
             tr!("ui-options-build-show-beams-hint"),
             &field!(beams.show),
         );
+        // DREAMZ creator highlight (build::BuildSettings::creator_highlight)
+        cx.keywords("creator highlight detach outline drag").toggle(
+            tr!("ui-options-build-creator-highlight"),
+            tr!("ui-options-build-creator-highlight-hint"),
+            &field!(build.creator_highlight),
+        );
         cx.keywords("EffectColor beam").color(
             tr!("ui-options-build-beam-color"),
             tr!("ui-options-build-beam-color-hint"),

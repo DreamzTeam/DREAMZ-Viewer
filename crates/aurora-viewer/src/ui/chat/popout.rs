@@ -578,7 +578,10 @@ pub(super) fn show(ctx: &egui::Context, env: Env, world: &mut World, st: &mut Ch
                     ui.set_height(h);
                     ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
                     let compact = style == crate::settings::ChatStyle::Compact;
-                    workspace::pane(ui, p, icons, emoji, pics, images, gestures, world, st, actions, compact, false, h);
+                    let bubbles = style == crate::settings::ChatStyle::Bubbles;
+                    workspace::pane(
+                        ui, p, icons, emoji, pics, images, gestures, world, st, actions, compact, bubbles, false, h,
+                    );
                 });
             } else {
                 let h = (ui.available_height() - 6.0).max(140.0);

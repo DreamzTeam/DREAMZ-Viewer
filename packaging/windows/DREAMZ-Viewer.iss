@@ -103,6 +103,8 @@ Filename: "{app}\{#AppExe}"; Description: "Launch DREAMZ Viewer now"; Flags: now
 [UninstallDelete]
 ; Only the installer's own leftovers; user settings/cache live elsewhere
 ; and are deliberately kept.
+Type: files; Name: "{app}\dreamz-install.json"
+; pre-rename installs (.10 and earlier) carried the upstream name
 Type: files; Name: "{app}\aurora-install.json"
 
 [Code]

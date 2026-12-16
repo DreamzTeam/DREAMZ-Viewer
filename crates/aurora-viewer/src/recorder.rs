@@ -687,7 +687,7 @@ impl Finishing {
 pub fn default_folder() -> PathBuf {
     directories::UserDirs::new()
         .and_then(|dirs| dirs.video_dir().map(Path::to_path_buf))
-        .map_or_else(crate::snapshot::default_folder, |videos| videos.join("Aurora Viewer"))
+        .map_or_else(crate::snapshot::default_folder, |videos| videos.join("DREAMZ Viewer"))
 }
 
 /// A file of `folder` no film has yet, named after `stamp` (the date and
@@ -696,10 +696,10 @@ pub fn free_path(folder: &Path, stamp: &str, format: Format) -> PathBuf {
     (0u32..)
         .map(|n| {
             let suffix = if n == 0 { String::new() } else { format!("_{n}") };
-            folder.join(format!("Aurora_{stamp}{suffix}.{}", format.extension()))
+            folder.join(format!("DREAMZ_{stamp}{suffix}.{}", format.extension()))
         })
         .find(|path| !path.exists())
-        .unwrap_or_else(|| folder.join(format!("Aurora_{stamp}.{}", format.extension())))
+        .unwrap_or_else(|| folder.join(format!("DREAMZ_{stamp}.{}", format.extension())))
 }
 
 #[cfg(test)]
@@ -921,15 +921,15 @@ mod tests {
         let root = std::env::temp_dir().join(format!("aurora-films-{}", std::process::id()));
         std::fs::create_dir_all(&root).expect("folder");
         let first = free_path(&root, "2026-11-15_16-00-00", Format::Mp4);
-        assert_eq!(first, root.join("Aurora_2026-11-15_16-00-00.mp4"));
+        assert_eq!(first, root.join("DREAMZ_2026-11-15_16-00-00.mp4"));
         std::fs::write(&first, b"").expect("file");
         assert_eq!(
             free_path(&root, "2026-11-15_16-00-00", Format::Mp4),
-            root.join("Aurora_2026-11-15_16-00-00_1.mp4")
+            root.join("DREAMZ_2026-11-15_16-00-00_1.mp4")
         );
         assert_eq!(
             free_path(&root, "2026-11-15_16-00-00", Format::ProRes),
-            root.join("Aurora_2026-11-15_16-00-00.mov")
+            root.join("DREAMZ_2026-11-15_16-00-00.mov")
         );
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(Options::default().rate(), 30);

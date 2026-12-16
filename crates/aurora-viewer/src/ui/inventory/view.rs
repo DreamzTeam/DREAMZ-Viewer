@@ -610,6 +610,10 @@ pub struct ExplorerPreferences {
     pub gallery_height: u16,
     /// The Details list's groups (`groups.rs`); none by default.
     pub group_by: super::groups::GroupBy,
+    /// DREAMZ: the one-time move to picture tiles has happened. Profiles
+    /// saved before it load once in Gallery (folders stay, items show as
+    /// image tiles); after that the chosen view is kept as saved.
+    pub gallery_migrated: bool,
 }
 
 impl Default for ExplorerPreferences {
@@ -617,10 +621,11 @@ impl Default for ExplorerPreferences {
         Self {
             sidebar_width: 0,
             columns: ColumnList::default(),
-            view: ExplorerView::List,
+            view: ExplorerView::Gallery,
             tile_size: 0,
             gallery_height: 0,
             group_by: super::groups::GroupBy::None,
+            gallery_migrated: true,
         }
     }
 }
@@ -642,6 +647,7 @@ struct SavedExplorer {
     tile_size: u16,
     gallery_height: u16,
     group_by: super::groups::GroupBy,
+    gallery_migrated: bool,
 }
 
 impl Default for SavedExplorer {
@@ -660,6 +666,7 @@ impl Default for SavedExplorer {
             tile_size: now.tile_size,
             gallery_height: now.gallery_height,
             group_by: now.group_by,
+            gallery_migrated: false,
         }
     }
 }
@@ -682,10 +689,17 @@ impl From<SavedExplorer> for ExplorerPreferences {
         Self {
             sidebar_width: saved.sidebar_width,
             columns,
-            view: saved.view,
+            // DREAMZ one-time migration: existing profiles open in Gallery
+            // picture tiles once; the view chosen after that is kept.
+            view: if saved.gallery_migrated {
+                saved.view
+            } else {
+                ExplorerView::Gallery
+            },
             tile_size: saved.tile_size,
             gallery_height: saved.gallery_height,
             group_by: saved.group_by,
+            gallery_migrated: true,
         }
     }
 }

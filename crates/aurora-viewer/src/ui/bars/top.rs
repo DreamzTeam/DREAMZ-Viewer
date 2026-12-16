@@ -91,15 +91,8 @@ pub fn native_styled(
             p.ink,
         );
     }
-    if let Some((left, room)) = text {
-        crate::ui::widgets::paint_elided(
-            ui,
-            label,
-            egui::pos2(left, rect.center().y),
-            room,
-            egui::FontId::proportional(super::sizing::LABEL_FONT),
-            p.ink,
-        );
+    if let Some((left, room, center_y, font)) = text {
+        crate::ui::widgets::paint_elided(ui, label, egui::pos2(left, center_y), room, egui::FontId::proportional(font), p.ink);
     }
     response.on_hover_text(label)
 }

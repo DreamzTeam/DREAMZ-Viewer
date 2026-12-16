@@ -671,8 +671,8 @@ fn a_page_reset_leaves_the_other_pages_alone() {
     assert_eq!(s.plate_ctrl_click, d.plate_ctrl_click);
     assert_eq!(s.lookat.head_yaw, d.lookat.head_yaw);
     reset_page_settings(Page::Inventory, &mut s);
-    assert!(!s.auto_accept_inventory);
-    assert!(s.auto_accept_inventory_chat && s.auto_accept_inventory_notify);
+    assert!(s.auto_accept_inventory);
+    assert!(!s.auto_accept_inventory_chat && s.auto_accept_inventory_notify);
     assert_eq!(s.inventory.sort, d.inventory.sort);
     assert_eq!(s.inventory.received_sort, d.inventory.received_sort);
     assert_eq!(s.inventory.recent_sort, d.inventory.recent_sort);

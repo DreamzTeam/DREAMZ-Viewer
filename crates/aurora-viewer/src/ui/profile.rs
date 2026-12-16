@@ -43,6 +43,7 @@
 //! default one is drawn by `aurora`, on the same state, data and actions.
 
 mod aurora;
+mod dreamz;
 
 pub use aurora::banner_image;
 
@@ -278,6 +279,9 @@ struct Window {
     /// The pick this window last sent, and when: its confirmation is waited
     /// for `PICK_CONFIRM_WAIT` before the notice says it is not confirmed.
     pick_saved_at: Option<(Uuid, std::time::Instant)>,
+    /// DREAMZ profile theme: the marquee status being typed in the
+    /// customize card (None until the card first shows).
+    dreamz_status: Option<String>,
 }
 
 /// The longest pick name and description sent, in bytes of UTF-8: the name
@@ -411,6 +415,7 @@ impl Window {
             demo_photo: None,
             demo_new_pick: false,
             pick_saved_at: None,
+            dreamz_status: None,
         }
     }
 

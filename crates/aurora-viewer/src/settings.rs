@@ -116,9 +116,11 @@ pub enum RecentEmojisToggle {
 /// or the lines of Firestorm's conversations (the legacy style).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ChatStyle {
-    #[default]
     Aurora,
     Compact,
+    /// DREAMZ phone style: conversation column with pinned people on top
+    /// and iMessage-style bubbles (the default).
+    #[default]
     Bubbles,
     Legacy,
 }
@@ -127,7 +129,7 @@ impl ChatStyle {
     /// Aurora's workspace (column, head, members, call stage): the two
     /// first styles. The others keep the window of tabs.
     pub fn workspace(self) -> bool {
-        matches!(self, ChatStyle::Aurora | ChatStyle::Compact)
+        matches!(self, ChatStyle::Aurora | ChatStyle::Compact | ChatStyle::Bubbles)
     }
 }
 
@@ -746,6 +748,9 @@ pub struct Settings {
     pub browser_behavior: BrowserBehavior,
     /// Alpha feedback shortcut; Help and login remain available.
     pub show_bug_report: bool,
+    /// DREAMZ: small compact wording under each toolbar icon (Preferences
+    /// › Appearance). On by default; a per-bar mode choice still wins.
+    pub toolbar_labels: bool,
     /// The floating Stand / Stop flying / Flycam buttons over the world
     /// (Preferences › Layout; on by default, like the Legacy Viewer's
     /// panel). Off: the panel never shows, the menus still stand or land.
@@ -1765,6 +1770,12 @@ pub struct Settings {
     /// independent receipt feedback, both on by default as in the Legacy Viewer.
     pub auto_accept_inventory_chat: bool,
     pub auto_accept_inventory_notify: bool,
+    /// DREAMZ: automatically accept group invitations with no membership
+    /// fee. Off by default; an invitation that costs L$ always asks.
+    pub auto_accept_group_invites: bool,
+    /// DREAMZ phone chat: conversations pinned at the top of the column,
+    /// in pin order (iMessage-style pinned people).
+    pub pinned_conversations: Vec<uuid::Uuid>,
     /// Preferences › Inventory › Received items: keeping an offer opens the
     /// inventory on what it gave (ShowInInventory, off by default as in the
     /// Legacy Viewer).
@@ -2159,8 +2170,9 @@ pub struct Settings {
     pub graphics_saved: std::collections::BTreeMap<String, crate::graphics_presets::saved::Saved>,
     /// The explicitly selected profile, retained while its quality is edited.
     pub graphics_saved_active: Option<String>,
-    /// Lower cap while the window is not focused (on by default, as
-    /// Firestorm yields BackgroundYieldTime every frame in the background).
+    /// Lower cap while the window is not focused (off by default in
+    /// DREAMZ: clicking away keeps the world moving at full rate; the
+    /// slider below is there for whoever wants to save power instead).
     pub background_fps_cap: bool,
     pub background_fps_limit: u32,
     /// A window behind whose GPU frames crawl (another program in front
@@ -2526,7 +2538,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 53;
+const SETTINGS_VERSION: u32 = 54;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -2924,6 +2936,7 @@ impl Default for Settings {
             browser_home_page: crate::ui::web_browser::DEFAULT_HOME.into(),
             browser_behavior: BrowserBehavior::default(),
             show_bug_report: true,
+            toolbar_labels: true,
             show_stand_fly_panel: true,
             show_huds: true,
             sun_beacon: false,
@@ -3276,9 +3289,11 @@ impl Default for Settings {
             sort_received_items: false,
             received_items_since: 0,
             notify_deliveries: true,
-            auto_accept_inventory: false,
-            auto_accept_inventory_chat: true,
+            auto_accept_inventory: true,
+            auto_accept_inventory_chat: false,
             auto_accept_inventory_notify: true,
+            auto_accept_group_invites: false,
+            pinned_conversations: Vec::new(),
             show_accepted_in_inventory: false,
             ground_avatar_feet: false,
             ground_feet_while_moving: false,
@@ -3308,7 +3323,7 @@ impl Default for Settings {
             plate_click: PlateClick::Nothing,
             plate_shift_click: PlateClick::Nothing,
             plate_ctrl_click: PlateClick::Nothing,
-            chat_style: ChatStyle::Aurora,
+            chat_style: ChatStyle::Bubbles,
             chat_column_collapsed: false,
             link_previews: Default::default(),
             gifs: Default::default(),
@@ -3401,8 +3416,8 @@ impl Default for Settings {
             fps_limit: 60,
             graphics_saved: Default::default(),
             graphics_saved_active: None,
-            background_fps_cap: true,
-            background_fps_limit: 15,
+            background_fps_cap: false,
+            background_fps_limit: 30,
             background_gpu_pause: true,
             gpu_recovery: true,
             gaming_mode_leave_on_focus: true,
@@ -4297,6 +4312,24 @@ impl Settings {
             // takes it once; another value chosen in the preferences
             // stays, and so does 4,000 picked again since
             self.bandwidth_kbps = aurora_net::throttle::DEFAULT_KBPS as u32;
+        }
+        if self.settings_version < 54 {
+            // DREAMZ defaults: clicking away keeps the world moving (the
+            // former 15 fps background cap goes off once; a different
+            // limit was chosen by hand and stays), offered inventory is
+            // accepted automatically with a small notification instead of
+            // a prompt, and conversations use the phone style (pinned
+            // people + bubbles) unless Compact or Legacy was chosen.
+            if self.background_fps_cap && self.background_fps_limit == 15 {
+                self.background_fps_cap = false;
+                self.background_fps_limit = 30;
+            }
+            self.auto_accept_inventory = true;
+            self.auto_accept_inventory_chat = false;
+            self.auto_accept_inventory_notify = true;
+            if self.chat_style == ChatStyle::Aurora {
+                self.chat_style = ChatStyle::Bubbles;
+            }
         }
         if !self.audio.enabled[VOICE_CHANNEL] {
             // this box used to switch a mixer channel of its own, leaving
@@ -5895,11 +5928,11 @@ mod tests {
     }
 
     #[test]
-    fn auto_accept_inventory_defaults_off_and_preserves_saved_choices() {
-        assert!(!super::Settings::default().auto_accept_inventory);
+    fn auto_accept_inventory_defaults_on_and_preserves_saved_choices() {
+        assert!(super::Settings::default().auto_accept_inventory);
         let old: super::Settings = serde_json::from_str("{}").expect("older preferences");
-        assert!(!old.auto_accept_inventory);
-        assert!(old.auto_accept_inventory_chat && old.auto_accept_inventory_notify);
+        assert!(old.auto_accept_inventory);
+        assert!(!old.auto_accept_inventory_chat && old.auto_accept_inventory_notify);
         for enabled in [false, true] {
             for chat in [false, true] {
                 for notify in [false, true] {
@@ -7569,8 +7602,12 @@ mod tests {
     /// on the bubbles chosen again are kept.
     #[test]
     fn saved_bubbles_move_to_the_aurora_workspace_once() {
-        assert_eq!(Settings::default().chat_style, ChatStyle::Aurora);
-        for (before, after) in [(ChatStyle::Bubbles, ChatStyle::Aurora), (ChatStyle::Legacy, ChatStyle::Legacy)] {
+        assert_eq!(Settings::default().chat_style, ChatStyle::Bubbles);
+        for (before, after) in [
+            (ChatStyle::Bubbles, ChatStyle::Bubbles),
+            (ChatStyle::Aurora, ChatStyle::Bubbles),
+            (ChatStyle::Legacy, ChatStyle::Legacy),
+        ] {
             let old = Settings {
                 settings_version: 12,
                 chat_style: before,
@@ -7930,14 +7967,24 @@ mod tests {
     }
 
     #[test]
-    fn background_cap_is_on_by_default() {
-        assert!(Settings::default().sanitized().background_fps_cap);
+    fn background_cap_is_off_by_default() {
+        // DREAMZ: clicking away keeps the world moving
+        assert!(!Settings::default().sanitized().background_fps_cap);
         let old = Settings {
-            settings_version: 8,
-            background_fps_cap: false,
+            settings_version: 53,
+            background_fps_cap: true,
+            background_fps_limit: 15,
             ..Settings::default()
         };
-        assert!(old.sanitized().background_fps_cap);
+        assert!(!old.sanitized().background_fps_cap);
+        // a limit chosen by hand stays
+        let chosen = Settings {
+            settings_version: 53,
+            background_fps_cap: true,
+            background_fps_limit: 10,
+            ..Settings::default()
+        };
+        assert!(chosen.sanitized().background_fps_cap);
         // switched off after the migration: kept
         let off = Settings {
             background_fps_cap: false,
@@ -8040,7 +8087,7 @@ mod tests {
         // only what is not understood falls back to its default
         assert_eq!(s.draw_distance, 200.0);
         assert_eq!(s.username, "Someone Resident");
-        assert_eq!(s.chat_style, ChatStyle::Aurora);
+        assert_eq!(s.chat_style, ChatStyle::Bubbles);
         assert_eq!(s.keybinds, Settings::default().keybinds);
         assert!(crate::tolerant::backup_path(&path).exists(), "the newer file is kept aside");
         // saved unchanged: the newer build finds its own values again
@@ -8089,7 +8136,7 @@ mod tests {
         assert!(newer.is_none(), "same version: nothing to keep on save");
         let s = s.finished(newer);
         assert_eq!(s.draw_distance, 180.0);
-        assert_eq!(s.chat_style, ChatStyle::Aurora);
+        assert_eq!(s.chat_style, ChatStyle::Bubbles);
         assert!(crate::tolerant::backup_path(&path).exists(), "the damaged file is kept aside");
         s.save_to(&path);
         let written = read_back(&path);

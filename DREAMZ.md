@@ -82,3 +82,125 @@ glossy electric-blue script pills with diamond gems on both account
 cards, the Add-account form and the plain login form. Animation
 still capped at about 20 fps and frozen still under Reduce
 animations; fields and load-in unchanged.
+
+Phase 7 changes (2026-12-16, owner spotted `aurora-install.json` in the
+downloaded folder): the package manifest is now `dreamz-install.json`
+in the zip and the installed folder. The updater and macOS packaging
+still read the pre-rename `aurora-install.json`, and an update over an
+old install removes it, so existing installs keep working. The
+updater's package-entry list also now names the files DREAMZ actually
+ships (DREAMZ.md, SUPPORT.md, PRIVACY.md, dreamz-viewer.desktop/.svg
+on Linux), with the old aurora-* names kept for cleanup of old
+installs. Internal crate/binary names remain aurora-* (not shipped as
+filenames), as do the macOS bundle executable and bundle identifier.
+
+## Phase 7 — user-visible Aurora cleanup + install manifest rename (.11)
+- Loading screen brand, About hero, update window, crash window/summary,
+  system notifications, URL-handler friendly name, media user-agent,
+  snapshot/recording folders and file prefixes, monitor/dev-toolbox labels,
+  clipboard image names, export tool name: now DREAMZ/DREAMZ Viewer.
+- All 17 locale catalogues: user-visible "Aurora" in message values renamed
+  to DREAMZ (keys unchanged); aurora-viewer.org links point to the DREAMZ
+  GitHub repo; aurora-viewer.exe mentions say DREAMZ-Viewer.exe.
+- Texture library folder "DREAMZ Library", saved-interfaces folder
+  "DREAMZ Interfaces" (under the existing #Aurora brand folder).
+- macOS: CFBundleDisplayName/CFBundleName DREAMZ Viewer, icon DREAMZ.icns,
+  microphone text DREAMZ Viewer (bundle identifier/executable unchanged).
+- Install manifest renamed aurora-install.json -> dreamz-install.json
+  (old name still read for upgrades; installer removes the old file).
+- Kept for attribution/compliance: "modified version of Aurora Viewer"
+  disclosures (About, installer welcome, release notes, news), LICENSE,
+  NOTICE.md, TRADEMARKS.md, source copyright headers.
+- Inventory brand folder is now #DREAMZ: an existing #Aurora folder is
+  renamed in place at login (same folder id, contents untouched; if both
+  exist #DREAMZ wins and #Aurora is left alone). AO folder DREAMZ AO and
+  bridge folder DREAMZ Bridge likewise, with the old names still read.
+- Inventory always opens as one pane (saved dual-panel layout is not
+  restored); the columns button in the inventory status bar reopens the
+  second pane for the session.
+- Kept as existing user-data/protocol names: Aurora Bridge worn-object
+  name, AURORA_* environment
+  variables, internal crate/module names, settings/cache folder identity
+  (renaming would lose accounts/settings), media/ffmpeg pack file names
+  downloaded from upstream releases (disclosed in PRIVACY.md).
+- Inventory design: single pane, folder setup kept (sidebar/breadcrumbs),
+  items show as Gallery image tiles by default; existing profiles migrate
+  to Gallery once, then keep the chosen view (view menu in the inventory
+  toolbar switches back to List any time). Tile view shows picture + name
+  only (no Type/Rights/Modified columns) with wider tile spacing.
+- AFK idle (GTA-style): on by default after 5 minutes without keyboard or
+  mouse (Preferences > Chat > Away: "AFK idle animation" toggle and
+  "Start AFK idle after" slider). The avatar shows Away, plays the away
+  animation, and keeps idling: stock stand variants keep shifting every
+  8-20 s, or the user's own AO stands keep cycling when their AO is on.
+  Any key, click, wheel or movement snaps straight back. Custom idle
+  poses (checking nails, fixing hair) need animation assets; the user's
+  AO stands are the pose source until DREAMZ ships its own.
+- DREAMZ profile themes (MySpace-style): Edit profile > DREAMZ profile
+  theme card — six animated themes (Blue Roses, Pink Glitter, Gold Luxe,
+  Purple Haze, Mint Fresh, Red Carpet) or Classic, animated sparkles,
+  script name, sticker badge (crown/diamond/rose/star/heart/butterfly)
+  and a scrolling marquee status. The choice is stored as one small
+  marker line in the profile About text, so other DREAMZ users see the
+  animated theme with no server involved; DREAMZ hides the marker from
+  the About it draws, other viewers show it as one plain text line.
+  Animation honours Reduce animations. Picks already show as the
+  picture-card grid ("top friends" style) on the profile tab.
+- Toolbar labels + camera POV presets: toolbar buttons show a small icon
+  with tiny compact wording under it by default (Preferences > Appearance
+  > Toolbar labels; right-click a bar to choose icons only per bar).
+  Camera views Front / Side / Back / Shoulder / Close-up / Full body /
+  Selfie in Camera Controls and the top-bar camera menu, Alt+1..Alt+7.
+  While AFK idle is away, the camera slowly orbits the avatar
+  (cinematic idle shot) and stops the moment there is any input.
+- DREAMZ viewer themes/skins: Preferences > Appearance > Skin >
+  "DREAMZ themes" preview cards — DREAMZ Royal (default glossy black /
+  electric blue / diamond), Blue Roses, Diamond Ice, Midnight Velvet,
+  Pink Dreamz. Tap applies live (panels, bars, toolbar, buttons, chat
+  follow the palette), persists with the profile settings, contrast
+  guard still applies; manual accent/surface/text picks below make a
+  custom colour set. Top-left main menu reads "DREAMZ menu" and the
+  window title "DREAMZ Viewer <version>" (Aurora cleanup).
+- New DREAMZ logo (Kela-approved): round glossy badge, crowned electric-blue
+  diamond, diamond butterflies, blue roses, iced script Dreamz with the Z;
+  transparent round corners, taskbar/desktop/installer icon.
+- Creator highlight: right-clicked attachments/objects outline + name pill
+  so detach/edit targets are clear; selection outline and face halo hide
+  while dragging to move/rotate/stretch and return on release
+  (Preferences > Build > Editing > Creator highlight, on by default).
+- Background / notifications / auto-accept / phone chat: clicking away
+  from DREAMZ no longer slows the world (the 15 fps unfocused cap is off
+  by default; Preferences > Graphics > "Limit when unfocused" still
+  offers a lower rate for saving power). Notification cards are compact
+  corner toasts (300 px center / 280 px legacy, at most three stacked,
+  info folds after ~4.5 s, offers after ~9-15 s, hover pauses, everything
+  waits in the bell). Offered inventory is accepted automatically by
+  default with one small "Inventory received" toast (Preferences >
+  Inventory can turn it off; RLVa special offers still ask). Group
+  invitations can auto-accept only when free (toggle off by default; a
+  membership fee always asks, L$ is never paid automatically).
+  Conversations default to the DREAMZ phone style: conversation column,
+  pinned people at the top (right-click a conversation to pin/unpin,
+  kept in settings), iMessage-style bubbles; Aurora/Compact/Legacy
+  styles remain in Preferences > Aurora > Conversations.
+- Animated logo-style background: login and loading backdrop art replaced
+  (lounge removed) with crown, diamond butterflies and blue roses around
+  a dark centre; diamonds fall like rain, sparkles twinkle and
+  butterflies fly across both screens (~20 fps clock, still frame under
+  Reduce animations).
+- DREAMZ loading / teleport screen: no more Aurora line of light along
+  the bottom. The animated diamond background stays visible behind a centred round
+  butterfly logo with breathing glow and jewel rings, twinkling diamond
+  sparkles, butterflies fluttering around the logo, Great Vibes script
+  "Dreamz Viewer" and tagline, the place name, and progress as a
+  jeweled bar whose 21 diamond gems light up as it fills (percent and
+  stage on one line under it, place facts as centred chips, map tile
+  in a jewel frame bottom right). Animation capped at ~20 fps and
+  frozen to a still lit frame under Reduce animations, so the fast
+  load-in is unchanged.
+
+- Inventory: folders like Aurora in ONE window (dual panel off and not
+  restored); Gallery picture tiles by default with one-time migration for
+  existing profiles; folder tiles borrow item pictures, item tiles show
+  grid/local/texture pictures with name under; one plain click opens a
+  folder into its picture tiles in the same window.

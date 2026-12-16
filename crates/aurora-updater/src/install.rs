@@ -16,7 +16,7 @@ use std::{
 };
 
 /// The viewer's executable, as the package names it.
-pub(crate) const EXE: &str = if cfg!(windows) { "aurora-viewer.exe" } else { "aurora-viewer" };
+pub(crate) const EXE: &str = if cfg!(windows) { "DREAMZ-Viewer.exe" } else { "DREAMZ-Viewer" };
 /// The helper is a copy of the viewer, run from the transaction folder
 /// ([`Workspace::handoff`]).
 const HELPER: &str = if cfg!(windows) { "helper.exe" } else { "helper" };
@@ -98,15 +98,28 @@ const PACKAGE: &[&str] = &[
     "NOTICE.md",
     "README.md",
     "version.txt",
+    "DREAMZ.md",
+    "SUPPORT.md",
+    "PRIVACY.md",
+    "dreamz-install.json",
+    // pre-rename name (DREAMZ builds up to .10): still moved/cleaned so an
+    // update over an old install leaves no stale manifest behind
     "aurora-install.json",
     // the Linux package's desktop entry and icon (`package.ps1`), named after
-    // the viewer's app_id (cli.rs DESKTOP_ID)
+    // the viewer's app_id (cli.rs DESKTOP_ID); the aurora-* pair is the
+    // pre-rename name, kept for old installs
+    #[cfg(target_os = "linux")]
+    "dreamz-viewer.desktop",
+    #[cfg(target_os = "linux")]
+    "dreamz-viewer.svg",
     #[cfg(target_os = "linux")]
     "aurora-viewer.desktop",
     #[cfg(target_os = "linux")]
     "aurora-viewer.svg",
 ];
-const MANIFEST: &str = "aurora-install.json";
+const MANIFEST: &str = "dreamz-install.json";
+/// The manifest name in DREAMZ builds up to .10 (upstream Aurora name).
+const LEGACY_MANIFEST: &str = "aurora-install.json";
 
 /// What an update replaces in the folder of the running viewer. Anything
 /// else there (a shortcut, notes, a whole Desktop) stays where it is.
@@ -183,7 +196,10 @@ fn validate_install(install: &Path) -> Result<Layout> {
     plain_dir(install)?;
     let exe = fs::symlink_metadata(install.join(EXE)).context("no viewer in this folder")?;
     ensure!(exe.is_file(), "the viewer is a link or not a file");
-    let layout = if install.join(MANIFEST).is_file() && install.join("assets").is_dir() && install.join("LICENSE").is_file() {
+    let layout = if (install.join(MANIFEST).is_file() || install.join(LEGACY_MANIFEST).is_file())
+        && install.join("assets").is_dir()
+        && install.join("LICENSE").is_file()
+    {
         Layout::Package
     } else {
         Layout::Executable

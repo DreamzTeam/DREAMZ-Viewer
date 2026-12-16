@@ -29,13 +29,16 @@ Move-Item -LiteralPath (Join-Path $resources (Split-Path $Exe -Leaf)) -Destinati
 
 # MAJOR.MINOR.PATCH of the build, the only form CFBundleShortVersionString
 # takes (a beta's pre-release part and the commits since the tag are left out)
-$version = (Get-Content -LiteralPath (Join-Path $resources 'aurora-install.json') -Raw | ConvertFrom-Json).version
+# DREAMZ: manifest renamed; fall back to the pre-rename name.
+$manifest = Join-Path $resources 'dreamz-install.json'
+if (-not (Test-Path -LiteralPath $manifest)) { $manifest = Join-Path $resources 'aurora-install.json' }
+$version = (Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).version
 if ($version -notmatch '^(\d+\.\d+\.\d+)') { throw "Invalid package version: $version" }
 $plist = Get-Content -LiteralPath (Join-Path $Source 'packaging/macos/Info.plist') -Raw
 Set-Content -LiteralPath (Join-Path $contents 'Info.plist') -Value $plist.Replace('@VERSION@', $Matches[1]) -Encoding utf8NoBOM -NoNewline
 Set-Content -LiteralPath (Join-Path $contents 'PkgInfo') -Value 'APPL????' -Encoding ascii -NoNewline
 
-Copy-Item -LiteralPath (Join-Path $Source 'assets/branding/aurora.icns') -Destination (Join-Path $resources 'Aurora.icns')
+Copy-Item -LiteralPath (Join-Path $Source 'assets/branding/dreamz.icns') -Destination (Join-Path $resources 'DREAMZ.icns')
 Get-ChildItem -LiteralPath (Join-Path $Source 'packaging/macos') -Directory -Filter '*.lproj' | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination $resources -Recurse
 }

@@ -1549,6 +1549,17 @@ fn away_and_replies(cx: &mut Cx) {
             &field!(autoresponse.away_after_minutes),
         );
         cx.toggle(
+            tr!("ui-options-afk-idle"),
+            tr!("ui-options-afk-idle-help"),
+            &field!(autoresponse.afk_idle),
+        );
+        timeout(
+            cx,
+            tr!("ui-options-afk-idle-after"),
+            tr!("ui-options-afk-idle-after-help"),
+            &field!(autoresponse.afk_idle_after_minutes),
+        );
+        cx.toggle(
             tr!("ui-options-sit-when-away"),
             tr!("ui-options-sit-when-away-help"),
             &field!(autoresponse.sit_when_away),

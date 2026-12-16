@@ -39,9 +39,13 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-pub const FOLDER: &str = "#Aurora";
-pub const SUBFOLDER: &str = "Aurora Bridge";
-const OLD_SUBFOLDER: &str = "Bridge";
+pub const FOLDER: &str = "#DREAMZ";
+/// Pre-rename brand folder: renamed in place to FOLDER at login (same
+/// folder id and contents; nothing is moved or deleted).
+pub const OLD_FOLDER: &str = "#Aurora";
+pub const SUBFOLDER: &str = "DREAMZ Bridge";
+const OLD_SUBFOLDER: &str = "Aurora Bridge";
+const OLDER_SUBFOLDER: &str = "Bridge";
 pub const NAME: &str = "#Aurora Bridge v1.0";
 /// Center 2, where both viewers wear their bridge (FS_BRIDGE_POINT,
 /// fslslbridge.h).
@@ -166,7 +170,8 @@ fn bridge_item(inv: &super::inventory::Inventory, agent: Uuid, item: Uuid, legac
         };
         entry.owner == agent
             && entry.asset_type == 6
-            && root_folder(inv, folder).is_some_and(|folder| super::inventory::actions::under(inv, item, folder))
+            && (root_folder(inv, folder).or_else(|| root_folder(inv, OLD_FOLDER)))
+                .is_some_and(|folder| super::inventory::actions::under(inv, item, folder))
     })
 }
 
@@ -678,7 +683,7 @@ impl Bridge {
         }
         self.own_poll = Some(now);
         let inv = &world.inventory;
-        let folder = root_folder(inv, FOLDER);
+        let folder = root_folder(inv, FOLDER).or_else(|| root_folder(inv, OLD_FOLDER));
         let mut detach = Vec::new();
         for item in world.worn_attachment_items() {
             let ours = item == self.item
@@ -1128,13 +1133,38 @@ impl Bridge {
                 let Some(root) = inv.folders.get(&inv.root).filter(|f| f.state == FetchState::Fetched) else {
                     return;
                 };
-                let folder = root
-                    .children
-                    .iter()
-                    .filter_map(|id| inv.folders.get(id))
-                    .filter(|f| !f.library && f.info.name == FOLDER)
-                    .map(|f| f.info.id)
-                    .min();
+                let named_root = |name: &str| {
+                    root.children
+                        .iter()
+                        .filter_map(|id| inv.folders.get(id))
+                        .filter(|f| !f.library && f.info.name == name)
+                        .map(|f| f.info.id)
+                        .min()
+                };
+                // DREAMZ rename: an existing #Aurora brand folder is renamed
+                // in place to #DREAMZ (same id, contents untouched). If both
+                // exist, #DREAMZ wins and #Aurora is left alone.
+                if named_root(FOLDER).is_none()
+                    && let Some(old) = named_root(OLD_FOLDER)
+                {
+                    if self.phase == Phase::Inventory {
+                        self.mutate(
+                            Mutation {
+                                operations: vec![Operation::Patch {
+                                    id: old,
+                                    folder: true,
+                                    body: aurora_llsd::llsd_map! { "name" => FOLDER },
+                                }],
+                                refresh: vec![inv.root, old],
+                                ..Default::default()
+                            },
+                            Phase::Folder,
+                            now,
+                        );
+                    }
+                    return;
+                }
+                let folder = named_root(FOLDER);
                 let Some(folder) = folder else {
                     if self.phase == Phase::Inventory {
                         self.mutate(
@@ -1170,7 +1200,7 @@ impl Bridge {
                 };
                 let subfolder = named(SUBFOLDER);
                 if subfolder.is_none()
-                    && let Some(old) = named(OLD_SUBFOLDER)
+                    && let Some(old) = named(OLD_SUBFOLDER).or_else(|| named(OLDER_SUBFOLDER))
                 {
                     self.folder = old;
                     if self.phase != Phase::Subfolder {

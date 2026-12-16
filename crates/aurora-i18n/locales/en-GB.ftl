@@ -161,9 +161,9 @@ ui-options-dlss-install-help = Download DLSS from NVIDIA and set it up after you
 
 ui-options-dlss-install-fetching = Loading NVIDIA’s licence…
 
-ui-options-dlss-install-intro-windows = DLSS is made by NVIDIA and is not part of Aurora. The viewer downloads it from NVIDIA (about 58 MB) and sets it up. Read and accept NVIDIA’s licence first:
+ui-options-dlss-install-intro-windows = DLSS is made by NVIDIA and is not part of DREAMZ. The viewer downloads it from NVIDIA (about 58 MB) and sets it up. Read and accept NVIDIA’s licence first:
 
-ui-options-dlss-install-intro-linux = DLSS is made by NVIDIA and is not part of Aurora. The viewer downloads it from NVIDIA (about 118 MB) and builds its library with g++. Read and accept NVIDIA’s licence first:
+ui-options-dlss-install-intro-linux = DLSS is made by NVIDIA and is not part of DREAMZ. The viewer downloads it from NVIDIA (about 118 MB) and builds its library with g++. Read and accept NVIDIA’s licence first:
 
 ui-options-colored-sky-ambient = Coloured sky ambient
 
@@ -185,9 +185,9 @@ app-aurora-viewer-unable-to-initialize-vulkan = { "DREAMZ Viewer: could not init
 
 app-aurora-viewer-unable-to-initialize-metal = { "DREAMZ Viewer: could not initialise Metal: " }{ $e }
 
-demo-region-notecard-rules-text = Rules of the Aurora demo estate: build tidily, keep your scripts light, be kind to your neighbours.
+demo-region-notecard-rules-text = Rules of the DREAMZ demo estate: build tidily, keep your scripts light, be kind to your neighbours.
 
-demo-land-welcome-to-the-aurora-demo-estate-by-buying-land = { "Welcome to the Aurora Demo estate.\u000A\u000ABy buying land on this estate, you agree to the following rules:\u000A\u000A1. Builds must fit the estate’s Nordic theme.\u000A2. No advertising boards visible from neighbouring parcels.\u000A3. Background sounds (parcel music, sound scripts) must stay within your parcel.\u000A4. Parcels left unused for 90 days may be reclaimed.\u000A\u000AThank you for keeping DREAMZ’s plaza welcoming to everyone." }
+demo-land-welcome-to-the-aurora-demo-estate-by-buying-land = { "Welcome to the DREAMZ Demo estate.\u000A\u000ABy buying land on this estate, you agree to the following rules:\u000A\u000A1. Builds must fit the estate’s Nordic theme.\u000A2. No advertising boards visible from neighbouring parcels.\u000A3. Background sounds (parcel music, sound scripts) must stay within your parcel.\u000A4. Parcels left unused for 90 days may be reclaimed.\u000A\u000AThank you for keeping DREAMZ’s plaza welcoming to everyone." }
 
 color-picker-title = Colour picker
 
@@ -225,7 +225,7 @@ demo-choose-a-color-for-the-water = Choose a colour for the water:
 
 ui-options-distance-in-name-tags-help = Show the distance after the name, in the colour of its range: within chat, within a shout, farther.
 
-ui-options-object-chat-bubbles-hint = Show what objects say nearby above them, for 24 seconds, in the Objects colour of Appearance › Messages. Aurora only.
+ui-options-object-chat-bubbles-hint = Show what objects say nearby above them, for 24 seconds, in the Objects colour of Appearance › Messages. DREAMZ only.
 
 ui-options-names-by-distance = Names coloured by distance
 
@@ -278,7 +278,7 @@ uninstall-second-factor = Second-factor authorisation of { $user } ({ $grid }), 
 
 uninstall-crash-reports = GitHub authorisation of crash reports, in the credential store
 
-ui-options-toast-friends-seconds-aurora = For toasts in Legacy style (Preferences › Aurora › Notifications): DREAMZ’s notification centre keeps its own timing.
+ui-options-toast-friends-seconds-aurora = For toasts in Legacy style (Preferences › DREAMZ › Notifications): DREAMZ’s notification centre keeps its own timing.
 
 ui-options-ims-in-notification-center-hint = Keep message toasts in the notification centre until their conversation is read. Off, as in the Legacy Viewer: the Conversations window keeps them.
 
@@ -612,7 +612,7 @@ ui-options-plate-shift-click-help = Independent action with Shift held on someon
 
 ui-options-plate-ctrl-click-help = Independent action with Ctrl held on someone’s plate. Alt and Ctrl+Shift keep their usual behaviour.
 
-ui-options-chat-logs-legacy-append-only = Both First Last.txt and first_last.txt are recognised. Aurora adds new lines to the existing files and never rewrites or renames them.
+ui-options-chat-logs-legacy-append-only = Both First Last.txt and first_last.txt are recognised. DREAMZ adds new lines to the existing files and never rewrites or renames them.
 
 ui-options-chat-logs-show-help = When a conversation opens, the end of its file is shown greyed above the new messages.
 
@@ -658,7 +658,7 @@ voice-show-self = Show my own voice visualiser
 
 movement-pass-cancelled = Passage cancelled.
 
-bridge-disabled = The Aurora bridge is turned off in Preferences › Aurora › Behaviour.
+bridge-disabled = The DREAMZ bridge is turned off in Preferences › DREAMZ › Behaviour.
 
 water-effects-absorption = Depth colour and underwater haze
 
@@ -666,7 +666,7 @@ import-collision-analyze = Analyse
 
 import-collision-analyzing = Analysing…
 
-poser-bridge-disabled = Requests go through the Aurora bridge. The bridge is disabled in Preferences › Aurora › Behaviour.
+poser-bridge-disabled = Requests go through the DREAMZ bridge. The bridge is disabled in Preferences › DREAMZ › Behaviour.
 
 poser-hint-position = metres, avatar axes · the chain follows
 poser-hint-position-only = metres, avatar axes · this joint only
@@ -748,7 +748,7 @@ parcel-visibility-always-visible-help = These parcels remain visible while filte
 
 demo-parcel-visibility-pinned = Always-visible neighbour
 
-demo-parcel-visibility-long = Aurora Observatory and Northern Gardens — Visitor Centre and Exhibition Pavilion
+demo-parcel-visibility-long = DREAMZ Observatory and Northern Gardens — Visitor Centre and Exhibition Pavilion
 
 portal-help = Opens four metres ahead for two minutes, for you alone: nobody else sees it. Walk through to travel. If it appears too close, move away first, then return.
 
@@ -911,6 +911,6 @@ ui-options-lod-test-bar = Show the optimisations test bar
 
 ui-options-lod-test-bar-hint = A bar at the bottom of the screen to turn each optimisation on or off with one click, flash the objects it changes, and read what each combination costs (frame rate, graphics card time, triangles).
 
-ui-options-lod-repair-hint = A mesh whose distant versions are nearly empty (it collapses or vanishes a few metres away), have another shape than the close one, or are as heavy as it gets versions generated by Aurora instead, within about a pixel of the original. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
+ui-options-lod-repair-hint = A mesh whose distant versions are nearly empty (it collapses or vanishes a few metres away), have another shape than the close one, or are as heavy as it gets versions generated by DREAMZ instead, within about a pixel of the original. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
 
-ui-options-lod-lighten-hint = A mesh with many triangles that does not fill the screen, and what an avatar wears from a few metres away, is drawn from a lighter version generated by Aurora, within about a pixel of the original. From up close it is drawn as uploaded. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.
+ui-options-lod-lighten-hint = A mesh with many triangles that does not fill the screen, and what an avatar wears from a few metres away, is drawn from a lighter version generated by DREAMZ, within about a pixel of the original. From up close it is drawn as uploaded. These versions are computed by the processor in the background, the first time a mesh is seen, then kept in the cache: the processor works harder when you arrive somewhere new.

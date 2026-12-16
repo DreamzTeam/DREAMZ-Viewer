@@ -459,9 +459,9 @@ pub fn removable(inv: &Inventory, id: Uuid, protected: &HashSet<Uuid>) -> bool {
 /// stay allowed. Unlike the Legacy Viewer, only a root child is held: one
 /// misplaced elsewhere can still be moved back.
 pub fn pinned(inv: &Inventory, id: Uuid) -> bool {
-    inv.folders
-        .get(&id)
-        .is_some_and(|f| !f.library && f.info.parent == inv.root && matches!(f.info.name.as_str(), "#RLV" | "#Firestorm" | "#Aurora"))
+    inv.folders.get(&id).is_some_and(|f| {
+        !f.library && f.info.parent == inv.root && matches!(f.info.name.as_str(), "#RLV" | "#Firestorm" | "#DREAMZ" | "#Aurora")
+    })
 }
 /// Can move to another folder than the trash: drag, cut, Move to.
 pub fn relocatable(inv: &Inventory, id: Uuid, protected: &HashSet<Uuid>) -> bool {

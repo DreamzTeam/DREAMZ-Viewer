@@ -22,7 +22,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 FIRST = "0.2.100"
-EXE = "aurora-viewer"  # the package's executable (aurora-updater's install::EXE)
+EXE = "DREAMZ-Viewer"  # the package's executable (aurora-updater's install::EXE)
 QUIET = 3.0  # seconds without a process of this test before the feed stops
 
 
@@ -51,11 +51,11 @@ def package(repo, exe, out, version):
         licence = folder / "LICENSE.txt"
         if licence.is_file():
             shutil.copy2(licence, out / "assets/dictionaries" / f"{folder.name}-LICENSE.txt")
-    for name in ("LICENSE", "NOTICE.md", "README.md"):
+    for name in ("LICENSE", "NOTICE.md", "README.md", "DREAMZ.md", "SUPPORT.md", "PRIVACY.md"):
         shutil.copy2(repo / name, out)
-    shutil.copy2(repo / "packaging/linux/aurora-viewer.desktop", out)
-    shutil.copy2(repo / "assets/branding/aurora-logo.svg", out / "aurora-viewer.svg")
-    (out / "aurora-install.json").write_text(
+    shutil.copy2(repo / "packaging/linux/dreamz-viewer.desktop", out)
+    shutil.copy2(repo / "assets/branding/dreamz-logo.svg", out / "dreamz-viewer.svg")
+    (out / "dreamz-install.json").write_text(
         json.dumps({"schema": 1, "version": version}), encoding="utf-8"
     )
 

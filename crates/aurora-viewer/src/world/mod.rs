@@ -1059,6 +1059,10 @@ pub struct World {
     pub teleport_invites: teleport_invites::TeleportInvites,
     /// Residents' inventory offers, as cards in their conversations.
     pub inventory_offers: inventory_offers::InventoryOffers,
+    /// DREAMZ: accept group invitations with no fee automatically
+    /// (Preferences, off by default; a fee always asks), given every
+    /// frame by the app.
+    pub auto_accept_group_invites: bool,
     /// Residents' direct payments, as cards in their conversations.
     pub payments: payments::Payments,
     /// The content rating chosen during the session and its sync with the
@@ -1524,6 +1528,7 @@ impl World {
             notifications: notifications::Notifications::default(),
             teleport_invites: teleport_invites::TeleportInvites::default(),
             inventory_offers: inventory_offers::InventoryOffers::default(),
+            auto_accept_group_invites: false,
             payments: payments::Payments::default(),
             maturity: maturity::MaturityPreference::default(),
             teleport_access: Default::default(),
@@ -6333,7 +6338,7 @@ impl World {
                     im.message.clone()
                 };
                 self.ui_sounds.push(UiSound::GroupInvitation);
-                n.push(
+                let invite = n.push(
                     Kind::Group,
                     aurora_i18n::tr!("world-mod-invitation-to-join-a-group"),
                     body,
@@ -6345,6 +6350,17 @@ impl World {
                         confirming: false,
                     },
                 );
+                // DREAMZ auto-accept: free groups only, never a fee
+                if self.auto_accept_group_invites && fee <= 0 {
+                    let (commands, _) = self.respond_notification(invite, notifications::Response::Accept);
+                    self.groups.out.extend(commands);
+                    self.notifications.push(
+                        Kind::Group,
+                        aurora_i18n::tr!("received-auto-accepted-group-title"),
+                        im.message.clone(),
+                        Data::None,
+                    );
+                }
             }
             d::GROUP_NOTICE => {
                 self.ui_sounds.push(UiSound::GroupNotice);

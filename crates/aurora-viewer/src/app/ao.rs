@@ -48,7 +48,7 @@ impl App {
                 Some("unavailable") => {
                     // The catalogue has already loaded #Aurora. OpenSim's
                     // Hypergrid rename keeps the id and the parent.
-                    let brand = inventory::child(&self.world.inventory, self.world.inventory.root, "#Aurora");
+                    let brand = inventory::brand(&self.world.inventory);
                     if let Some(mut info) = brand.and_then(|id| self.world.inventory.folders.get(&id)).map(|f| f.info.clone()) {
                         info.name = "#Aurora (Unavailable)".into();
                         info.version = -1;
@@ -62,7 +62,7 @@ impl App {
                 Some("folder-names" | "folder-names-wait") => {
                     self.panels.inventory = true;
                     let inv = &self.world.inventory;
-                    let brand = inventory::child(inv, inv.root, "#Aurora");
+                    let brand = inventory::brand(inv);
                     let bridge = brand.and_then(|brand| {
                         inventory::child(inv, brand, crate::world::bridge::SUBFOLDER).or_else(|| inventory::child(inv, brand, "Bridge"))
                     });

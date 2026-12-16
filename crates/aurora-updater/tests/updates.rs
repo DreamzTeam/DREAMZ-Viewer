@@ -154,11 +154,11 @@ fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
 }
 fn valid_zip() -> Vec<u8> {
     zip(&[
-        ("DREAMZ-Viewer-v0.3.0-windows-x64/aurora-viewer.exe", b"new viewer"),
+        ("DREAMZ-Viewer-v0.3.0-windows-x64/DREAMZ-Viewer.exe", b"new viewer"),
         ("DREAMZ-Viewer-v0.3.0-windows-x64/assets/character/avatar.llm", b"avatar"),
         ("DREAMZ-Viewer-v0.3.0-windows-x64/LICENSE", b"license"),
         (
-            "DREAMZ-Viewer-v0.3.0-windows-x64/aurora-install.json",
+            "DREAMZ-Viewer-v0.3.0-windows-x64/dreamz-install.json",
             br#"{"schema":1,"version":"0.3.0"}"#,
         ),
     ])
@@ -238,12 +238,12 @@ fn tar_gz(members: &[Member]) -> Vec<u8> {
 fn valid_tar_gz() -> Vec<u8> {
     tar_gz(&[
         Member::dir("DREAMZ-Viewer-v0.3.0-linux-x64/"),
-        Member::file("DREAMZ-Viewer-v0.3.0-linux-x64/aurora-viewer", b"new viewer", 0o755),
+        Member::file("DREAMZ-Viewer-v0.3.0-linux-x64/DREAMZ-Viewer", b"new viewer", 0o755),
         Member::dir("DREAMZ-Viewer-v0.3.0-linux-x64/assets/"),
         Member::file("DREAMZ-Viewer-v0.3.0-linux-x64/assets/character/avatar.llm", b"avatar", 0o644),
         Member::file("DREAMZ-Viewer-v0.3.0-linux-x64/LICENSE", b"license", 0o644),
         Member::file(
-            "DREAMZ-Viewer-v0.3.0-linux-x64/aurora-install.json",
+            "DREAMZ-Viewer-v0.3.0-linux-x64/dreamz-install.json",
             br#"{"schema":1,"version":"0.3.0"}"#,
             0o644,
         ),
@@ -292,7 +292,7 @@ fn verifies_and_extracts_real_download() {
         |_| {},
     ))
     .expect("verified download");
-    assert_eq!(fs::read(root.join("aurora-viewer.exe")).expect("viewer"), b"new viewer");
+    assert_eq!(fs::read(root.join("DREAMZ-Viewer.exe")).expect("viewer"), b"new viewer");
 }
 
 #[test]
@@ -309,7 +309,7 @@ fn verifies_and_extracts_a_linux_tarball() {
         |_| {},
     ))
     .expect("verified download");
-    assert_eq!(fs::read(root.join("aurora-viewer")).expect("viewer"), b"new viewer");
+    assert_eq!(fs::read(root.join("DREAMZ-Viewer")).expect("viewer"), b"new viewer");
     assert_eq!(fs::read(root.join("assets/character/avatar.llm")).expect("asset"), b"avatar");
 }
 
@@ -411,8 +411,8 @@ fn a_linux_tarball_keeps_its_executable_bit_and_never_setuid() {
     fs::write(&archive, valid_tar_gz()).expect("tar.gz file");
     let root = package::extract(&archive, &temp.0.join("prepared"), "v0.3.0", &Cancel::default()).expect("extracted");
     let mode = |path: &str| fs::metadata(root.join(path)).expect("file").permissions().mode() & 0o7777;
-    assert_eq!(fs::read(root.join("aurora-viewer")).expect("viewer"), b"new viewer");
-    assert_eq!(mode("aurora-viewer"), 0o755);
+    assert_eq!(fs::read(root.join("DREAMZ-Viewer")).expect("viewer"), b"new viewer");
+    assert_eq!(mode("DREAMZ-Viewer"), 0o755);
     assert_eq!(mode("LICENSE"), 0o644);
 }
 
@@ -421,7 +421,7 @@ fn installation(path: &Path, version: &[u8]) {
     fs::write(path.join(exe()), version).expect("viewer");
     fs::write(path.join("assets/dictionary.dic"), version).expect("asset");
     fs::write(path.join("LICENSE"), b"license").expect("license");
-    fs::write(path.join("aurora-install.json"), version).expect("manifest");
+    fs::write(path.join("dreamz-install.json"), version).expect("manifest");
     // the package kept the executable bit, and so does the swap
     #[cfg(unix)]
     {
@@ -462,6 +462,25 @@ fn an_update_keeps_the_users_own_files_beside_the_viewer() {
     assert_eq!(fs::read(path.join("assets/dictionary.dic")).expect("new assets"), b"new");
     assert_personal_files(&path);
     assert!(!work.root.join("backup").exists());
+}
+
+/// An install from before the manifest rename (.10 and earlier) holds
+/// `aurora-install.json`: it is still a package layout, and the update
+/// replaces it with `dreamz-install.json`, leaving no stale manifest.
+#[test]
+fn an_update_over_a_pre_rename_install_replaces_the_legacy_manifest() {
+    let temp = Temp::new();
+    let path = temp.0.join("install");
+    installation(&path, b"old");
+    fs::rename(path.join("dreamz-install.json"), path.join("aurora-install.json")).expect("legacy manifest");
+    personal_files(&path);
+    let work = install::Workspace::new(&path).expect("legacy install updates as a package");
+    installation(&work.root.join("prepared"), b"new");
+    install::apply(&path, &work.root, || Ok(())).expect("swap committed");
+    assert_eq!(fs::read(path.join(exe())).expect("new viewer"), b"new");
+    assert!(path.join("dreamz-install.json").is_file(), "new manifest in place");
+    assert!(!path.join("aurora-install.json").exists(), "legacy manifest gone");
+    assert_personal_files(&path);
 }
 
 #[test]
@@ -507,7 +526,8 @@ fn a_viewer_copied_alone_updates_only_itself() {
     assert!(!desktop.join("assets/dictionary.dic").exists(), "no package asset added");
     assert_eq!(fs::read(desktop.join("LICENSE")).expect("licence kept"), b"my licence");
     assert_eq!(fs::read(desktop.join("README.md")).expect("readme kept"), b"my notes");
-    assert!(!desktop.join("aurora-install.json").exists(), "no package file added");
+    assert!(!desktop.join("dreamz-install.json").exists(), "no package file added");
+    assert!(!desktop.join("aurora-install.json").exists(), "no legacy package file added");
     assert_personal_files(&desktop);
 }
 
@@ -528,7 +548,7 @@ fn a_folder_without_the_viewer_or_an_update_with_foreign_files_is_refused() {
 
 /// The viewer's executable, as this system's package names it.
 fn exe() -> &'static str {
-    if cfg!(windows) { "aurora-viewer.exe" } else { "aurora-viewer" }
+    if cfg!(windows) { "DREAMZ-Viewer.exe" } else { "DREAMZ-Viewer" }
 }
 
 #[test]

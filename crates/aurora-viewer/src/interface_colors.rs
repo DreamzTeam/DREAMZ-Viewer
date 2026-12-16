@@ -54,6 +54,80 @@ impl InterfaceColors {
     }
 }
 
+/// A DREAMZ-exclusive viewer theme (Preferences > Appearance > Skin):
+/// named accent/surface/text presets only DREAMZ ships. Applying one sets
+/// `interface_colors`, so it persists with the profile settings and the
+/// whole palette (panels, bars, buttons, chat) follows live, no restart.
+/// Readability rules in `derive` still guard contrast.
+pub struct DreamzTheme {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub blurb: &'static str,
+    pub colors: InterfaceColors,
+}
+
+const fn rgba(r: u8, g: u8, b: u8) -> Option<Rgba> {
+    Some([r, g, b, 255])
+}
+
+pub const DREAMZ_THEMES: &[DreamzTheme] = &[
+    DreamzTheme {
+        id: "royal",
+        name: "DREAMZ Royal",
+        blurb: "Glossy black, electric blue, diamond silver",
+        colors: InterfaceColors {
+            accent: None,
+            surface: None,
+            text: None,
+        },
+    },
+    DreamzTheme {
+        id: "blue-roses",
+        name: "Blue Roses",
+        blurb: "Deep navy velvet with rose-blue glow",
+        colors: InterfaceColors {
+            accent: rgba(0x2E, 0x7C, 0xFF),
+            surface: rgba(0x0A, 0x12, 0x2E),
+            text: rgba(0xE6, 0xEE, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "diamond-ice",
+        name: "Diamond Ice",
+        blurb: "Silver-white ice with sapphire accents",
+        colors: InterfaceColors {
+            accent: rgba(0x00, 0x6F, 0xD6),
+            surface: rgba(0xE8, 0xEE, 0xF6),
+            text: rgba(0x10, 0x1C, 0x2E),
+        },
+    },
+    DreamzTheme {
+        id: "midnight-velvet",
+        name: "Midnight Velvet",
+        blurb: "Near-black plum velvet, violet-blue shine",
+        colors: InterfaceColors {
+            accent: rgba(0x7C, 0x5C, 0xFF),
+            surface: rgba(0x14, 0x0B, 0x22),
+            text: rgba(0xF1, 0xE9, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "pink-dreamz",
+        name: "Pink Dreamz",
+        blurb: "Blush pink glam on soft black",
+        colors: InterfaceColors {
+            accent: rgba(0xFF, 0x4D, 0xA6),
+            surface: rgba(0x1C, 0x0E, 0x16),
+            text: rgba(0xFF, 0xEC, 0xF5),
+        },
+    },
+];
+
+/// The DREAMZ theme `colors` exactly matches, if any (else custom colours).
+pub fn dreamz_theme(colors: &InterfaceColors) -> Option<&'static DreamzTheme> {
+    DREAMZ_THEMES.iter().find(|t| &t.colors == colors)
+}
+
 static CURRENT: RwLock<InterfaceColors> = RwLock::new(InterfaceColors {
     accent: None,
     surface: None,

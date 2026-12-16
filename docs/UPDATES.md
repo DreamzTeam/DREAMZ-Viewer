@@ -118,7 +118,7 @@ name, and each one names its own root folder and executable. macOS installs
 its signed application by hand: the offer links the release page
 ([Installing on macOS](MACOS.md#updates)).
 
-`scripts/package.ps1` adds `aurora-install.json` (`schema: 1`, version read
+`scripts/package.ps1` adds `dreamz-install.json` (named `aurora-install.json` in DREAMZ builds up to .10; the updater still reads the old name) (`schema: 1`, version read
 by `--version`). The exe, the assets and the licence are mandatory in the
 package. The default thresholds come from `update-policy.json` at the root.
 `null` makes every update optional. Below a minimum version, the update is
@@ -329,8 +329,8 @@ only regular files and folders, never a link, a device node or a sparse
 file, and keeps the permission bits of the archive without setuid. The
 staging is done next to the installation, on the same volume. Only the
 package's own entries are replaced (the viewer, `assets`, the notices,
-`aurora-install.json`): whatever else the folder holds, a shortcut or the
-user's notes, stays where it is. A folder without `aurora-install.json`
+`dreamz-install.json`): whatever else the folder holds, a shortcut or the
+user's notes, stays where it is. A folder without `dreamz-install.json` (or the pre-rename `aurora-install.json`)
 (the viewer copied alone, onto the Desktop for example) has only the
 viewer's executable replaced. Links among those entries, and a folder at the
 root of a drive, are refused, as is a viewer without its executable bit.
