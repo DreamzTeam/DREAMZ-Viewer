@@ -1,0 +1,326 @@
+//! The scene's pipelines compiled together on worker threads
+//! (`Backend::make_pipelines`). A first start, or that of a build whose
+//! shaders all changed, finds no pipeline of its own in the cache
+//! (`pipeline_cache.rs`): one after another on the making thread, the driver
+//! took 11 s for them on a fast PC, and over the 90 s an update's helper
+//! waits for the first frame on slower ones, which then rolled the update
+//! back. Drivers compile pipelines on several threads at once.
+//!
+//! Each `pipe` of the scene set is added to a [`Batch`], which gives back a
+//! [`Slot`]; the batch is then run, and every slot taken from what it made
+//! ([`Resolve`]). Every worker keeps the error scopes of the making thread's
+//! [`crate::gpu_alloc::scoped_apart`] (`gpu_alloc::on_worker`): a pipeline
+//! refused at the start still makes the renderer again.
+
+use super::{PipeDesc, make_pipeline_folded};
+use std::cell::RefCell;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+/// At most this many workers: drivers compile in parallel, but each
+/// compile holds memory of its own.
+const MAX_WORKERS: usize = 12;
+
+/// The order the workers take pipelines in, from what each is compiled from
+/// (`keys`): the first of every key, then the seconds, and so on. Two of
+/// the same shaders side by side (a face's and its two-sided one) kept two
+/// workers for one's work: the driver makes the second wait for the first.
+fn order<K: PartialEq>(keys: &[K]) -> Vec<usize> {
+    let repeat = |i: &usize| keys[..*i].iter().filter(|k| **k == keys[*i]).count();
+    let mut order: Vec<usize> = (0..keys.len()).collect();
+    order.sort_by_cached_key(repeat);
+    order
+}
+
+/// A pipeline the batch will make.
+pub(super) struct Slot(usize);
+
+/// A [`PipeDesc`] whose texts outlive the closure that wrote it.
+#[derive(Clone)]
+pub(super) struct Owned {
+    label: String,
+    vs: String,
+    fs: Option<String>,
+    constants: Vec<(String, f64)>,
+    /// More constants for the fragment stage alone (pipeline_fold.rs).
+    fold: Vec<(String, f64)>,
+    /// The rest of the description (its texts left empty).
+    rest: PipeDesc<'static>,
+}
+
+impl Owned {
+    pub(super) fn new(d: PipeDesc<'_>) -> Self {
+        Self {
+            label: d.label.to_owned(),
+            vs: d.vs.to_owned(),
+            fs: d.fs.map(str::to_owned),
+            constants: d.constants.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect(),
+            fold: Vec::new(),
+            rest: PipeDesc {
+                label: "",
+                vs: "",
+                fs: None,
+                constants: &[],
+                ..d
+            },
+        }
+    }
+
+    /// Reuse a colour pass for a target with its own samples and blending.
+    pub(super) fn with_target(&self, samples: u32, blend: wgpu::BlendState) -> Self {
+        let mut target = self.clone();
+        target.rest.samples = samples;
+        target.rest.blend = Some(blend);
+        target
+    }
+
+    /// This description with a fragment entry point no module has, which
+    /// every device refuses (`AURORA_PIPELINE_FOLD_BREAK`, pipeline_fold.rs).
+    pub(super) fn without_fragment_entry(&self) -> Self {
+        Self {
+            fs: Some("fs_absent_for_a_test".to_owned()),
+            ..self.clone()
+        }
+    }
+}
+
+struct Job<'a> {
+    module: &'a wgpu::ShaderModule,
+    /// The fragment stage's module where it is not `module`
+    /// ([`Batch::add_folded`]).
+    fragment: Option<&'a wgpu::ShaderModule>,
+    layout: &'a wgpu::PipelineLayout,
+    desc: Owned,
+}
+
+impl Job<'_> {
+    /// What its shaders are compiled from ([`order`]).
+    fn key(&self) -> impl PartialEq + '_ {
+        let d = &self.desc;
+        (
+            std::ptr::from_ref(self.module),
+            self.fragment.map(std::ptr::from_ref),
+            &d.vs,
+            &d.fs,
+            &d.constants,
+            &d.fold,
+        )
+    }
+
+    fn make(&self, device: &wgpu::Device) -> wgpu::RenderPipeline {
+        let d = &self.desc;
+        fn borrowed(c: &[(String, f64)]) -> Vec<(&str, f64)> {
+            c.iter().map(|(k, v)| (k.as_str(), *v)).collect()
+        }
+        let constants = borrowed(&d.constants);
+        make_pipeline_folded(
+            device,
+            self.module,
+            self.fragment,
+            self.layout,
+            PipeDesc {
+                label: &d.label,
+                vs: &d.vs,
+                fs: d.fs.as_deref(),
+                constants: &constants,
+                ..d.rest
+            },
+            &borrowed(&d.fold),
+        )
+    }
+}
+
+/// Pipelines to make together.
+#[derive(Default)]
+pub(super) struct Batch<'a> {
+    jobs: RefCell<Vec<Job<'a>>>,
+}
+
+impl<'a> Batch<'a> {
+    pub(super) fn add(&self, module: &'a wgpu::ShaderModule, layout: &'a wgpu::PipelineLayout, d: PipeDesc<'_>) -> Slot {
+        let mut jobs = self.jobs.borrow_mut();
+        jobs.push(Job {
+            module,
+            fragment: None,
+            layout,
+            desc: Owned::new(d),
+        });
+        Slot(jobs.len() - 1)
+    }
+
+    /// A pipeline already described, made again with `fold` as constants of
+    /// its fragment stage (pipeline_fold.rs). `fragment`: that stage's
+    /// module when it has one made for these very constants
+    /// (`shader_prune::folded_module`), `module` otherwise.
+    pub(super) fn add_folded(
+        &self,
+        module: &'a wgpu::ShaderModule,
+        fragment: Option<&'a wgpu::ShaderModule>,
+        layout: &'a wgpu::PipelineLayout,
+        desc: &Owned,
+        fold: &[(&str, f64)],
+    ) -> Slot {
+        let mut jobs = self.jobs.borrow_mut();
+        jobs.push(Job {
+            module,
+            fragment,
+            layout,
+            desc: Owned {
+                // (named apart from the generic one: pipeline_fold.rs
+                // `note_gpu_error`)
+                label: super::pipeline_fold::folded_label(&desc.label),
+                fold: fold.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect(),
+                ..desc.clone()
+            },
+        });
+        Slot(jobs.len() - 1)
+    }
+
+    /// Every pipeline made, on up to [`MAX_WORKERS`] threads; those no
+    /// worker could take (none could start) on this one.
+    pub(super) fn run(self, device: &wgpu::Device) -> Done {
+        let jobs = self.jobs.into_inner();
+        let started = Instant::now();
+        let made: Vec<OnceLock<wgpu::RenderPipeline>> = jobs.iter().map(|_| OnceLock::new()).collect();
+        let workers = std::thread::available_parallelism()
+            .map_or(4, std::num::NonZero::get)
+            .min(MAX_WORKERS)
+            .min(jobs.len());
+        let parent = crate::gpu_alloc::enclosing();
+        // the workers take this thread's cache, its scope's on a renderer's
+        // pipeline worker (pipeline_cache::enter)
+        let cache = crate::pipeline_cache::capture(device);
+        let order = order(&jobs.iter().map(Job::key).collect::<Vec<_>>());
+        let next = AtomicUsize::new(0);
+        let mut ran = 0;
+        std::thread::scope(|s| {
+            for n in 0..workers {
+                let (jobs, made, order, next, parent, cache) = (&jobs, &made, &order, &next, parent.as_deref(), &cache);
+                let spawned = std::thread::Builder::new()
+                    .name(format!("aurora-pipelines-{n}"))
+                    .spawn_scoped(s, move || {
+                        let _cache = crate::pipeline_cache::enter(cache);
+                        crate::gpu_alloc::on_worker(device, parent, || {
+                            while let Some(&i) = order.get(next.fetch_add(1, Ordering::Relaxed)) {
+                                let (job, slot) = (&jobs[i], &made[i]);
+                                let _ = slot.set(job.make(device));
+                            }
+                        });
+                    });
+                match spawned {
+                    Ok(_) => ran += 1,
+                    Err(e) => {
+                        log::warn!("pipelines: cannot start worker {n}: {e}");
+                        break;
+                    }
+                }
+            }
+        });
+        for (job, slot) in jobs.iter().zip(&made) {
+            if slot.get().is_none() {
+                let _ = slot.set(job.make(device));
+            }
+        }
+        log::info!(
+            "pipelines: {} made on {ran} threads in {:.0} ms",
+            jobs.len(),
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+        Done(made.into_iter().map(OnceLock::into_inner).collect())
+    }
+}
+
+/// What a batch made, each taken once by its slot.
+pub(super) struct Done(Vec<Option<wgpu::RenderPipeline>>);
+
+/// A slot, or a value holding slots, turned into what the batch made.
+pub(super) trait Resolve {
+    type Out;
+    fn resolve(self, done: &mut Done) -> Self::Out;
+}
+
+impl Resolve for Slot {
+    type Out = wgpu::RenderPipeline;
+    fn resolve(self, done: &mut Done) -> wgpu::RenderPipeline {
+        done.0[self.0].take().expect("a batch's slot is taken once, after its run")
+    }
+}
+
+impl<T: Resolve, const N: usize> Resolve for [T; N] {
+    type Out = [T::Out; N];
+    fn resolve(self, done: &mut Done) -> Self::Out {
+        self.map(|t| t.resolve(done))
+    }
+}
+
+impl<T: Resolve> Resolve for Option<T> {
+    type Out = Option<T::Out>;
+    fn resolve(self, done: &mut Done) -> Self::Out {
+        self.map(|t| t.resolve(done))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Vb;
+    use super::*;
+
+    #[test]
+    fn a_description_keeps_its_texts_and_constants_once_owned() {
+        // the constants of a closure's temporary, as `blend_pipe` writes them
+        let owned = {
+            let early = true;
+            let constants = [("BLEND_EARLY_DISCARD", if early { 1.0 } else { 0.0 }), ("WATER_CLIP", 2.0)];
+            Owned::new(PipeDesc {
+                label: "blend",
+                vs: "vs_main",
+                fs: Some("fs_blend"),
+                vb: Vb::Mesh,
+                cull: Some(wgpu::Face::Back),
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+                depth_write: false,
+                depth_compare: wgpu::CompareFunction::GreaterEqual,
+                a2c: false,
+                samples: 4,
+                format: Some(wgpu::TextureFormat::Rgba16Float),
+                gbuf: Some(wgpu::TextureFormat::Rgba16Unorm),
+                albedo: false,
+                range: None,
+                depth_format: Some(wgpu::TextureFormat::Depth32Float),
+                depth_bias: Default::default(),
+                constants: &constants,
+                polygon_line: false,
+                unclipped_depth: true,
+            })
+        };
+        assert_eq!(owned.label, "blend");
+        assert_eq!(owned.vs, "vs_main");
+        assert_eq!(owned.fs.as_deref(), Some("fs_blend"));
+        assert_eq!(
+            owned.constants,
+            vec![("BLEND_EARLY_DISCARD".to_owned(), 1.0), ("WATER_CLIP".to_owned(), 2.0)]
+        );
+        // the rest as written
+        assert_eq!(owned.rest.samples, 4);
+        assert_eq!(owned.rest.gbuf, Some(wgpu::TextureFormat::Rgba16Unorm));
+        assert!(owned.rest.unclipped_depth && !owned.rest.depth_write);
+        assert_eq!(owned.rest.cull, Some(wgpu::Face::Back));
+        assert_eq!(owned.rest.format, Some(wgpu::TextureFormat::Rgba16Float));
+        // (no constant of the fragment stage alone unless folded)
+        assert!(owned.fold.is_empty());
+    }
+
+    #[test]
+    fn a_pipeline_of_the_same_shaders_waits_for_the_others() {
+        // two pipelines of the same shaders side by side are one worker's
+        // work and another's wait
+        assert_eq!(order(&["opaque", "opaque", "mask", "mask", "blend"]), [0, 2, 4, 1, 3]);
+        // a third is after the second ones
+        assert_eq!(order(&[1, 1, 1, 2, 2]), [0, 3, 1, 4, 2]);
+        // nothing left out, nothing moved without a reason
+        assert_eq!(order(&[3, 1, 2]), [0, 1, 2]);
+        assert!(order::<u8>(&[]).is_empty());
+    }
+}

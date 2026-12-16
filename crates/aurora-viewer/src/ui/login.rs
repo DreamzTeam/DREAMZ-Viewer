@@ -1,0 +1,2024 @@
+// Original copyright notices of the code this file ports or follows, from the
+// Second Life viewer and Firestorm sources (indra/):
+//   newview/fspanellogin.cpp, newview/fspanellogin.h,
+//   newview/llfloatertos.cpp, newview/llfloatertos.h,
+//   newview/lllogininstance.cpp, newview/lllogininstance.h,
+//   newview/llpanellogin.cpp, newview/llpanellogin.h
+//     Copyright (C) 2010, Linden Research, Inc.
+//     originally LGPL 2.1 only
+// Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
+// Project, Inc. Translated to Rust and modified by the Aurora Viewer
+// contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
+// is distributed here under GPL-3.0-or-later.
+// See NOTICE.md.
+
+//! Login screen: DREAMZ luxury lounge background art (derived from the
+//! owner's own design reference, sides only so no baked-in form), brand
+//! block and the login
+//! card in the middle, version and news panels on the right, community
+//! links at the bottom left. Cards and buttons use the surfaces of the
+//! in-world windows (`widgets::overlay_frame`, `widgets::action_button`);
+//! their blur needs a world behind, the aurora is soft enough without it.
+
+use super::icons::Icons;
+use super::news::LoginInfo;
+use super::widgets::{self, ActionKind};
+use crate::settings::{GridChoice, Settings};
+use crate::theme::Palette;
+use egui::{Color32, Frame, Margin, RichText, Sense, Stroke, TextEdit, Vec2};
+mod camera_limits_notice;
+mod carousel;
+mod chrome;
+mod cover;
+mod credentials_form;
+mod derez;
+mod driver_notice;
+mod fade;
+mod layout;
+pub(crate) mod manager;
+mod manager_drag;
+pub(crate) mod motion;
+pub mod photo_quality_notice;
+pub mod safe_graphics_notice;
+pub(crate) mod software_notice;
+pub mod vr_start_notice;
+
+const REMEMBERED_PASSWORD_MASK: &str = "••••••••••••••••";
+
+#[derive(Default)]
+pub struct LoginForm {
+    pub accounts: Vec<crate::login_accounts::Account>,
+    pub accounts_loaded: bool,
+    pub remember_checked: bool,
+    pub remember_mfa: bool,
+    pub mfa_authorization: Option<crate::credentials::MfaAuthorization>,
+    pub mfa_for: Option<(String, String)>,
+    pub content_height: f32,
+    pub editing: bool,
+    pub adding: bool,
+    pub add_return: Option<(String, String)>,
+    pub places: crate::login_places::Cache,
+    pub managing: bool,
+    pub show_info: bool,
+    pub page: usize,
+    pub selection_shown_for: Option<(String, String)>,
+    pub pending_connect: Option<usize>,
+    pub pending_since: Option<f64>,
+    pub wheel_scroll: f32,
+    pub wheel_time: Option<f64>,
+    pub motion: motion::State,
+    pub manager: manager::State,
+    pub transition: Option<derez::Transition>,
+    pub portraits: std::collections::HashMap<uuid::Uuid, egui::TextureHandle>,
+    pub portrait_rx: Option<crossbeam_channel::Receiver<(uuid::Uuid, egui::ColorImage)>>,
+    pub password: String,
+    /// "Create an account" was pressed: the page the app opens
+    /// (`ui/signup.rs`).
+    pub create_account: Option<super::signup::SignupPage>,
+    /// The sign-up window is open over the form: the keys typed in its page
+    /// reach egui too, so the form's Enter and arrow shortcuts wait.
+    pub signup_open: bool,
+    pub mfa_token: String,
+    pub show_mfa: bool,
+    pub tos_message: Option<String>,
+    pub agree_tos: bool,
+    /// The login server's critical message (reason "critical"), to read
+    /// before the next attempt; `read_critical` is its own acknowledgement,
+    /// apart from the Terms of Service (LLLoginInstance::handleTOSResponse).
+    pub critical_message: Option<String>,
+    pub read_critical: bool,
+    /// The other server the login server sends the login on to
+    /// (`NetEvent::LoginFailed::next_server`), until the next attempt;
+    /// `accept_next_server` is its own checkbox.
+    pub next_server: Option<String>,
+    pub accept_next_server: bool,
+    /// The other servers agreed to for this account and grid, named in
+    /// every attempt (`LoginRequest::accepted_next_servers`).
+    pub accepted_next_servers: Vec<String>,
+    /// The login server the login would reach over plain http
+    /// (`NetEvent::LoginFailed::unencrypted_server`), until the next
+    /// attempt; `accept_unencrypted` is its own checkbox.
+    pub unencrypted_server: Option<String>,
+    pub accept_unencrypted: bool,
+    /// The plain http servers agreed to since the viewer started; the app
+    /// keeps them in `Settings::unencrypted_logins` outside demo mode.
+    pub accepted_unencrypted: Vec<String>,
+    pub error: Option<String>,
+    /// The session ended with its region's restart: the login button reads
+    /// "Reconnect" (region_restart.rs).
+    pub reconnect: bool,
+    pub busy: bool,
+    /// A visible reason keeps the button and all login paths disabled together.
+    pub block_reason: Option<&'static str>,
+    /// Password shown in clear (eye button).
+    pub show_password: bool,
+    /// The first field to fill already has the keyboard focus (set again
+    /// when the login screen comes back).
+    pub focused: bool,
+    /// Remembered login hash for the shown user (never displayed).
+    pub stored: Option<String>,
+    /// Grid and user name `stored` was read for.
+    pub stored_for: Option<(String, String)>,
+    /// A place given from outside (command line, a link of a web page):
+    /// where the next login starts, whatever the account's choice, shown in
+    /// the start menus (FSPanelLogin::onUpdateStartSLURL). Not saved.
+    pub start_slurl: Option<crate::slurl::Location>,
+    /// Every account's favourite landmarks, written by the sessions
+    /// (`login_favorites.rs`), offered in the start menus.
+    pub favorites: crate::login_favorites::Store,
+    /// The favourite chosen in an account's start menu: where that
+    /// account's next login starts. Not saved, like the Legacy Viewer's
+    /// start combo (only Home and Last are kept as LoginLocation).
+    pub start_favorite: Option<(crate::login_favorites::Key, uuid::Uuid)>,
+    /// The graphics driver is out of date (`gpu_driver::check`), and the
+    /// user has not dismissed the warning for this driver.
+    pub driver_notice: Option<crate::gpu_driver::Notice>,
+    /// A software renderer draws in place of a graphics card
+    /// (`software_notice.rs`), until the user dismisses it this session.
+    pub software_notice: Option<aurora_render::adapter_choice::Software>,
+    /// The safe graphics offered after the GPU stopped answering, or the
+    /// way back from them (`app/safe_graphics.rs`).
+    pub safe_graphics: Option<safe_graphics_notice::SafeGraphics>,
+    /// "Photo quality" was switched off after the last session crashed with
+    /// it on (`app/snapshot.rs`, `photo_quality_at_start`).
+    pub photo_quality_off: bool,
+    /// This start opened without VR: the last one ended while the VR
+    /// runtime opened the graphics card (`app/vr_start.rs`).
+    pub vr_start_off: bool,
+    /// The camera's limits went back on with the settings' version 33
+    /// (`Settings::camera_limits_restored`).
+    pub camera_limits_restored: bool,
+}
+
+impl LoginForm {
+    /// Another account or grid: no other login server is agreed to any more,
+    /// and the unencrypted login step of the previous one goes (the servers
+    /// agreed to over plain http stay agreed to).
+    pub fn forget_next_server(&mut self) {
+        self.next_server = None;
+        self.accept_next_server = false;
+        self.accepted_next_servers.clear();
+        self.unencrypted_server = None;
+        self.accept_unencrypted = false;
+    }
+}
+
+#[derive(Default)]
+pub enum LoginAction {
+    ReportBug,
+    /// The bug button's right click, as in the top bar.
+    CopyVersion,
+    /// "Ignore for this driver" on the out of date driver warning.
+    DismissDriverNotice,
+    /// "Got it" on the software renderer card.
+    DismissSoftwareNotice,
+    /// A button of the safe graphics card.
+    SafeGraphics(safe_graphics_notice::Choice),
+    /// A button of the photo quality card: turned back on (true) or read.
+    PhotoQualityOff(bool),
+    /// A button of the VR start card: VR set up at startup again (true) or
+    /// read.
+    VrStartOff(bool),
+    /// A button of the camera limits card: the camera preferences (true) or
+    /// read.
+    CameraLimits(bool),
+    #[default]
+    None,
+    Login,
+    Quit,
+    CheckUpdates,
+    /// The cogwheel: the preferences window over the login screen.
+    Preferences,
+    /// The accessibility button beside it: the preferences on their
+    /// Accessibility page.
+    Accessibility,
+}
+
+/// "Second Life client · Rust · <graphics API>" under the name (login
+/// screen, its carousel, About), with the API this build draws with.
+pub(crate) fn client_tagline() -> &'static str {
+    if cfg!(target_os = "macos") {
+        aurora_i18n::tr!("ui-login-second-life-client-rust-metal")
+    } else {
+        aurora_i18n::tr!("ui-login-second-life-client-rust-vulkan")
+    }
+}
+
+/// The Terms of Service page of Linden Lab's grids (the `real_url` of
+/// LLFloaterTOS, floater_tos.xml).
+const SECOND_LIFE_TERMS: &str = "https://secondlife.com/app/tos/";
+
+/// The page of the Terms of Service a login asks to accept: the first web
+/// address of the login server's `message` (an OpenSim grid names its page
+/// there, LLFloaterTOS::postBuild), else Linden Lab's page on their grids.
+pub(crate) fn terms_url(message: &str, login_uri: &str) -> Option<String> {
+    let named = message.split_whitespace().find_map(|word| {
+        let word = word.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | '[' | ']' | '"' | '\'' | ',' | ';' | '.'));
+        let url = reqwest::Url::parse(word).ok()?;
+        matches!(url.scheme(), "http" | "https").then(|| String::from(url))
+    });
+    named.or_else(|| aurora_net::login::is_linden_login(login_uri).then(|| SECOND_LIFE_TERMS.to_owned()))
+}
+
+/// The link to the Terms of Service page, opened in the browser.
+pub(crate) fn terms_link(ui: &mut egui::Ui, p: &Palette, url: &str) {
+    let label = aurora_i18n::tr!("ui-login-terms-of-service-read");
+    let size = Vec2::new(ui.available_width(), 28.0);
+    if widgets::action_button(ui, p, "external-link-filled", label, ActionKind::Flat, size)
+        .on_hover_text(url)
+        .clicked()
+    {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+    }
+}
+
+/// "Create an account" (LLPanelLogin::onClickSignUp, FSPanelLogin::
+/// onClickNewAccount): Second Life's sign-up page, or the grid's own
+/// registration page, in the sign-up window; hidden on a grid that has none.
+/// `size`: its room (a width of 0 fits the label).
+pub(crate) fn create_account_button(ui: &mut egui::Ui, p: &Palette, settings: &Settings, form: &mut LoginForm, size: Vec2) {
+    let Some(page) = super::signup::signup_page(settings) else {
+        return;
+    };
+    let hint = match &page {
+        super::signup::SignupPage::SecondLife => aurora_i18n::tr!("ui-login-create-account-hint").to_owned(),
+        super::signup::SignupPage::Grid(url) => url.clone(),
+    };
+    if widgets::action_button(
+        ui,
+        p,
+        "user-plus",
+        aurora_i18n::tr!("ui-login-create-account"),
+        ActionKind::Flat,
+        size,
+    )
+    .on_hover_text(hint)
+    .clicked()
+    {
+        form.create_account = Some(page);
+    }
+}
+
+/// The new account the sign-up page created, in the login form, as
+/// LLPanelLogin::setCredentialFields does: its name and password, with
+/// "Remember me" and "Remember password" on. On the account cards, the
+/// "Add an account" form opens for it. The form then reads as typed: the
+/// password is not saved before a login, like any typed one.
+pub fn fill_from_signup(settings: &mut Settings, form: &mut LoginForm, username: String, password: String) {
+    if form.accounts_loaded && !form.accounts.is_empty() && !form.adding {
+        carousel::begin_adding(settings, form);
+    }
+    settings.username = username;
+    settings.remember_username = true;
+    settings.remember_password = true;
+    form.password = password;
+    form.show_password = false;
+    // the name and password arrive together: the remembered one of another
+    // name must not clear the password given here (`sync_remembered_password`)
+    form.stored = None;
+    form.stored_for = Some((settings.login_uri(), settings.username.trim().to_lowercase()));
+    form.show_mfa = false;
+    form.mfa_token.clear();
+    form.error = None;
+    form.tos_message = None;
+    form.agree_tos = false;
+    form.critical_message = None;
+    form.read_critical = false;
+    form.forget_next_server();
+    // the login button takes the keyboard
+    form.focused = false;
+}
+
+/// DREAMZ login background art, decoded once (the owner's design
+/// reference, cropped to the lounge/waterfront sides with a dark centre
+/// for the real glass login card; modified 2026-12-15).
+fn login_bg_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique("dreamz_login_bg");
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(t);
+    }
+    static BYTES: &[u8] = include_bytes!("../../../../assets/branding/dreamz-login-bg.jpg");
+    let img = image::load_from_memory(BYTES).ok()?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let tex = ctx.load_texture(
+        "dreamz_login_bg",
+        egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw()),
+        egui::TextureOptions::LINEAR,
+    );
+    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
+    Some(tex)
+}
+
+/// Luxury lounge background (also behind the loading screens without a
+/// last view), with the animated glow/snow kept subtle over it.
+pub fn draw_background(ui: &egui::Ui, p: &Palette) {
+    let ctx = ui.ctx();
+    let rect = ctx.content_rect();
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    if let Some(tex) = login_bg_texture(ctx) {
+        // cover-crop the art to the window
+        let [tw, th] = tex.size();
+        let (ta, ra) = (tw as f32 / th.max(1) as f32, rect.width() / rect.height().max(1.0));
+        let uv = if ta > ra {
+            let k = ra / ta;
+            egui::Rect::from_min_max(egui::pos2(0.5 - k * 0.5, 0.0), egui::pos2(0.5 + k * 0.5, 1.0))
+        } else {
+            let k = ta / ra;
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.5 - k * 0.5), egui::pos2(1.0, 0.5 + k * 0.5))
+        };
+        painter.image(tex.id(), rect, uv, Color32::WHITE);
+        // darken the centre so the glass card and text stay readable
+        let n = p.navy;
+        painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(n.r(), n.g(), n.b(), 70));
+    } else {
+        let t = ctx.input(|i| i.time) as f32;
+        super::aurora_bg::paint(&painter, p, rect, t, 1.0, super::aurora_bg::snow::amount(ctx));
+        ctx.request_repaint_after(std::time::Duration::from_millis(33));
+    }
+}
+
+fn img(ui: &egui::Ui, icons: &Icons, name: &str, rect: egui::Rect, tint: Color32) {
+    if let Some(t) = icons.get(name) {
+        ui.painter().image(
+            t.id(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            tint,
+        );
+    }
+}
+
+/// Text field with a leading icon (and an optional eye toggle for passwords).
+#[allow(clippy::too_many_arguments)]
+fn field(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    icons: &Icons,
+    id: &str,
+    icon: &str,
+    hint: &str,
+    text: &mut String,
+    password: Option<&mut bool>,
+) -> egui::Response {
+    // Only the username and editable grid match ASCII-restricted combo
+    // editors in panel_login.xml/panel_fs_login.xml. Passwords, MFA, region
+    // locations and the account search retain their independent policies.
+    let restriction = matches!(id, "login_user" | "new_account_user" | "login_grid").then_some(widgets::TextPolicy::Ascii);
+    let id = egui::Id::unique(id);
+    let focused = ui.memory(|m| m.has_focus(id));
+    let stroke = if focused {
+        Stroke::new(1.0, p.violet)
+    } else {
+        Stroke::new(1.0, p.muted_dim.gamma_multiply(0.65))
+    };
+    Frame::new()
+        .fill(p.field)
+        .stroke(stroke)
+        .corner_radius(ui.visuals().widgets.inactive.corner_radius)
+        .inner_margin(Margin::symmetric(10, 7))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                img(ui, icons, icon, r, if focused { p.violet_light } else { p.muted });
+                let eye_w = if password.is_some() { 26.0 } else { 0.0 };
+                let w = ui.available_width() - eye_w;
+                let remembered = password.is_some() && text.is_empty() && !hint.is_empty();
+                if remembered {
+                    // The saved-password marker should look filled, not like a placeholder.
+                    ui.visuals_mut().weak_text_color = Some(p.ink);
+                }
+                let hidden = remembered || password.as_deref().is_some_and(|show| !*show);
+                // Interactivity comes from the disabled UI and TextEdit.
+                // Keep this form's explicit ink color while it is disabled.
+                let resp = widgets::text_field_with_policy(ui, true, text, restriction, |b, ui| {
+                    TextEdit::singleline(b)
+                        .id(id)
+                        .interactive(ui.is_enabled())
+                        .frame(
+                            egui::Frame::NONE
+                                .inner_margin(crate::ui::widgets::field_text_margin(ui.ctx(), &egui::FontId::proportional(14.0))),
+                        )
+                        .password(hidden)
+                        .hint_text(RichText::new(hint).color(p.muted_dim))
+                        .font(egui::FontId::proportional(14.0))
+                        .text_color(p.ink)
+                        .desired_width(w)
+                });
+                if let Some(show) = password {
+                    let (r, eye) = ui.allocate_exact_size(Vec2::splat(18.0), if remembered { Sense::hover() } else { Sense::click() });
+                    let col = if !remembered && eye.hovered() { p.ink } else { p.muted };
+                    img(ui, icons, if *show && !remembered { "eye-off" } else { "eye-filled" }, r, col);
+                    let tip = if remembered {
+                        aurora_i18n::tr!("ui-login-password-remembered-enter-a-new-one-to-replace-it")
+                    } else if *show {
+                        aurora_i18n::tr!("ui-login-hide")
+                    } else {
+                        aurora_i18n::tr!("common-show")
+                    };
+                    if eye.on_hover_text(tip).clicked() && !remembered {
+                        *show = !*show;
+                    }
+                }
+                resp
+            })
+            .inner
+        })
+        .inner
+}
+
+/// Where "Remember password" keeps the login hash on this system.
+fn remember_password_hint() -> &'static str {
+    if cfg!(windows) {
+        aurora_i18n::tr!("ui-login-stored-in-windows-credential-manager-as-the-hash-sent")
+    } else if cfg!(target_os = "macos") {
+        aurora_i18n::tr!("ui-login-stored-in-the-macos-keychain-as-the-hash-sent")
+    } else {
+        aurora_i18n::tr!("ui-login-stored-in-the-secret-service-as-the-hash-sent")
+    }
+}
+
+fn caption(ui: &mut egui::Ui, p: &Palette, text: &str) {
+    ui.label(RichText::new(text).size(11.5).color(p.muted));
+    ui.add_space(-2.0);
+}
+
+/// The favourites of one account's start menu and the one chosen (its
+/// item), as FSPanelLogin::addFavoritesToStartLocation adds them after
+/// Last, Home and the typed region.
+pub(super) struct StartFavorites<'a> {
+    pub list: &'a [crate::login_favorites::Favorite],
+    pub chosen: Option<uuid::Uuid>,
+}
+
+impl<'a> StartFavorites<'a> {
+    #[cfg(test)]
+    pub fn none() -> Self {
+        StartFavorites { list: &[], chosen: None }
+    }
+
+    /// The account `key`'s favourites, and its choice in `slot`.
+    pub fn of(
+        store: &'a crate::login_favorites::Store,
+        slot: &Option<(crate::login_favorites::Key, uuid::Uuid)>,
+        key: &crate::login_favorites::Key,
+    ) -> Self {
+        StartFavorites {
+            list: store.favorites(key),
+            chosen: slot.as_ref().filter(|(k, _)| k == key).map(|(_, id)| *id),
+        }
+    }
+
+    /// Keep in `slot` a choice made in the account `key`'s menu; another
+    /// account's choice stays until this one changes.
+    pub fn keep(&self, slot: &mut Option<(crate::login_favorites::Key, uuid::Uuid)>, key: crate::login_favorites::Key) {
+        let before = slot.as_ref().filter(|(k, _)| *k == key).map(|(_, id)| *id);
+        if before != self.chosen {
+            *slot = self.chosen.map(|id| (key, id));
+        }
+    }
+
+    /// The chosen favourite, while the account still has it.
+    pub fn chosen(&self) -> Option<&crate::login_favorites::Favorite> {
+        self.chosen.and_then(|id| self.list.iter().find(|f| f.item == id))
+    }
+}
+
+/// "Region, x, y, z" under a favourite of the start menu.
+fn favorite_place(favorite: &crate::login_favorites::Favorite) -> String {
+    let [x, y, z] = favorite.pos;
+    format!("{} ({}, {}, {})", favorite.region, x.round(), y.round(), z.round())
+}
+
+/// AURORA_DEMO_LOGIN_FAVORITES=open: the first start menu with favourites
+/// (the combo `salt` of `ui`) opens once, after the login screen's first
+/// frames, for captures.
+pub(super) fn demo_open_start_menu(ui: &egui::Ui, salt: &str, favorites: &StartFavorites) {
+    static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !favorites.list.is_empty()
+        && crate::login_favorites::demo() == Some(crate::login_favorites::Demo::Open)
+        && ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT) >= 30
+        && !OPENED.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        egui::Popup::open_id(ui.ctx(), ui.make_persistent_id(egui::IdSalt::new(salt)).with("popup"));
+    }
+}
+
+/// An icon in place of a menu's label, on the account cards (the human's
+/// choice, 2026-12-06): drawn before the chosen entry, the label itself told
+/// on hover and to screen readers.
+pub(crate) struct MenuLead {
+    icon: Option<egui::Image<'static>>,
+    name: &'static str,
+}
+
+impl MenuLead {
+    /// The `icon` of `icons` at the height of the menu's text, muted like the
+    /// card's other marks, for the menu called `name`.
+    pub(crate) fn new(ui: &egui::Ui, p: &Palette, icons: &Icons, icon: &str, name: &'static str) -> Self {
+        let side = ui.text_style_height(&egui::TextStyle::Button);
+        let icon = icons
+            .get(icon)
+            .map(|texture| egui::Image::new((texture.id(), Vec2::splat(side))).tint(p.muted));
+        Self { icon, name }
+    }
+
+    /// `combo` showing `selected` after the icon.
+    pub(crate) fn selected_text<'a>(lead: Option<&Self>, combo: egui::ComboBox<'a>, selected: String) -> egui::ComboBox<'a> {
+        match lead.and_then(|lead| lead.icon.clone()) {
+            Some(icon) => combo.selected_text((icon, selected)),
+            None => combo.selected_text(selected),
+        }
+    }
+
+    /// Names the menu of `response` on hover, with `detail` (the entry its
+    /// narrow button cuts short) under it, and for screen readers.
+    pub(crate) fn name(&self, ui: &egui::Ui, response: egui::Response, detail: Option<String>) -> egui::Response {
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(self.name));
+        let hint = match detail {
+            Some(detail) => format!("{}\n{detail}", self.name),
+            None => self.name.to_owned(),
+        };
+        response.on_hover_text(hint)
+    }
+}
+
+/// The start location menu: last location, home or a region, then the
+/// account's favourite landmarks; a place given from outside (`slurl`)
+/// comes first and stays chosen until another entry is, as the Legacy
+/// Viewer's location combo shows the start SLURL
+/// (FSPanelLogin::onUpdateStartSLURL). The account cards name it with an
+/// icon (`lead`) instead of a label beside it.
+pub(super) fn start_menu(
+    ui: &mut egui::Ui,
+    combo: egui::ComboBox,
+    start: &mut String,
+    slurl: &mut Option<crate::slurl::Location>,
+    favorites: &mut StartFavorites,
+    lead: Option<&MenuLead>,
+) {
+    let place = slurl.as_ref().map(crate::external_url::place_label);
+    let chosen = favorites.chosen().cloned();
+    let selected = match (&place, &chosen, start.as_str()) {
+        (Some(place), ..) => place.clone(),
+        (None, Some(favorite), _) => favorite.name.clone(),
+        (None, None, "home") => aurora_i18n::tr!("common-home").to_owned(),
+        (None, None, "region") => aurora_i18n::tr!("ui-login-region").to_owned(),
+        _ => aurora_i18n::tr!("ui-login-last-location").to_owned(),
+    };
+    // the favourites unfold over up to half the screen before scrolling
+    let combo = if favorites.list.is_empty() {
+        combo
+    } else {
+        combo.height(ui.spacing().combo_height.max(ui.ctx().content_rect().height() * 0.5))
+    };
+    let shown = MenuLead::selected_text(lead, combo, selected).show_ui(ui, |ui| {
+        if let Some(place) = &place {
+            let _ = ui.selectable_label(true, place);
+        }
+        let usual = place.is_none() && chosen.is_none();
+        for (value, text) in [
+            ("last", aurora_i18n::tr!("ui-login-last-location")),
+            ("home", aurora_i18n::tr!("common-home")),
+            ("region", aurora_i18n::tr!("ui-login-region")),
+        ] {
+            if ui.selectable_label(usual && start == value, text).clicked() {
+                *start = value.into();
+                *slurl = None;
+                favorites.chosen = None;
+            }
+        }
+        if !favorites.list.is_empty() {
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new(aurora_i18n::tr!("ui-login-favorites")).size(11.5).weak());
+        }
+        for favorite in favorites.list {
+            let on = place.is_none() && chosen.as_ref().is_some_and(|c| c.item == favorite.item);
+            if ui
+                .selectable_label(on, &favorite.name)
+                .on_hover_text(favorite_place(favorite))
+                .clicked()
+            {
+                favorites.chosen = Some(favorite.item);
+                *slurl = None;
+            }
+        }
+    });
+    // a card's narrow menu cuts the place short
+    let detail = place.or_else(|| {
+        chosen
+            .as_ref()
+            .map(|favorite| format!("{}\n{}", favorite.name, favorite_place(favorite)))
+    });
+    match (lead, detail) {
+        (Some(lead), detail) => {
+            lead.name(ui, shown.response, detail);
+        }
+        (None, Some(detail)) => {
+            shown.response.on_hover_text(detail);
+        }
+        (None, None) => {}
+    }
+}
+
+/// Height of the buttons along the bottom of the screen.
+const BAR_BUTTON: f32 = 30.0;
+/// From the bottom of the screen to these buttons.
+const BAR_MARGIN: f32 = 28.0;
+/// Kept free between the cards and the line of these buttons, and between
+/// the brand and the top of the window.
+const BAR_GAP: f32 = 10.0;
+/// The brand and the login card stand a little above the middle.
+const CENTER_OFFSET: f32 = -10.0;
+/// Side of the logo over the login card, and what is left of it in a window
+/// too low for the whole block.
+const LOGO: f32 = 150.0;
+const LOGO_MIN: f32 = 64.0;
+
+/// Community link with its icon and name; `url` empty = not configured.
+fn link_button(ui: &mut egui::Ui, p: &Palette, icon: &str, name: &str, url: &str) {
+    let enabled = !url.is_empty();
+    let resp = ui
+        .add_enabled_ui(enabled, |ui| {
+            widgets::action_button(ui, p, icon, name, ActionKind::Flat, Vec2::new(0.0, BAR_BUTTON))
+        })
+        .inner;
+    let resp = resp
+        .on_hover_text(url)
+        .on_disabled_hover_text(aurora_i18n::tr!("ui-login-pending-link", name = name.to_string()));
+    if resp.clicked() && enabled {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+    }
+}
+
+/// A strip whose color runs through `stops` (position 0..1, color) from left
+/// to right.
+pub(crate) fn strip(r: egui::Rect, stops: &[(f32, Color32)]) -> egui::Shape {
+    let mut mesh = egui::Mesh::default();
+    for (at, color) in stops {
+        let x = egui::lerp(r.left()..=r.right(), *at);
+        mesh.colored_vertex(egui::pos2(x, r.top()), *color);
+        mesh.colored_vertex(egui::pos2(x, r.bottom()), *color);
+    }
+    for i in 0..stops.len().saturating_sub(1) as u32 {
+        let n = i * 2;
+        mesh.add_triangle(n, n + 2, n + 1);
+        mesh.add_triangle(n + 1, n + 2, n + 3);
+    }
+    egui::Shape::mesh(mesh)
+}
+
+/// Card of the login screen: a pane of frosted glass. Under the tint of the
+/// in-world windows it shows the sky behind it out of focus
+/// (`aurora_bg::frosted`) and two lights of the aurora, which also spill
+/// around the card; its top edge catches the light, and the card the screen
+/// is for (`accent`) wears the brand line. An opaque skin (panel_alpha =
+/// 255) keeps its plain surface.
+fn card<R>(ui: &mut egui::Ui, p: &Palette, margin: i8, accent: bool, body: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    card_hover(ui, p, margin, accent, 0.0, body)
+}
+
+fn card_hover<R>(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    margin: i8,
+    accent: bool,
+    hover: f32,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    glass_card(ui, p, margin, accent, hover, None, body)
+}
+
+/// A card edged in the caution colour: a warning about the machine itself
+/// (`driver_notice.rs`).
+fn card_caution<R>(ui: &mut egui::Ui, p: &Palette, margin: i8, body: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    glass_card(ui, p, margin, false, 0.0, Some(p.amber), body)
+}
+
+fn glass_card<R>(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    margin: i8,
+    accent: bool,
+    hover: f32,
+    edge: Option<Color32>,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let behind = (ui.painter().clone(), ui.painter().add(egui::Shape::Noop));
+    let mut pane = None;
+    let mut frame = widgets::overlay_frame(ui.ctx(), p);
+    frame.stroke.color = edge.unwrap_or_else(|| frame.stroke.color.lerp_to_gamma(p.violet_pale, hover * 0.7));
+    let response = frame.inner_margin(Margin::same(margin)).show(ui, |ui| {
+        pane = Some((ui.painter().clone(), ui.painter().add(egui::Shape::Noop)));
+        body(ui)
+    });
+    if let Some((painter, slot)) = pane.filter(|_| p.panel_alpha < 255) {
+        let ctx = ui.ctx();
+        let outer = response.response.rect;
+        // inside the border of the frame
+        let rect = outer.shrink(1.0);
+        let strength = if accent { 1.0 } else { 0.6 } + hover * 0.45;
+        let lights = vec![
+            super::aurora_bg::radial_glow_shape(
+                outer.left_top() + Vec2::new(outer.width() * 0.18, outer.height() * 0.12),
+                outer.width() * 0.95,
+                p.violet,
+                0.24 * strength,
+            ),
+            super::aurora_bg::radial_glow_shape(
+                outer.right_bottom() - Vec2::new(outer.width() * 0.12, outer.height() * 0.14),
+                outer.width() * 0.8,
+                p.teal,
+                0.13 * strength,
+            ),
+        ];
+        // The spill fades out on its own: clipped to the card's area (the
+        // sidebar's column), it ended in a straight edge above the cards.
+        // `set_clip_rect`, not `with_clip_rect`, which only narrows the clip.
+        let mut spill = behind.0;
+        spill.set_clip_rect(ctx.content_rect());
+        spill.set(behind.1, egui::Shape::Vec(lights.clone()));
+        let mut shapes = super::aurora_bg::frosted_pane(
+            p,
+            ctx.content_rect(),
+            ctx.input(|i| i.time) as f32,
+            rect,
+            lights,
+            super::aurora_bg::snow::amount(ctx),
+        );
+        let top = |height: f32| egui::Rect::from_min_size(rect.min, Vec2::new(rect.width(), height));
+        if accent {
+            shapes.push(strip(top(2.0), &[(0.0, p.violet), (1.0, p.teal)]));
+        } else {
+            let lit = p.ink.gamma_multiply(0.30);
+            shapes.push(strip(
+                top(1.0),
+                &[(0.0, Color32::TRANSPARENT), (0.3, lit), (1.0, Color32::TRANSPARENT)],
+            ));
+        }
+        painter
+            .with_clip_rect(rect.intersect(painter.clip_rect()))
+            .set(slot, egui::Shape::Vec(shapes));
+    }
+    response
+}
+
+/// Side of the mark after the title of a news that opens a link.
+const LINK_MARK: f32 = 13.0;
+
+/// Most news the feed beside the cards shows: "All news" opens the rest.
+const FEED_ITEMS: usize = 3;
+
+/// A text of the news feed, wrapped to `width` on at most `rows` rows, the
+/// last one cut with an ellipsis.
+fn feed_text(ui: &egui::Ui, text: RichText, width: f32, rows: usize) -> std::sync::Arc<egui::Galley> {
+    let job = egui::WidgetText::from(text).into_layout_job(ui.style(), egui::TextStyle::Body.into(), egui::Align::Min);
+    let mut job = std::sync::Arc::unwrap_or_clone(job);
+    job.wrap = egui::text::TextWrapping {
+        max_width: width.max(1.0),
+        max_rows: rows,
+        break_anywhere: false,
+        overflow_character: Some('…'),
+    };
+    ui.painter().layout_job(job)
+}
+
+/// The news beside the account cards, as a light feed standing on the sky
+/// rather than a card (the human's choice, 2026-12-05): a header, then the
+/// newest news, each behind a thin line (the newest in the brand colour)
+/// with its date, its title and the start of its summary, as many as
+/// `height` holds and at most `FEED_ITEMS`; then "All news", which opens
+/// them all with their whole summaries (`news_panel`, in a dialog). Returns
+/// true when "All news" was clicked.
+fn news_feed(ui: &mut egui::Ui, p: &Palette, icons: &Icons, info: &LoginInfo, height: f32) -> bool {
+    const INDENT: f32 = 12.0;
+    const GAP: f32 = 14.0;
+    const ALL_HEIGHT: f32 = 22.0;
+    let top = ui.cursor().top();
+    let width = ui.available_width();
+    widgets::section_header(ui, p, "article-filled", aurora_i18n::tr!("ui-login-news"));
+    let spacing = ui.spacing().item_spacing.y;
+    let limit = top + height - ALL_HEIGHT - GAP;
+    for (i, n) in info.news.iter().take(FEED_ITEMS).enumerate() {
+        let has_url = !n.url.is_empty();
+        let room = (width - INDENT - if has_url { LINK_MARK + 4.0 } else { 0.0 }).max(1.0);
+        let date = (!n.date.is_empty()).then(|| feed_text(ui, RichText::new(&n.date).size(11.0).color(p.muted_dim), room, 1));
+        let title = feed_text(ui, RichText::new(&n.title).size(14.0).strong().color(p.ink), room, 2);
+        let summary =
+            (!n.summary.is_empty()).then(|| feed_text(ui, RichText::new(&n.summary).size(12.5).color(p.muted), width - INDENT, 2));
+        let item = date.as_ref().map_or(0.0, |g| g.size().y + 2.0) + title.size().y + summary.as_ref().map_or(0.0, |g| g.size().y + 2.0);
+        // the first news always shows; the others only whole
+        if i > 0 && ui.cursor().top() + item > limit {
+            break;
+        }
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, item), if has_url { Sense::click() } else { Sense::hover() });
+        let hovered = has_url && response.hovered();
+        let line = match (i, hovered) {
+            (_, true) => p.violet_light,
+            (0, false) => p.violet,
+            _ => p.muted_dim.gamma_multiply(0.6),
+        };
+        ui.painter().vline(rect.left() + 1.0, rect.y_range(), egui::Stroke::new(2.0, line));
+        let left = rect.left() + INDENT;
+        let mut y = rect.top();
+        if let Some(date) = date {
+            y += date.size().y + 2.0;
+            ui.painter().galley(egui::pos2(left, rect.top()), date, p.muted_dim);
+        }
+        if has_url {
+            let first_row = title.rows.first().map_or(title.size().y, |row| row.rect().height());
+            let mark = egui::Rect::from_min_size(
+                egui::pos2(left + title.size().x + 4.0, y + (first_row - LINK_MARK) / 2.0),
+                Vec2::splat(LINK_MARK),
+            );
+            img(ui, icons, "external-link-filled", mark, if hovered { p.ink } else { p.muted });
+        }
+        let title_height = title.size().y;
+        ui.painter().galley(egui::pos2(left, y), title, p.ink);
+        if let Some(summary) = summary {
+            ui.painter().galley(egui::pos2(left, y + title_height + 2.0), summary, p.muted);
+        }
+        if hovered {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if has_url && response.clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(&n.url));
+        }
+        ui.add_space((GAP - spacing).max(0.0));
+    }
+    if info.news.is_empty() {
+        return false;
+    }
+    let text = feed_text(
+        ui,
+        RichText::new(aurora_i18n::tr!("login-news-all")).size(12.5).color(p.violet_pale),
+        width - LINK_MARK - 4.0,
+        1,
+    );
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ALL_HEIGHT), Sense::click());
+    let color = if response.hovered() { p.ink } else { p.violet_pale };
+    let at = widgets::row_text_origin(ui.painter(), &text, rect.left() + INDENT, rect.center().y);
+    let text_width = text.size().x;
+    ui.painter().galley(at, text, color);
+    img(
+        ui,
+        icons,
+        "chevron-right",
+        egui::Rect::from_center_size(
+            egui::pos2(rect.left() + INDENT + text_width + 4.0 + LINK_MARK / 2.0, rect.center().y),
+            Vec2::splat(LINK_MARK),
+        ),
+        color,
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response.clicked()
+}
+
+/// The news reader's widest, and the room it leaves around it.
+const READER_MAX_WIDTH: f32 = 680.0;
+const READER_MAX_HEIGHT: f32 = 640.0;
+const READER_MARGIN: f32 = 64.0;
+/// Under the news, in the reader's window: its frame (18 points and its
+/// line, above and below), the header and the Close button.
+const READER_CHROME: f32 = 2.0 * 19.0 + 40.0 + 48.0;
+
+/// The size of the news reader's text column on this screen: as wide and as
+/// tall as the screen leaves, at most `READER_MAX_WIDTH` by
+/// `READER_MAX_HEIGHT`.
+fn news_reader_size(ctx: &egui::Context) -> Vec2 {
+    let screen = ctx.content_rect().size();
+    Vec2::new(
+        (screen.x - READER_MARGIN).clamp(300.0, READER_MAX_WIDTH),
+        (screen.y - READER_MARGIN - READER_CHROME).clamp(160.0, READER_MAX_HEIGHT),
+    )
+}
+
+/// Every news, to read at ease (the human's request, 2026-12-06): the
+/// window "All news" opens, as wide and as tall as the screen leaves
+/// (`news_reader_size`), the date, a large title and the whole summary of
+/// each, then "Read the article" when it has a page; the list scrolls past
+/// `size.y`.
+fn news_reader(ui: &mut egui::Ui, p: &Palette, icons: &Icons, info: &LoginInfo, size: Vec2) {
+    ui.set_width(size.x);
+    widgets::section_header(ui, p, "article-filled", aurora_i18n::tr!("ui-login-news"));
+    // A scroll area is never taller than the room its `Ui` offers, and a
+    // modal offers the size it had the frame before: offered as is, the
+    // reader could never grow to its news.
+    let room = egui::Rect::from_min_size(ui.cursor().min, size);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("login_news_reader")
+            .max_height(size.y)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                for (i, n) in info.news.iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(8.0);
+                        widgets::divider(ui, p);
+                        ui.add_space(8.0);
+                    }
+                    if !n.date.is_empty() {
+                        ui.label(RichText::new(&n.date).size(12.5).color(p.muted_dim));
+                    }
+                    ui.add(egui::Label::new(RichText::new(&n.title).size(19.0).strong().color(p.ink)).wrap());
+                    if !n.summary.is_empty() {
+                        ui.add(egui::Label::new(RichText::new(&n.summary).size(14.5).color(p.ink)).wrap());
+                    }
+                    if !n.url.is_empty() && read_link(ui, p, icons) {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(&n.url));
+                    }
+                }
+            });
+    });
+}
+
+/// "Read the article ↗" under a news of the reader. True when clicked.
+fn read_link(ui: &mut egui::Ui, p: &Palette, icons: &Icons) -> bool {
+    let label = aurora_i18n::tr!("login-news-read");
+    let font = widgets::control_font(ui, 13.5);
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, p.violet_pale);
+    let text_width = galley.size().x;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(text_width + 5.0 + LINK_MARK, 24.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, label));
+    let color = if response.hovered() { p.ink } else { p.violet_pale };
+    let at = widgets::row_text_origin(ui.painter(), &galley, rect.left(), rect.center().y);
+    ui.painter().galley(at, galley, color);
+    let mark = egui::Rect::from_center_size(
+        egui::pos2(rect.left() + text_width + 5.0 + LINK_MARK / 2.0, rect.center().y),
+        Vec2::splat(LINK_MARK),
+    );
+    img(ui, icons, "external-link-filled", mark, color);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response.clicked()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn show(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    icons: &Icons,
+    logo: Option<&egui::TextureHandle>,
+    settings: &mut Settings,
+    form: &mut LoginForm,
+    info: &LoginInfo,
+    progress: Option<(&str, f32)>,
+) -> LoginAction {
+    if form.accounts_loaded {
+        return carousel::show(ui, p, icons, logo, settings, form, info, progress);
+    }
+    draw_background(ui, p);
+    let mut action = LoginAction::None;
+    let ctx = ui.ctx().clone();
+    let screen = ctx.content_rect();
+    let wide = screen.width() >= 1100.0;
+    let card_w = 380.0f32.min(screen.width() - 32.0);
+
+    // ---- brand + login card (center)
+    let mut login_card = egui::Rect::NOTHING;
+    let area = egui::Id::unique("login_area");
+    // In a low window (1280 × 720) the centred block would reach the line of
+    // buttons along the bottom: the news, as tall as the card, then stood
+    // over the version and Quit. The block moves up by what it needs, and
+    // the logo gives up the height still missing (the height of the block
+    // is the one of the frame before).
+    let buttons_top = screen.bottom() - BAR_MARGIN - BAR_BUTTON;
+    let lowest = buttons_top - BAR_GAP;
+    let logo_drawn = area.with("logo");
+    let last = ctx
+        .memory(|m| m.area_rect(area))
+        .map(|rect| (rect.height(), ctx.data(|d| d.get_temp::<f32>(logo_drawn)).unwrap_or(0.0)));
+    let logo_size = last.map_or(LOGO, |(height, before)| {
+        (lowest - BAR_GAP - (height - before)).clamp(LOGO_MIN, LOGO).round()
+    });
+    let drawn = if logo.is_some() { logo_size } else { 0.0 };
+    let lift = last.map_or(0.0, |(height, before)| {
+        let height = height - before + drawn;
+        let top = screen.center().y + CENTER_OFFSET - height / 2.0;
+        (top + height - lowest).min(top - BAR_GAP).max(0.0)
+    });
+    ctx.data_mut(|d| d.insert_temp(logo_drawn, drawn));
+    egui::Area::new(area)
+        .anchor(egui::Align2::CENTER_CENTER, Vec2::new(0.0, CENTER_OFFSET - lift))
+        .show(&ctx, |ui| {
+            ui.set_width(card_w);
+            ui.vertical_centered(|ui| {
+                if let Some(l) = logo {
+                    let r = ui.add(egui::Image::new(l).fit_to_exact_size(Vec2::splat(logo_size))).rect;
+                    // soft light behind the logo (additive)
+                    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::unique("halo")));
+                    super::aurora_bg::radial_glow(&painter, r.center(), 150.0, p.violet, 0.42);
+                }
+                ui.add_space(2.0);
+                ui.label(RichText::new("Dreamz Viewer").size(34.0).strong().color(p.ink));
+                ui.label(RichText::new(client_tagline()).size(13.0).color(p.violet_pale));
+                ui.add_space(18.0);
+            });
+            login_card = card(ui, p, 24, true, |ui| {
+                ui.set_width(card_w - 48.0);
+                ui.spacing_mut().item_spacing.y = 6.0;
+                let enabled = !form.busy && !super::grids::is_open(&ctx);
+                ui.add_enabled_ui(enabled, |ui| {
+                    ui.label(RichText::new(aurora_i18n::tr!("ui-login-login")).size(18.0).strong().color(p.ink));
+                    ui.add_space(6.0);
+                    caption(ui, p, aurora_i18n::tr!("common-username"));
+                    let user = field(
+                        ui,
+                        p,
+                        icons,
+                        "login_user",
+                        "user-filled",
+                        aurora_i18n::tr!("extra-first-last-or-username"),
+                        &mut settings.username,
+                        None,
+                    );
+                    ui.add_space(4.0);
+                    caption(ui, p, aurora_i18n::tr!("ui-login-password"));
+                    // LLPanelLogin::setFields (indra/newview/llpanellogin.cpp,
+                    // originally LGPL 2.1): show 16 masked filler characters.
+                    // Keep the marker out of the input so login still uses the
+                    // saved hash, and typing replaces it without editing filler.
+                    let hint = if form.stored.is_some() { REMEMBERED_PASSWORD_MASK } else { "" };
+                    let pass = field(
+                        ui,
+                        p,
+                        icons,
+                        "login_pass",
+                        "lock-filled",
+                        hint,
+                        &mut form.password,
+                        Some(&mut form.show_password),
+                    );
+                    let mut mfa = None;
+                    if form.show_mfa {
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(aurora_i18n::tr!("ui-login-authentication-code-2fa"))
+                                .size(11.5)
+                                .color(p.amber),
+                        );
+                        mfa = Some(field(
+                            ui,
+                            p,
+                            icons,
+                            "login_mfa",
+                            "shield-lock-filled",
+                            "000000",
+                            &mut form.mfa_token,
+                            None,
+                        ));
+                        widgets::checkbox(ui, p, &mut form.remember_mfa, aurora_i18n::tr!("login-accounts-remember-mfa"));
+                    }
+
+                    ui.add_space(6.0);
+                    // grid and start location side by side
+                    ui.columns(2, |cols| {
+                        caption(&mut cols[0], p, aurora_i18n::tr!("ui-login-grid"));
+                        let mut uri = settings.login_uri();
+                        super::grids::selector(&mut cols[0], &settings.grids, &mut uri, None);
+                        settings.grid = crate::login_accounts::grid(&uri);
+                        if settings.grid == GridChoice::Custom && !uri.is_empty() {
+                            settings.custom_login_uri = uri;
+                        }
+                        caption(&mut cols[1], p, aurora_i18n::tr!("ui-login-start"));
+                        let width = cols[1].available_width();
+                        let key = crate::login_favorites::key(&settings.login_uri(), &settings.username);
+                        let mut favorites = StartFavorites::of(&form.favorites, &form.start_favorite, &key);
+                        demo_open_start_menu(&cols[1], "start", &favorites);
+                        start_menu(
+                            &mut cols[1],
+                            egui::ComboBox::from_id_salt("start").width(width),
+                            &mut settings.start_location,
+                            &mut form.start_slurl,
+                            &mut favorites,
+                            None,
+                        );
+                        favorites.keep(&mut form.start_favorite, key);
+                    });
+                    let key = crate::login_favorites::key(&settings.login_uri(), &settings.username);
+                    let favorite_chosen = StartFavorites::of(&form.favorites, &form.start_favorite, &key).chosen().is_some();
+                    if settings.grid == GridChoice::Custom {
+                        field(
+                            ui,
+                            p,
+                            icons,
+                            "login_grid",
+                            "world-filled",
+                            "http://grille.exemple:8002/",
+                            &mut settings.custom_login_uri,
+                            None,
+                        );
+                    }
+                    if settings.start_location == "region" && form.start_slurl.is_none() && !favorite_chosen {
+                        field(
+                            ui,
+                            p,
+                            icons,
+                            "login_region",
+                            "map-pin-filled",
+                            aurora_i18n::tr!("ui-login-region-name"),
+                            &mut settings.start_region,
+                            None,
+                        );
+                    }
+                    ui.add_space(2.0);
+                    ui.horizontal(|ui| {
+                        super::widgets::switch(ui, p, &mut settings.remember_username);
+                        ui.label(RichText::new(aurora_i18n::tr!("ui-login-remember-me")).size(12.5).color(p.muted));
+                        // "Create an account" at the end of the row: the card
+                        // keeps its height in a low window
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            create_account_button(ui, p, settings, form, Vec2::new(0.0, 24.0));
+                        });
+                    });
+                    ui.horizontal(|ui| {
+                        super::widgets::switch(ui, p, &mut settings.remember_password);
+                        ui.label(
+                            RichText::new(aurora_i18n::tr!("ui-login-remember-password"))
+                                .size(12.5)
+                                .color(p.muted),
+                        )
+                        .on_hover_text(remember_password_hint());
+                    });
+                    ui.add_space(10.0);
+                    let can = form.block_reason.is_none()
+                        && !settings.username.trim().is_empty()
+                        && (!form.password.is_empty() || form.stored.is_some());
+                    let (r, resp) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 38.0),
+                        if can { Sense::click() } else { Sense::hover() },
+                    );
+                    // Requested UX: focus the first missing field, or Connect
+                    // when credentials are ready. Firestorm giveFocus otherwise
+                    // returns to the user-name field when both are present.
+                    if !form.focused && enabled {
+                        form.focused = true;
+                        match mfa {
+                            Some(m) if form.mfa_token.is_empty() => m.request_focus(),
+                            _ if settings.username.trim().is_empty() => user.request_focus(),
+                            _ if can => resp.request_focus(),
+                            _ => pass.request_focus(),
+                        }
+                    }
+                    let hot = can && resp.hovered();
+                    let fill = if !can {
+                        p.violet.gamma_multiply(0.35)
+                    } else if hot {
+                        p.violet_light
+                    } else {
+                        p.violet
+                    };
+                    ui.painter().rect_filled(r, ui.visuals().widgets.inactive.corner_radius, fill);
+                    let txt_col = if can { p.on_accent } else { p.on_accent.gamma_multiply(0.5) };
+                    let galley = ui.painter().layout_no_wrap(
+                        aurora_i18n::tr!("ui-login-log-in").to_owned(),
+                        egui::FontId::proportional(15.0),
+                        txt_col,
+                    );
+                    let total = galley.size().x + 26.0;
+                    let x0 = r.center().x - total * 0.5;
+                    img(
+                        ui,
+                        icons,
+                        if form.block_reason.is_some() { "lock-filled" } else { "login-2" },
+                        egui::Rect::from_center_size(egui::pos2(x0 + 9.0, r.center().y), Vec2::splat(18.0)),
+                        txt_col,
+                    );
+                    super::widgets::paint_ink_centered(
+                        ui.painter(),
+                        galley,
+                        egui::pos2(x0 + 26.0 + (total - 26.0) * 0.5, r.center().y),
+                        txt_col,
+                    );
+                    if hot {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    // the keys typed in the sign-up page reach egui too
+                    let enter = !form.signup_open
+                        && (user.lost_focus() || pass.lost_focus() || resp.has_focus())
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if (resp.clicked() || enter) && can && enabled {
+                        action = LoginAction::Login;
+                    }
+                });
+                if let Some(reason) = form.block_reason {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(reason).size(12.0).color(p.amber));
+                }
+                if let Some(msg) = form.tos_message.clone() {
+                    ui.add_space(8.0);
+                    widgets::divider(ui, p);
+                    ui.label(RichText::new(aurora_i18n::tr!("ui-login-terms-of-service")).strong().color(p.amber));
+                    egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                        ui.label(RichText::new(&msg).size(12.0).color(p.muted));
+                    });
+                    if let Some(url) = terms_url(&msg, &settings.login_uri()) {
+                        terms_link(ui, p, &url);
+                    }
+                    if ui
+                        .add_enabled(
+                            form.block_reason.is_none() && !form.busy,
+                            egui::Button::new(aurora_i18n::tr!("ui-login-i-accept-the-terms-and-want-to-log-in")),
+                        )
+                        .clicked()
+                    {
+                        form.agree_tos = true;
+                        form.tos_message = None;
+                        action = LoginAction::Login;
+                    }
+                }
+                // a step of its own, as the Legacy Viewer's message_critical
+                // floater: reading it acknowledges this message only
+                if let Some(msg) = form.critical_message.clone() {
+                    ui.add_space(8.0);
+                    widgets::divider(ui, p);
+                    ui.label(RichText::new(aurora_i18n::tr!("ui-login-critical-message")).strong().color(p.amber));
+                    egui::ScrollArea::vertical()
+                        .id_salt("critical_message")
+                        .max_height(120.0)
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(msg).size(12.0).color(p.muted));
+                        });
+                    if ui
+                        .add_enabled(
+                            form.block_reason.is_none() && !form.busy,
+                            egui::Button::new(aurora_i18n::tr!("ui-login-critical-message-read")),
+                        )
+                        .clicked()
+                    {
+                        form.read_critical = true;
+                        form.critical_message = None;
+                        action = LoginAction::Login;
+                    }
+                }
+                // the login would go on to another server: the user decides
+                if let Some(server) = form.next_server.clone() {
+                    ui.add_space(8.0);
+                    widgets::divider(ui, p);
+                    ui.label(RichText::new(aurora_i18n::tr!("ui-login-next-server")).strong());
+                    ui.label(
+                        RichText::new(aurora_i18n::tr!("ui-login-next-server-body", server = server.as_str()))
+                            .size(12.0)
+                            .color(p.muted),
+                    );
+                    if ui
+                        .add_enabled(
+                            form.block_reason.is_none() && !form.busy,
+                            egui::Button::new(aurora_i18n::tr!("ui-login-next-server-accept")),
+                        )
+                        .clicked()
+                    {
+                        form.accepted_next_servers.push(server);
+                        form.next_server = None;
+                        action = LoginAction::Login;
+                    }
+                }
+                // the login would travel unencrypted: the user decides
+                if let Some(server) = form.unencrypted_server.clone() {
+                    ui.add_space(8.0);
+                    widgets::divider(ui, p);
+                    ui.label(RichText::new(aurora_i18n::tr!("ui-login-unencrypted")).strong().color(p.amber));
+                    ui.label(
+                        RichText::new(aurora_i18n::tr!("ui-login-unencrypted-body", server = server.as_str()))
+                            .size(12.0)
+                            .color(p.muted),
+                    );
+                    if ui
+                        .add_enabled(
+                            form.block_reason.is_none() && !form.busy,
+                            egui::Button::new(aurora_i18n::tr!("ui-login-unencrypted-accept")),
+                        )
+                        .clicked()
+                    {
+                        form.accepted_unencrypted.push(server);
+                        form.unencrypted_server = None;
+                        action = LoginAction::Login;
+                    }
+                }
+                if let Some((msg, frac)) = progress {
+                    ui.add_space(10.0);
+                    widgets::progress(ui, p, "login_progress", frac, ui.available_width(), "", None);
+                    ui.label(RichText::new(msg).size(12.0).color(p.violet_pale));
+                }
+                if let Some(err) = &form.error {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(err).size(12.5).color(p.danger));
+                }
+            })
+            .response
+            .rect;
+        });
+
+    // ---- news (right); the version and Check for updates are in the footer
+    if wide && chrome::sidebar(&ctx, p, icons, info, login_card, 330.0, lowest) {
+        form.show_info = true;
+    }
+
+    let grid = match settings.grid {
+        GridChoice::SecondLife => "Second Life",
+        GridChoice::SecondLifeBeta => "Aditi",
+        GridChoice::Custom => "Custom",
+    };
+    let chrome_action = chrome::footer(&ctx, p, icons, info, wide, form, grid);
+    if !matches!(chrome_action, LoginAction::None) {
+        action = chrome_action;
+    }
+    action
+}
+
+#[cfg(test)]
+pub(crate) fn test_output(mut output: egui::FullOutput) -> egui::FullOutput {
+    // Headless interaction tests inspect shapes and actions without a GPU uploader.
+    output.textures_delta.clear();
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn required_update_disables_mouse_enter_and_terms_with_synthetic_credentials() {
+        fn position(shape: &egui::Shape, label: &str) -> Option<egui::Pos2> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos + egui::vec2(3.0, 5.0)),
+                egui::Shape::Vec(shapes) => shapes.iter().rev().find_map(|s| position(s, label)),
+                _ => None,
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut settings = Settings {
+            username: "Demo Resident".into(),
+            ..Default::default()
+        };
+        let mut form = LoginForm {
+            password: "synthetic".into(),
+            block_reason: Some(aurora_i18n::tr!("update-login-required")),
+            ..Default::default()
+        };
+        let p = crate::theme::Theme::default().palette();
+        let icons = Icons::default();
+        let info = LoginInfo::preview_release("0.3.0");
+        let draw = |events, form: &mut LoginForm, settings: &mut Settings| {
+            let mut action = LoginAction::None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1600.0, 900.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    action = show(ui, &p, &icons, None, settings, form, &info, None);
+                },
+            );
+            output.textures_delta.clear();
+            (action, output)
+        };
+        draw(vec![], &mut form, &mut settings);
+        let (_, output) = draw(vec![], &mut form, &mut settings);
+        assert!(
+            output
+                .shapes
+                .iter()
+                .any(|s| position(&s.shape, aurora_i18n::tr!("update-login-required")).is_some())
+        );
+        let pos = output
+            .shapes
+            .iter()
+            .rev() // the button, painted after the heading (Japanese writes both ログイン)
+            .find_map(|s| position(&s.shape, aurora_i18n::tr!("ui-login-log-in")))
+            .expect("button");
+        for pressed in [true, false] {
+            let (action, _) = draw(
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                &mut form,
+                &mut settings,
+            );
+            assert!(matches!(action, LoginAction::None));
+        }
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique("login_pass")));
+        let (action, _) = draw(
+            vec![egui::Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+            &mut form,
+            &mut settings,
+        );
+        assert!(matches!(action, LoginAction::None));
+        form.tos_message = Some("Synthetic terms".into());
+        let (_, output) = draw(vec![], &mut form, &mut settings);
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|s| position(&s.shape, aurora_i18n::tr!("ui-login-i-accept-the-terms-and-want-to-log-in")))
+            .expect("terms");
+        for pressed in [true, false] {
+            let (action, _) = draw(
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                &mut form,
+                &mut settings,
+            );
+            assert!(matches!(action, LoginAction::None));
+        }
+        assert!(!form.agree_tos);
+        // Verify the same fixture can log in once the policy permits it.
+        form.tos_message = None;
+        form.block_reason = None;
+        draw(vec![], &mut form, &mut settings);
+        let (_, output) = draw(vec![], &mut form, &mut settings);
+        let pos = output
+            .shapes
+            .iter()
+            .rev() // the button, painted after the heading (Japanese writes both ログイン)
+            .find_map(|s| position(&s.shape, aurora_i18n::tr!("ui-login-log-in")))
+            .expect("enabled button");
+        draw(
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
+            ],
+            &mut form,
+            &mut settings,
+        );
+        let (action, _) = draw(
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }],
+            &mut form,
+            &mut settings,
+        );
+        assert!(matches!(action, LoginAction::Login));
+    }
+
+    /// The Terms of Service link: the page the server's message names, else
+    /// Linden Lab's on their grids, else none.
+    #[test]
+    fn the_terms_link_is_the_page_the_server_names_or_linden_lab_s() {
+        let grid = "http://grid.example.org:8002/";
+        assert_eq!(
+            terms_url("Please accept the new terms.", aurora_net::login::SL_MAIN_GRID).as_deref(),
+            Some(SECOND_LIFE_TERMS)
+        );
+        assert_eq!(
+            terms_url("Read them (https://grid.example.org/tos.html).", grid).as_deref(),
+            Some("https://grid.example.org/tos.html")
+        );
+        assert_eq!(terms_url("Accept the terms.", grid), None);
+        assert_eq!(terms_url("ftp://grid.example.org/tos", grid), None);
+    }
+
+    /// The critical message is a step of its own: reading it sets
+    /// `read_critical` alone, and both flags start false.
+    #[test]
+    fn separate_step_for_the_login_critical_message() {
+        fn position(shape: &egui::Shape, label: &str) -> Option<egui::Pos2> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos + egui::vec2(3.0, 5.0)),
+                egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| position(s, label)),
+                _ => None,
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut settings = Settings {
+            username: "Demo Resident".into(),
+            ..Default::default()
+        };
+        let mut form = LoginForm {
+            password: "synthetic".into(),
+            critical_message: Some("Synthetic message".into()),
+            ..Default::default()
+        };
+        assert!(!form.agree_tos && !form.read_critical);
+        let p = crate::theme::Theme::default().palette();
+        let icons = Icons::default();
+        let info = LoginInfo::preview_release("0.3.0");
+        let mut draw = |events, form: &mut LoginForm| {
+            let mut action = LoginAction::None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1600.0, 900.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    action = show(ui, &p, &icons, None, &mut settings, form, &info, None);
+                },
+            );
+            output.textures_delta.clear();
+            (action, output)
+        };
+        draw(vec![], &mut form);
+        let (_, output) = draw(vec![], &mut form);
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|s| position(&s.shape, aurora_i18n::tr!("ui-login-critical-message-read")))
+            .expect("the critical message's button");
+        let mut last = LoginAction::None;
+        for pressed in [true, false] {
+            last = draw(
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                &mut form,
+            )
+            .0;
+        }
+        assert!(matches!(last, LoginAction::Login));
+        assert!(form.read_critical);
+        assert!(!form.agree_tos);
+        assert!(form.critical_message.is_none());
+    }
+
+    /// Another login server is a step of its own: agreeing names that
+    /// server in the next attempt, and nothing else.
+    #[test]
+    fn another_login_server_is_agreed_to_in_its_own_step() {
+        fn position(shape: &egui::Shape, label: &str) -> Option<egui::Pos2> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos + egui::vec2(3.0, 5.0)),
+                egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| position(s, label)),
+                _ => None,
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut settings = Settings {
+            username: "Demo Resident".into(),
+            ..Default::default()
+        };
+        let mut form = LoginForm {
+            password: "synthetic".into(),
+            next_server: Some("login.other-grid.example".into()),
+            ..Default::default()
+        };
+        let p = crate::theme::Theme::default().palette();
+        let icons = Icons::default();
+        let info = LoginInfo::preview_release("0.3.0");
+        let mut draw = |events, form: &mut LoginForm| {
+            let mut action = LoginAction::None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1600.0, 900.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    action = show(ui, &p, &icons, None, &mut settings, form, &info, None);
+                },
+            );
+            output.textures_delta.clear();
+            (action, output)
+        };
+        draw(vec![], &mut form);
+        let (_, output) = draw(vec![], &mut form);
+        let body = aurora_i18n::tr!("ui-login-next-server-body", server = "login.other-grid.example");
+        assert!(
+            output.shapes.iter().any(|s| position(&s.shape, &body).is_some()),
+            "the server is named"
+        );
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|s| position(&s.shape, aurora_i18n::tr!("ui-login-next-server-accept")))
+            .expect("the other server's button");
+        let mut last = LoginAction::None;
+        for pressed in [true, false] {
+            last = draw(
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                &mut form,
+            )
+            .0;
+        }
+        assert!(matches!(last, LoginAction::Login));
+        assert_eq!(form.accepted_next_servers, ["login.other-grid.example"]);
+        assert!(form.next_server.is_none());
+        assert!(!form.agree_tos && !form.read_critical);
+        form.forget_next_server();
+        assert!(form.accepted_next_servers.is_empty());
+    }
+
+    /// A plain http login address is a step of its own: agreeing names that
+    /// server in the next attempt, and nothing else; another account keeps
+    /// the agreement but not a pending step.
+    #[test]
+    fn an_unencrypted_login_is_agreed_to_in_its_own_step() {
+        fn position(shape: &egui::Shape, label: &str) -> Option<egui::Pos2> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t.pos + egui::vec2(3.0, 5.0)),
+                egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| position(s, label)),
+                _ => None,
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut settings = Settings {
+            username: "Demo Resident".into(),
+            ..Default::default()
+        };
+        let mut form = LoginForm {
+            password: "synthetic".into(),
+            unencrypted_server: Some("grid.example:8002".into()),
+            ..Default::default()
+        };
+        let p = crate::theme::Theme::default().palette();
+        let icons = Icons::default();
+        let info = LoginInfo::preview_release("0.3.0");
+        let mut draw = |events, form: &mut LoginForm| {
+            let mut action = LoginAction::None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1600.0, 900.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    action = show(ui, &p, &icons, None, &mut settings, form, &info, None);
+                },
+            );
+            output.textures_delta.clear();
+            (action, output)
+        };
+        draw(vec![], &mut form);
+        let (_, output) = draw(vec![], &mut form);
+        let body = aurora_i18n::tr!("ui-login-unencrypted-body", server = "grid.example:8002");
+        assert!(
+            output.shapes.iter().any(|s| position(&s.shape, &body).is_some()),
+            "the server is named"
+        );
+        let pos = output
+            .shapes
+            .iter()
+            .find_map(|s| position(&s.shape, aurora_i18n::tr!("ui-login-unencrypted-accept")))
+            .expect("the unencrypted login's button");
+        let mut last = LoginAction::None;
+        for pressed in [true, false] {
+            last = draw(
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                &mut form,
+            )
+            .0;
+        }
+        assert!(matches!(last, LoginAction::Login));
+        assert_eq!(form.accepted_unencrypted, ["grid.example:8002"]);
+        assert!(form.unencrypted_server.is_none());
+        assert!(form.accepted_next_servers.is_empty() && !form.agree_tos && !form.read_critical);
+        form.unencrypted_server = Some("other.example".into());
+        form.accept_unencrypted = true;
+        form.forget_next_server();
+        assert!(form.unencrypted_server.is_none() && !form.accept_unencrypted);
+        assert_eq!(form.accepted_unencrypted, ["grid.example:8002"]);
+    }
+
+    /// At 1280 × 720 the news, as tall as the login card, stood over the
+    /// version and the Quit button of the line along the bottom.
+    #[test]
+    fn the_cards_stay_above_the_line_of_buttons_in_a_low_window() {
+        let ctx = egui::Context::default();
+        let p = crate::theme::Theme::default().palette();
+        let icons = Icons::default();
+        let info = LoginInfo::preview_release("0.3.0");
+        let logo = ctx.load_texture("logo", egui::ColorImage::filled([4, 4], Color32::WHITE), Default::default());
+        let rect = |name: &str| {
+            ctx.memory(|m| m.area_rect(egui::Id::unique(name)))
+                .expect("an area of the login screen")
+        };
+        // (the fonts of a test make the block some 60 px lower than in the
+        // viewer: 680 here is what 740 is there, the block only moves up; at
+        // 640 the logo shrinks too)
+        for (size, room) in [
+            (Vec2::new(1280.0, 680.0), false),
+            (Vec2::new(1280.0, 640.0), false),
+            (Vec2::new(1600.0, 900.0), true),
+            (Vec2::new(1920.0, 1080.0), true),
+        ] {
+            let mut settings = Settings::default();
+            let mut form = LoginForm::default();
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        show(ui, &p, &icons, Some(&logo), &mut settings, &mut form, &info, None);
+                    },
+                );
+                output.textures_delta.clear();
+            }
+            let (block, news, quit) = (rect("login_area"), rect("login_news"), rect("login_quit"));
+            assert!(block.top() >= BAR_GAP - 0.5, "{size:?}: the brand stays in the window ({block:?})");
+            assert!(
+                block.bottom() <= quit.top(),
+                "{size:?}: login card {block:?} over the buttons {quit:?}"
+            );
+            assert!(news.bottom() <= quit.top(), "{size:?}: news {news:?} over the buttons {quit:?}");
+            // the news feed ends with its news, never below the login card
+            assert!(news.bottom() <= block.bottom() + 0.5, "{size:?}: {news:?} / {block:?}");
+            if room {
+                let middle = size.y / 2.0 + CENTER_OFFSET;
+                assert!(
+                    (block.center().y - middle).abs() < 1.0,
+                    "{size:?}: the block is centred ({block:?})"
+                );
+            } else {
+                assert!(
+                    block.center().y < size.y / 2.0 + CENTER_OFFSET - 1.0,
+                    "{size:?}: the block moved up"
+                );
+            }
+        }
+    }
+
+    /// The cogwheel opens the preferences before login, from the top right
+    /// corner, clear of the news and of the footer.
+    #[test]
+    fn the_cogwheel_asks_for_the_preferences_from_the_top_right_corner() {
+        let p = crate::theme::Theme::default().palette();
+        let icons = Icons::default();
+        let info = LoginInfo::preview_release("0.3.0");
+        for size in [Vec2::new(1000.0, 700.0), Vec2::new(1280.0, 600.0), Vec2::new(1600.0, 900.0)] {
+            let ctx = egui::Context::default();
+            let mut settings = Settings::default();
+            let mut form = LoginForm::default();
+            let mut frame = |events: Vec<egui::Event>| {
+                let mut action = LoginAction::None;
+                let output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| action = show(ui, &p, &icons, None, &mut settings, &mut form, &info, None),
+                );
+                test_output(output);
+                action
+            };
+            for _ in 0..3 {
+                frame(vec![]);
+            }
+            let rect = |name: &str| ctx.memory(|m| m.area_rect(egui::Id::unique(name)));
+            let cog = rect("login_settings").expect("the cogwheel");
+            assert!(
+                cog.right() <= size.x - 20.0 && cog.right() >= size.x - 30.0 && cog.top() <= 25.0,
+                "{size:?}: top right corner ({cog:?})"
+            );
+            for other in ["login_news", "login_footer_version", "login_quit", "login_area"] {
+                if let Some(r) = rect(other) {
+                    assert!(!r.intersects(cog), "{size:?}: {other} {r:?} under the cogwheel {cog:?}");
+                }
+            }
+            let pos = cog.center();
+            frame(vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
+            ]);
+            let action = frame(vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }]);
+            assert!(matches!(action, LoginAction::Preferences), "{size:?}");
+
+            // the accessibility button, just left of it, opens their
+            // Accessibility page
+            let access = rect("login_accessibility").expect("the accessibility button");
+            assert!(
+                access.right() < cog.left() && cog.left() - access.right() <= 12.0 && (access.center().y - cog.center().y).abs() < 1.0,
+                "{size:?}: left of the cogwheel ({access:?}, {cog:?})"
+            );
+            assert_eq!(access.size(), cog.size(), "{size:?}: the cogwheel's size");
+            for other in ["login_news", "login_footer_version", "login_quit", "login_area"] {
+                if let Some(r) = rect(other) {
+                    assert!(
+                        !r.intersects(access),
+                        "{size:?}: {other} {r:?} under the accessibility button {access:?}"
+                    );
+                }
+            }
+            let pos = access.center();
+            frame(vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
+            ]);
+            let action = frame(vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }]);
+            assert!(matches!(action, LoginAction::Accessibility), "{size:?}");
+        }
+    }
+
+    /// The news reader keeps its width whatever its news (a long title, a
+    /// link), and its list stops at its height: it scrolls.
+    #[test]
+    fn the_news_reader_keeps_its_size_whatever_its_news() {
+        let ctx = egui::Context::default();
+        let p = crate::theme::Theme::default().palette();
+        let icons = Icons::default();
+        let mut info = LoginInfo::preview_release("0.3.0");
+        let plain = info.news.clone();
+        info.news.insert(
+            0,
+            super::super::news::NewsItem {
+                date: "2026-10-13".into(),
+                title: "A title long enough to run over several lines of the news reader of the login screen".into(),
+                summary: "Text. ".repeat(400),
+                url: "https://example.org/news".into(),
+            },
+        );
+        let size = Vec2::new(330.0, 400.0);
+        let used = |info: &LoginInfo| {
+            let mut used = Vec2::ZERO;
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| {
+                    used = ui.scope(|ui| news_reader(ui, &p, &icons, info, size)).response.rect.size();
+                });
+                output.textures_delta.clear();
+            }
+            used
+        };
+        let long = used(&info);
+        assert_eq!(long.x, size.x, "the reader keeps its width with a long title and a link");
+        assert!(
+            long.y <= size.y + 40.0,
+            "{long:?}: the list scrolls past its height (the header above it)"
+        );
+        info.news = plain;
+        assert_eq!(used(&info).x, size.x, "the same width without them");
+    }
+
+    /// The reader takes the room the screen leaves, up to its largest.
+    #[test]
+    fn the_news_reader_grows_with_the_screen() {
+        let size = |w: f32, h: f32| {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(w, h))),
+                    ..Default::default()
+                },
+                |_| {},
+            );
+            output.textures_delta.clear();
+            news_reader_size(&ctx)
+        };
+        assert_eq!(size(1920.0, 1080.0), Vec2::new(READER_MAX_WIDTH, READER_MAX_HEIGHT));
+        let small = size(800.0, 600.0);
+        assert!(small.x > 600.0 && small.y + READER_CHROME + READER_MARGIN <= 600.0, "{small:?}");
+    }
+
+    #[test]
+    fn saved_password_marker_survives_focus_without_becoming_input() {
+        let ctx = egui::Context::default();
+        let p = crate::theme::Theme::default().palette();
+        let icons = Icons::default();
+        let mut password = String::new();
+        let mut show_password = false;
+        let mut draw = |hint: &str, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_width(300.0);
+                    field(
+                        ui,
+                        &p,
+                        &icons,
+                        "test_pass",
+                        "lock-filled",
+                        hint,
+                        &mut password,
+                        Some(&mut show_password),
+                    );
+                },
+            );
+            // This headless test has no renderer to consume texture updates.
+            output.textures_delta.clear();
+            output
+        };
+        let has_mask = |output: &egui::FullOutput| {
+            output
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.job.text == REMEMBERED_PASSWORD_MASK))
+        };
+        assert!(!has_mask(&draw("", vec![])));
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique("test_pass")));
+        assert!(has_mask(&draw(REMEMBERED_PASSWORD_MASK, vec![])));
+        assert!(ctx.memory(|m| m.has_focus(egui::Id::unique("test_pass"))));
+        draw(REMEMBERED_PASSWORD_MASK, vec![egui::Event::Text("replacement".into())]);
+        // egui paints the empty-field hint for the entry frame; the next frame
+        // must show the newly typed value rather than the remembered marker.
+        assert!(!has_mask(&draw(REMEMBERED_PASSWORD_MASK, vec![])));
+        assert_eq!(password, "replacement");
+        assert!(!show_password);
+    }
+    #[test]
+    fn the_new_account_from_the_sign_up_page_fills_the_form() {
+        // the first account: the form shown fills in place
+        let mut settings = Settings::default();
+        let mut form = LoginForm {
+            accounts_loaded: true,
+            error: Some("old".into()),
+            mfa_token: "123456".into(),
+            ..Default::default()
+        };
+        form.stored_for = Some((settings.login_uri(), "someone else".into()));
+        fill_from_signup(&mut settings, &mut form, "synthetic.resident".into(), "synthetic-input".into());
+        assert_eq!(settings.username, "synthetic.resident");
+        assert_eq!(form.password, "synthetic-input");
+        assert!(settings.remember_username && settings.remember_password);
+        assert!(!form.adding);
+        assert_eq!(form.error, None);
+        assert!(form.mfa_token.is_empty());
+        // the remembered password of another name no longer clears it
+        assert_eq!(form.stored_for, Some((settings.login_uri(), "synthetic.resident".into())));
+        assert_eq!(form.stored, None);
+        // on the cards: the "Add an account" form opens for it
+        let mut settings = Settings {
+            username: "saved.resident".into(),
+            ..Default::default()
+        };
+        let mut form = LoginForm {
+            accounts_loaded: true,
+            accounts: vec![crate::login_accounts::Account::from_settings(&settings, false, None)],
+            ..Default::default()
+        };
+        fill_from_signup(&mut settings, &mut form, "synthetic.resident".into(), "synthetic-input".into());
+        assert!(form.adding && form.editing);
+        assert_eq!(form.add_return, Some((settings.login_uri(), "saved.resident".into())));
+        assert_eq!(
+            (settings.username.as_str(), form.password.as_str()),
+            ("synthetic.resident", "synthetic-input")
+        );
+        assert!(settings.remember_password);
+    }
+}
