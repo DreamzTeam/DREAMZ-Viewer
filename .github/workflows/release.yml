@@ -28,6 +28,7 @@ on:
       - scripts/package.ps1
       - packaging/linux/**
       - packaging/macos/**
+      - packaging/windows/**
       - scripts/package-macos.ps1
       - assets/branding/aurora.icns
       - scripts/verify-version.ps1
@@ -115,6 +116,26 @@ jobs:
           $hash = (Get-FileHash -LiteralPath "$dir.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $dir.zip" | Set-Content -LiteralPath "$dir.zip.sha256" -Encoding utf8NoBOM
           "ZIP=$dir.zip" >> $env:GITHUB_ENV
+      # Pretty installer (Inno Setup, packaging/windows): an extra asset
+      # beside the zip, never a replacement. continue-on-error so an
+      # installer problem can never block the zip release.
+      - name: Installer
+        if: env.TAG != 'dry-run'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $v = $env:TAG
+          $dir = "DREAMZ-Viewer-$v-windows-x64"
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw 'Inno Setup not available' }
+          $version = $v.TrimStart('v')
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\$dir" "/DOutputDir=$PWD" "/DOutputBase=$dir-setup" packaging\windows\DREAMZ-Viewer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
+          $setup = "$dir-setup.exe"
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $setup" | Set-Content -LiteralPath "$setup.sha256" -Encoding utf8NoBOM
+          "SETUP=$setup" >> $env:GITHUB_ENV
       # what the publish job puts in the release
       - name: Release files
         if: env.TAG != 'dry-run'
@@ -126,6 +147,8 @@ jobs:
             ${{ env.ZIP }}.sha256
             ${{ env.SYMBOLS }}
             ${{ env.SYMBOLS }}.sha256
+            DREAMZ-Viewer-*-windows-x64-setup.exe
+            DREAMZ-Viewer-*-windows-x64-setup.exe.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -172,7 +195,10 @@ jobs:
           $zip = "DREAMZ-Viewer-$v-windows-x64.zip"
           $symbols = "DREAMZ-Viewer-$v-windows-x64-symbols.zip"
           $notes = '.github/release-notes-header.md'
-          $ghArgs = @($v, $zip, "$zip.sha256", $symbols, "$symbols.sha256", '--title', "Dreamz Viewer $v", '--notes-file', $notes, '--generate-notes', '--verify-tag')
+          $files = @($zip, "$zip.sha256", $symbols, "$symbols.sha256")
+          $setup = "DREAMZ-Viewer-$v-windows-x64-setup.exe"
+          if (Test-Path $setup) { $files += @($setup, "$setup.sha256") }
+          $ghArgs = @($v) + $files + @('--title', "Dreamz Viewer $v", '--notes-file', $notes, '--generate-notes', '--verify-tag')
           if ($v -match '-') { $ghArgs += '--prerelease' }   # v0.3.0-beta.1
           gh release create @ghArgs
 
