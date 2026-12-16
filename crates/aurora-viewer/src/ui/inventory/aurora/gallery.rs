@@ -682,7 +682,7 @@ fn tile(
     };
     let draw_picture = |ui: &egui::Ui, st: &mut InventoryUi| {
         ui.painter().rect_filled(picture, radius, p.field);
-        let shown = thumbnail::tile_picture(inv, id);
+        let shown = thumbnail::tile_picture(inv, id, &st.local_thumbs);
         // a folder without a picture of its own: those of its items
         if shown.is_none() && folder.is_some() {
             let previews = st.folder_previews.get(inv, id, thumbnail::preview_count(side));
@@ -927,7 +927,7 @@ fn small_tile(
         // the card's picture, the type's icon until it has one
         // a folder without a picture borrows one of its items' (a card's
         // picture is smaller than a medium tile's)
-        if card && folder.is_some() && thumbnail::tile_picture(inv, id).is_none() {
+        if card && folder.is_some() && thumbnail::tile_picture(inv, id, &st.local_thumbs).is_none() {
             let previews = st.folder_previews.get(inv, id, 1);
             if images_ready(&previews, images) {
                 ui.painter().rect_filled(picture, radius, p.field);
@@ -936,10 +936,13 @@ fn small_tile(
                 return;
             }
         }
-        let texture = card.then(|| thumbnail::tile_picture(inv, id)).flatten().and_then(|asset| {
-            st.wanted_images.insert(asset);
-            images.get(&asset)
-        });
+        let texture = card
+            .then(|| thumbnail::tile_picture(inv, id, &st.local_thumbs))
+            .flatten()
+            .and_then(|asset| {
+                st.wanted_images.insert(asset);
+                images.get(&asset)
+            });
         match texture {
             Some(texture) => {
                 ui.painter().rect_filled(picture, radius, p.field);
