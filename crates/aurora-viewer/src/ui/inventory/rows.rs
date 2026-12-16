@@ -206,6 +206,8 @@ pub struct PlainTree {
     saved: u64,
     key: Option<(u64, Uuid, bool, bool, u64, Tiles)>,
     tiles_mode: Tiles,
+    /// Entries with a DREAMZ local picture, for tile ordering.
+    pub local_thumbs: HashSet<Uuid>,
     /// The first rows, drawn as tiles; the list draws the rows after them.
     pub tiles: usize,
     pub rows: Vec<Row>,
@@ -365,18 +367,18 @@ impl PlainTree {
     /// FILTER_ONLY_THUMBNAILS and FILTER_EXCLUDE_THUMBNAILS,
     /// indra/newview/llpanelmaininventory.cpp).
     fn tiled(&mut self, view: &ViewCache, inv: &Inventory, show_library: bool, folder: Uuid, tiles: Tiles) {
-        let mut entries: Vec<(Uuid, bool, bool)> = view
-            .children_iter(folder, show_library, inv.lib_root)
-            .filter(|id| {
-                let kept = self.kept(inv, *id);
-                self.filtered_out += usize::from(!kept);
-                kept
-            })
-            .filter_map(|id| {
-                let is_folder = inv.folders.contains_key(&id);
-                (is_folder || inv.items.contains_key(&id)).then(|| (id, is_folder, thumbnail::tile_picture(inv, id).is_some()))
-            })
-            .collect();
+        let mut entries: Vec<(Uuid, bool, bool)> = Vec::new();
+        for id in view.children_iter(folder, show_library, inv.lib_root) {
+            if !self.kept(inv, id) {
+                self.filtered_out += 1;
+                continue;
+            }
+            let is_folder = inv.folders.contains_key(&id);
+            if is_folder || inv.items.contains_key(&id) {
+                let pictured = thumbnail::tile_picture(inv, id, &self.local_thumbs).is_some();
+                entries.push((id, is_folder, pictured));
+            }
+        }
         match tiles {
             Tiles::All => entries.sort_by_key(|&(_, is_folder, pictured)| (!is_folder, !pictured)),
             Tiles::Listed => {}
@@ -627,6 +629,10 @@ pub(super) fn scroll(
     }
     // The ancestors of a revealed row open until it is shown.
     st.plain.open_all(st.reveal_path.iter().copied());
+    if st.plain.local_thumbs != st.local_thumbs {
+        st.plain.local_thumbs.clone_from(&st.local_thumbs);
+        st.plain.key = None;
+    }
     st.plain.prepare(&st.view, inv, root, show_root, prefs.show_library);
     // what the filter or a closed group hides leaves the selection: a
     // Delete after Ctrl+A acts only on what is shown

@@ -407,6 +407,18 @@ impl ThumbnailUi {
     }
 }
 
+/// The picture id of an entry's DREAMZ local picture (kept on this
+/// computer, `app::local_thumbnails`): the entry's own id with the
+/// version and variant bits set to a private pattern, so it can ride
+/// the wanted-images path beside grid pictures without ever naming a
+/// grid asset.
+pub fn local_picture_id(item: Uuid) -> Uuid {
+    let mut bytes = *item.as_bytes();
+    bytes[6] = (bytes[6] & 0x0f) | 0x80; // version 8 (custom)
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC variant
+    Uuid::from_bytes(bytes)
+}
+
 pub(super) fn image(inv: &Inventory, item: Uuid) -> Uuid {
     inv.items
         .get(&item)
@@ -418,8 +430,10 @@ pub(super) fn image(inv: &Inventory, item: Uuid) -> Uuid {
 /// a link's original's (LLViewerInventoryItem::getThumbnailUUID), or for an
 /// outfit folder without one its only direct texture
 /// (LLInventoryGallery::getOutfitImageID,
-/// indra/newview/llinventorygallery.cpp). A texture is not its own picture
-/// there: the tooltip adds it (`hover`).
+/// indra/newview/llinventorygallery.cpp). DREAMZ difference: a texture
+/// item previews itself on its tile (a tattoo or clothing texture shows
+/// what it is, IMVU-style), where the Legacy Viewer leaves that to the
+/// tooltip (`hover`).
 pub(super) fn shown(inv: &Inventory, id: Uuid) -> Option<Uuid> {
     let own = image(inv, id);
     if !own.is_nil() {
@@ -429,6 +443,13 @@ pub(super) fn shown(inv: &Inventory, id: Uuid) -> Option<Uuid> {
     let linked = image(inv, original);
     if !linked.is_nil() {
         return Some(linked);
+    }
+    if let Some(item) = inv.items.get(&original)
+        && item.asset_type == 0
+        && !item.asset_id.is_nil()
+        && inv.can_preview(0)
+    {
+        return Some(item.asset_id);
     }
     let folder = inv.folders.get(&original)?;
     if folder.info.type_default != 47 || folder.state != FetchState::Fetched {
@@ -525,7 +546,12 @@ pub(super) fn preview_count(side: f32) -> usize {
 /// (LLInventoryGallery and LLThumbnailCtrl, indra/newview, ask nothing of
 /// RLVa): it takes the tooltip's picture alone (LLInspectTexture,
 /// llinspecttexture.cpp).
-pub(super) fn tile_picture(inv: &Inventory, id: Uuid) -> Option<Uuid> {
+pub(super) fn tile_picture(inv: &Inventory, id: Uuid, local: &HashSet<Uuid>) -> Option<Uuid> {
+    // A DREAMZ local picture wins: it is the one Kela chose for this
+    // entry on this computer.
+    if local.contains(&id) {
+        return Some(local_picture_id(id));
+    }
     shown(inv, id)
 }
 pub(super) fn type_name(ui: &mut egui::Ui, p: &Palette, icons: &Icons, inv: &Inventory, item: Uuid) {

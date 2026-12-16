@@ -842,13 +842,14 @@ impl ColumnList {
 /// ::setViewMode, indra/newview/llpanelmaininventory.cpp): the list, the
 /// gallery of every entry, or the combination of a gallery of the entries
 /// that have a picture above a list of the others. Aurora difference: the
-/// choice is kept, and the explorer starts with its list as before (the
-/// Legacy Viewer starts each single folder mode in the combination view).
+/// choice is kept. DREAMZ difference: a new profile starts in the
+/// gallery — picture tiles, IMVU-style — instead of the list; the view
+/// menu switches back any time, and a kept choice is never overridden.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExplorerView {
-    #[default]
     List,
+    #[default]
     Gallery,
     Combination,
     /// Dolphin's Compact view, Windows Explorer's List: the names alone,

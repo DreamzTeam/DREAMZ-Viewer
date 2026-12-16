@@ -1049,6 +1049,45 @@ fn build_mode(
             Command::Image(id),
         );
     }
+    if single && !trash {
+        // DREAMZ local picture: on this computer only, any entry, no
+        // upload (app::local_thumbnails). Plain English until localized.
+        c.add(
+            "dreamz-picture-file",
+            TEXT,
+            "photo-filled",
+            "Set DREAMZ picture from file…",
+            ready && single,
+            Command::Invoke(InvAction::LocalThumbnail {
+                item: id,
+                kind: LocalThumbKind::File,
+            }),
+        );
+        c.add(
+            "dreamz-picture-capture",
+            TEXT,
+            "camera-filled",
+            "Capture current look as DREAMZ picture",
+            ready && single,
+            Command::Invoke(InvAction::LocalThumbnail {
+                item: id,
+                kind: LocalThumbKind::Capture,
+            }),
+        );
+        if st.local_thumbs.contains(&id) {
+            c.add(
+                "dreamz-picture-remove",
+                TEXT,
+                "trash-filled",
+                "Remove DREAMZ picture",
+                ready && single,
+                Command::Invoke(InvAction::LocalThumbnail {
+                    item: id,
+                    kind: LocalThumbKind::Remove,
+                }),
+            );
+        }
+    }
     if folder.is_some() || all {
         c.divider("folder-navigation", TEXT);
         navigation(&mut c, inv, id, single);
