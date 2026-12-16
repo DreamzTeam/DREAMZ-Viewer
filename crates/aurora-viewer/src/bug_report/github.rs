@@ -6,11 +6,15 @@ use crossbeam_channel::{Receiver, Sender};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-pub const ISSUES: &str = "https://github.com/Aurora-Viewer/Aurora-Viewer/issues";
-const API: &str = "https://api.github.com/repos/Aurora-Viewer/Aurora-Viewer/issues";
+pub const ISSUES: &str = "https://github.com/DreamzTeam/DREAMZ-Viewer/issues";
+const API: &str = "https://api.github.com/repos/DreamzTeam/DREAMZ-Viewer/issues";
 pub const VERIFY: &str = "https://github.com/login/device";
-// Public identifier, supplied by the project's GitHub App registration.
-pub const CLIENT_ID: &str = "Iv23liT7PLWClMLztI1W";
+// DREAMZ (2026-12-16): empty disables direct in-viewer submission (the
+// upstream id was the Aurora project's GitHub App, which DREAMZ must not
+// use). Bug reports go through the browser draft, reviewed and submitted
+// by the user on DreamzTeam/DREAMZ-Viewer. Set only to a DREAMZ-owned
+// GitHub App client id.
+pub const CLIENT_ID: &str = "";
 
 pub struct BrowserDraft {
     pub url: String,
