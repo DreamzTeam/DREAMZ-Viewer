@@ -7,21 +7,19 @@
 **Your World. Your Vision.**<br>
 A luxury black-and-electric-blue Second Life viewer, a modified version of [Aurora Viewer](https://github.com/Aurora-Viewer/Aurora-Viewer) (see DREAMZ.md). Rust + Vulkan, best-graphics presets for gaming PCs.
 
-[![Download](docs/readme/button-download.svg)](https://github.com/Aurora-Viewer/Aurora-Viewer/releases/latest)&nbsp;
+[![Download](docs/readme/button-download.svg)](https://github.com/DreamzTeam/DREAMZ-Viewer/releases/latest)&nbsp;
 [![Download for Linux](docs/readme/button-download-linux.svg)](docs/LINUX.md)&nbsp;
 [![Download for macOS (experimental)](docs/readme/button-download-macos.svg)](docs/MACOS.md)&nbsp;
-[![Discord](docs/readme/button-discord.svg)](https://discord.gg/TK4nbMGmKt)&nbsp;
-[![Website](docs/readme/button-website.svg)](https://aurora-viewer.org)
 
-[![CI](https://github.com/Aurora-Viewer/Aurora-Viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/Aurora-Viewer/Aurora-Viewer/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Aurora-Viewer/Aurora-Viewer?include_prereleases&color=8B5CF6)](https://github.com/Aurora-Viewer/Aurora-Viewer/releases)
+[![CI](https://github.com/DreamzTeam/DREAMZ-Viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/DreamzTeam/DREAMZ-Viewer/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/DreamzTeam/DREAMZ-Viewer?include_prereleases&color=8B5CF6)](https://github.com/DreamzTeam/DREAMZ-Viewer/releases)
 [![License: GPLv3](https://img.shields.io/badge/license-GPLv3-4F46E5)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-stable-5EEAD4?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-070B1F)](#build)
 
-<sub>This software is not provided or supported by Linden Lab, the makers of Second Life.</sub>
+<sub>DREAMZ Viewer is made by DreamzTeam and is not provided, endorsed, or supported by Linden Lab, the makers of Second Life, or by the Aurora Viewer team. Support: [SUPPORT.md](SUPPORT.md) · Privacy: [PRIVACY.md](PRIVACY.md) · Early development (0.x), unsigned builds, manual updates.</sub>
 
-[Why Aurora](#why-aurora) · [Creator tools](#creator-tools) · [Performance](#performance) · [Features](#what-works-today) · [Roadmap](#roadmap) · [Using Aurora](#using-aurora) · [Build](#build) · [Contributing](#contributing) · [Code signing policy](https://aurora-viewer.org/code-signing/)
+[Why Aurora](#why-aurora) · [Creator tools](#creator-tools) · [Performance](#performance) · [Features](#what-works-today) · [Roadmap](#roadmap) · [Using Aurora](#using-aurora) · [Build](#build) · [Contributing](#contributing)
 
 </div>
 
@@ -1441,7 +1439,7 @@ the better of Firestorm (`../phoenix-firestorm`, from
 and the newest release of Alchemy (`../alchemy-viewer`, from
 [AlchemyViewer/Alchemy](https://github.com/AlchemyViewer/Alchemy)).
 
-Questions and ideas are welcome on [Discord](https://discord.gg/TK4nbMGmKt).
+DREAMZ questions and bug reports: [GitHub issues](https://github.com/DreamzTeam/DREAMZ-Viewer/issues) (see [SUPPORT.md](SUPPORT.md)).
 
 ## AI use
 
@@ -1474,11 +1472,11 @@ Found a vulnerability? Please report it privately, not in a public issue:
 
 ## Privacy
 
-The Aurora team runs no server: the viewer talks to Linden Lab, and to other
-services only for the features you use. The
-[privacy policy](https://aurora-viewer.org/privacy/) lists what is sent, to
-whom, and what stays on your computer; it is also linked from Preferences ›
-Privacy. Questions about it: [contact@aurora-viewer.org](mailto:contact@aurora-viewer.org).
+DreamzTeam runs no server: the viewer talks to Linden Lab, and to other
+services only for the features you use. [PRIVACY.md](PRIVACY.md) lists what
+is sent, to whom, and what stays on your computer; it is also linked from
+Preferences › Privacy. Questions about it:
+[GitHub issues](https://github.com/DreamzTeam/DREAMZ-Viewer/issues).
 
 ## License
 
@@ -1489,12 +1487,13 @@ Aurora Viewer is free software under the
 from the Second Life viewer and Firestorm (originally LGPL 2.1); see
 [NOTICE.md](NOTICE.md) for details and third-party licenses.
 
-The name and the wolf logo identify the team's own builds: a modified version
-takes its own name and icon, see [TRADEMARKS.md](TRADEMARKS.md). The only
-official downloads are on [aurora-viewer.org](https://aurora-viewer.org) and in
-this repository's [releases](https://github.com/Aurora-Viewer/Aurora-Viewer/releases).
+The Aurora name and wolf logo identify the Aurora team's own builds: this
+modified version takes its own name and icon (DREAMZ), see
+[TRADEMARKS.md](TRADEMARKS.md). The only official DREAMZ downloads are in
+this repository's [releases](https://github.com/DreamzTeam/DREAMZ-Viewer/releases).
 
-Aurora Viewer is not affiliated with Linden Lab or the Firestorm project.
+DREAMZ Viewer is not affiliated with Linden Lab, the Aurora Viewer team, or
+the Firestorm project.
 Second Life® is a trademark of Linden Research, Inc.
 
 Experimental headset viewing: [cross-platform VR setup and limitations](docs/VR.md).

@@ -22,3 +22,18 @@ artifacts renamed DREAMZ-Viewer-*, unsigned Windows build (no SignPath /
 updater signing), login wordmark treatment + status bar, Aurora
 website/wiki/Discord/issue/news links replaced with honest pending
 placeholders until DREAMZ equivalents exist.
+
+Phase 3 changes (2026-12-16, for the Second Life Third Party Viewer
+Directory application): packaged executable renamed to DREAMZ-Viewer.exe
+(package.ps1; internal crate names unchanged); Linux package desktop/icon
+names fixed to dreamz-viewer; crash/bug report issue links repointed to
+DreamzTeam/DREAMZ-Viewer and direct in-viewer submission disabled (the
+upstream GitHub App belongs to Aurora; reports go through a browser draft
+the user reviews and submits); source/issue/privacy links in the viewer
+and README pointed at the public DreamzTeam repository; SUPPORT.md and
+PRIVACY.md added and shipped in the package; release notes carry support
+and privacy disclosures. Viewer login channel is "DREAMZ Viewer" and the
+HTTP user agent is DREAMZViewer/<version> (unique identifier, not shared
+with Aurora or Linden Lab viewers). No features were added that the
+Third-Party Viewer Policy prohibits; DREAMZ changes are branding, theme,
+graphics defaults and the disclosures above.
