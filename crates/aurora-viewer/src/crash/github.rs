@@ -10,13 +10,19 @@ use crossbeam_channel::{Receiver, Sender};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-const API: &str = "https://api.github.com/repos/Aurora-Viewer/Aurora-Viewer/issues";
-pub const ISSUES: &str = "https://github.com/Aurora-Viewer/Aurora-Viewer/issues";
+const API: &str = "https://api.github.com/repos/DreamzTeam/DREAMZ-Viewer/issues";
+pub const ISSUES: &str = "https://github.com/DreamzTeam/DREAMZ-Viewer/issues";
 pub const VERIFY: &str = "https://github.com/login/device";
 const TOKEN: &str = "https://github.com/login/oauth/access_token";
-// Public identifier of the project's GitHub App (Device Flow enabled).
-const CLIENT_ID: &str = "Iv23liT7PLWClMLztI1W";
-const SERVICE: &str = "Aurora Viewer GitHub";
+// DREAMZ (2026-12-16): direct in-viewer sending is disabled. The upstream
+// client id belongs to the Aurora project's GitHub App, which DREAMZ must
+// not use; DREAMZ has no GitHub App of its own yet. Empty disables
+// authorize()/send() below; crash reports go through the browser draft
+// (browser_url), which the user reviews and submits themselves on the
+// DreamzTeam/DREAMZ-Viewer issue tracker. Set this only to a DREAMZ-owned
+// GitHub App client id (Device Flow enabled, installed on that repo).
+const CLIENT_ID: &str = "";
+const SERVICE: &str = "DREAMZ Viewer GitHub";
 const ACCOUNT: &str = "crash-reports";
 /// The credential store's entry of the authorization (service, account),
 /// for the removal from this computer (`uninstall.rs`).
@@ -233,6 +239,10 @@ impl Session {
             return;
         }
         self.failure = None;
+        if CLIENT_ID.is_empty() && !self.demo {
+            self.failure = Some(Failure::Configuration);
+            return;
+        }
         let (tx, rx) = crossbeam_channel::bounded(2);
         let (cancel_tx, cancel_rx) = crossbeam_channel::bounded(1);
         self.cancel = Some(cancel_tx);
@@ -272,6 +282,10 @@ impl Session {
     /// Creates the issue. Never retried automatically: a lost reply can
     /// mean the issue exists.
     pub fn send(&mut self, title: String, body: String) {
+        if CLIENT_ID.is_empty() && !self.demo {
+            self.failure = Some(Failure::Configuration);
+            return;
+        }
         if self.rx.is_some() || self.created.is_some() {
             return;
         }
