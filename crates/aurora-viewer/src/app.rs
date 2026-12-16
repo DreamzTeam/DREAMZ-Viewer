@@ -311,6 +311,7 @@ mod joystick;
 mod land_moderation;
 mod land_rights;
 mod link_health;
+mod local_thumbnails;
 mod login_favorites;
 mod login_start;
 mod lost_textures;
@@ -1585,6 +1586,7 @@ pub struct App {
     demo_script_sources: std::collections::HashMap<aurora_net::scripts::ScriptTarget, String>,
     demo_script_experiences: std::collections::HashMap<aurora_net::scripts::ScriptTarget, uuid::Uuid>,
     inventory_images: inventory_thumbnail::ImageJobs,
+    local_thumbs: local_thumbnails::LocalThumbs,
     /// The outfit's auto portrait or square photo mode under way.
     outfit_portrait: Option<outfit_portrait::Session>,
     /// The outfits' batch portraits, from their window's opening.
@@ -2956,6 +2958,7 @@ impl App {
             demo_script_sources: Default::default(),
             demo_script_experiences: Default::default(),
             inventory_images: Default::default(),
+            local_thumbs: Default::default(),
             outfit_portrait: None,
             outfit_batch: None,
             appearance_ui,
@@ -11397,6 +11400,9 @@ impl App {
             images.extend(note.state.wanted_images.drain());
         }
         for image in images {
+            if self.load_local_thumbnail(image) {
+                continue;
+            }
             if self.ui_images.contains_key(&image) {
                 self.ui_image_cache.used(&image, Instant::now());
                 self.scene.textures.keep_ui_image(renderer, image);
@@ -12281,6 +12287,7 @@ impl App {
             self.options_ui.media_filter = rules.map(<[_]>::to_vec);
         }
         self.poll_inventory_images();
+        self.poll_local_thumbnails();
         self.poll_outfit_hd();
         // a click whose depth is back already (the render thread finished
         // the last frame while this thread waited for its next one)
@@ -15838,6 +15845,18 @@ impl App {
                 self.inventory_images.capturing = Some(request);
             }
         }
+        if let Some(item) = self.local_thumbs.capture.take() {
+            if self.scene_capture_pending
+                || self.inventory_images.capturing.is_some()
+                || self.inventory_images.auto_capture_pending
+                || self.report_abuse.capture_pending
+            {
+                self.local_thumbs.capture = Some(item);
+            } else {
+                gfx.renderer.capture_scene = true;
+                self.local_thumbs.capturing = Some(item);
+            }
+        }
         if self.want_scene_capture
             && !self.scene_capture_pending
             && self.inventory_images.capturing.is_none()
@@ -16662,6 +16681,11 @@ impl App {
         // }
         self.director_recorded(&mut gfx.renderer);
         self.report_abuse_captured(&mut gfx.renderer);
+        if self.local_thumbs.capturing.is_some()
+            && let Some((w, h, pixels)) = gfx.renderer.captured.take()
+        {
+            self.local_thumbnail_captured(w, h, pixels);
+        }
         if self.inventory_images.capturing.is_some()
             && let Some((w, h, pixels)) = gfx.renderer.captured.take()
             && let Some(request) = self.inventory_images.capturing.take()
