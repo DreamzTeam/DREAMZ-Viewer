@@ -409,3 +409,45 @@ filenames), as do the macOS bundle executable and bundle identifier.
   no-modify item the picker title says so and applying is refused
   with a message pointing at Save As for her own copy; tint, alpha
   and parameter sliders stay modify-gated.
+- Closet body-size labels (.15): every size of an outfit borrows the
+  same vendor picture, so Kela could not tell which body a piece was
+  for. Picture tiles now badge the body (Reborn, Legacy, Kupra,
+  Maitreya/Lara X, Belleza, Slink, EvoX and more) read from folder
+  and item names; a folder badges the sizes it holds, opening it
+  badges each piece (a piece in a one-body subfolder inherits it).
+  Body chips over the tiles filter to one size and stay picked from
+  folder to folder; unfetched folders are never hidden by the
+  filter, and the classic folder list is unaffected.
+- iMessage receipts + typing bubble (.15): Kela asked for the
+  delivered check, read, and the three-dot typing bubble. SL IM
+  typing notices already existed (IM_TYPING_START/STOP); the small
+  dots over the compose box are now a round iMessage typing bubble
+  with bouncing dots and the name beside it. Under her last sent
+  bubble in a private conversation: "✓ Delivered" once sent, and
+  "✓✓ Read" only when the resident proves they saw it -- they
+  started typing in the conversation or replied. Second Life sends
+  no read receipt, so a resident who only reads never shows Read;
+  it is never faked for other viewers.
+- Teleport banner at the top (.15): Kela wanted teleports to pop up
+  at the top while messages populate their own section behind the
+  flashing alert button, nothing taking the whole screen. In
+  no-popups mode a teleport invitation (or a request to offer one)
+  now pops small at the top centre, just under the top bars, with
+  Teleport / Decline on it; it folds away after 20 seconds (hovering
+  holds it), its cross hides only the banner, and the offer stays
+  listed behind the flashing badge until answered. Messages, group
+  notices/invites and alerts stay silent in their section (To do /
+  Groups & Notices) with the flashing numbered badge, as in .14.
+  No banner in do not disturb, mouselook, or while the list is open;
+  with popups turned back on, the ordinary toast/card shows instead.
+- Easy inventory click-through (.15): Kela wants Firestorm-simple
+  inventory movement with the Aurora look -- easily clicking through
+  her inventory. One plain click on a folder now goes into it
+  (explorer/gallery) or folds/unfolds it in place (tree and classic
+  list); Ctrl/Shift clicks still multi-select, right-click still
+  menus, dragging still drags. Collapse / Expand are labeled buttons
+  in the main inventory toolbar (not only the Closet, not icon-only
+  chevrons she could not find). Esc in the search field clears the
+  search like its x. Already there and kept: arrow keys (Right opens,
+  Left closes/goes to parent), type-ahead letters, Home/End/Page
+  keys, Recent/Worn/Favorites tabs, drag-onto-tab/folder navigation.

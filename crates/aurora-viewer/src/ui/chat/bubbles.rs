@@ -47,6 +47,21 @@ const PAD: egui::Margin = egui::Margin {
 };
 const TEXT_SIZE: f32 = 13.5;
 
+/// DREAMZ iMessage-style receipt under our last sent bubble: Delivered
+/// once sent, Read only when the resident proved they saw it (typing
+/// start or a reply — SL sends no read receipt, so never faked).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Receipt {
+    pub last_own: std::time::SystemTime,
+    pub read: bool,
+}
+
+/// The receipt word for a line, if it is our last live sent line.
+pub(super) fn receipt_word(receipt: Option<Receipt>, own: bool, live: bool, time: std::time::SystemTime) -> Option<bool> {
+    let r = receipt?;
+    (own && live && time == r.last_own).then_some(r.read)
+}
+
 /// What the day between two days of a conversation says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum DayLabel {
@@ -429,6 +444,19 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
             ui.with_layout(layout, |ui| {
                 ui.add_space(lead + 2.0);
                 ui.label(RichText::new(time).size(chat_size(ui.ctx(), 10.5)).color(p.muted_dim));
+                if let Some(read) = receipt_word(env.receipt, own, !logged, line.time) {
+                    let word = if read {
+                        aurora_i18n::tr!("dreamz-read")
+                    } else {
+                        aurora_i18n::tr!("dreamz-delivered")
+                    };
+                    let check = if read { "\u{2713}\u{2713}" } else { "\u{2713}" };
+                    ui.label(
+                        RichText::new(format!("{check} {word}"))
+                            .size(chat_size(ui.ctx(), 10.5))
+                            .color(if read { p.violet_light } else { p.muted_dim }),
+                    );
+                }
             });
         }
         ui.add_space(4.0);
@@ -477,6 +505,20 @@ fn sender_picture(
 mod tests {
     use super::*;
     use aurora_net::ChatType;
+
+    #[test]
+    fn receipt_only_on_our_last_live_bubble_and_read_is_never_faked() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let t = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let delivered = Some(Receipt { last_own: t, read: false });
+        assert_eq!(receipt_word(delivered, true, true, t), Some(false));
+        assert_eq!(receipt_word(Some(Receipt { last_own: t, read: true }), true, true, t), Some(true));
+        // not theirs, not history, not an earlier own line, not nearby chat
+        assert_eq!(receipt_word(delivered, false, true, t), None);
+        assert_eq!(receipt_word(delivered, true, false, t), None);
+        assert_eq!(receipt_word(delivered, true, true, t - Duration::from_secs(60)), None);
+        assert_eq!(receipt_word(None, true, true, t), None);
+    }
 
     #[test]
     fn days_are_named_today_and_yesterday() {
@@ -587,6 +629,7 @@ mod tests {
                     bubbles: Some(true),
                     previews: None,
                     moderators: None,
+                    receipt: None,
                 };
                 draw(ui, &mut env, &line, look, None, true);
             },

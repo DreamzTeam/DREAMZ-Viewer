@@ -6055,6 +6055,8 @@ impl World {
         if im.dialog == 0 && !im.from_agent_id.is_nil() {
             // their message ends their "is typing" (LLIMModel::addMessage)
             self.social.set_typing(im.from_agent_id, false);
+            // a reply proves our earlier messages were seen (DREAMZ Read)
+            self.social.mark_peer_read(im.from_agent_id);
             // LLIMMgr::addMessage: the sender joins the recent people
             self.met(im.from_agent_id);
             // an ordinary message: their automatic response is behind them

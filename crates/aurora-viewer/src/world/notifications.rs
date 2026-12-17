@@ -587,6 +587,17 @@ impl Notification {
         !matches!(self.data, Data::Dialog { .. } | Data::TextBox { .. } | Data::Permissions { .. })
     }
 
+    /// DREAMZ (.15): a teleport invitation (or a request to offer one)
+    /// is the one offer Kela wants to see pop up -- small, at the top
+    /// of the screen, with its answer on it -- while messages, group
+    /// notices and everything else stay in their own section behind
+    /// the alert button's flashing badge (`dreamz_silent` still holds
+    /// for the side toasts/cards; the banner is drawn apart, in
+    /// `ui::notifications::teleport_banner`).
+    pub fn dreamz_top_banner(&self) -> bool {
+        matches!(self.data, Data::Lure { .. } | Data::TeleportRequest { .. })
+    }
+
     pub fn opens(&self) -> bool {
         matches!(self.data, Data::Presence { online: true, .. } | Data::Message { .. })
     }
@@ -1454,6 +1465,26 @@ mod tests {
             let id = n.push(kind, "x", "y", data);
             assert!(n.list.iter().find(|x| x.id == id).unwrap().dreamz_silent());
         }
+        // .15: a teleport invitation is silent to the side toasts but
+        // pops small at the top; a message never does
+        let lure = n.push(
+            Kind::Teleport,
+            "Jane Doe",
+            "Teleport to Jane Doe",
+            Data::Lure {
+                from: Uuid::nil(),
+                invite: 1,
+                change_rating: false,
+            },
+        );
+        let lure = n.list.iter().find(|x| x.id == lure).unwrap();
+        assert!(lure.dreamz_silent() && lure.dreamz_top_banner());
+        assert!(
+            n.list
+                .iter()
+                .filter(|x| matches!(x.data, Data::Message { .. }))
+                .all(|x| !x.dreamz_top_banner())
+        );
         assert!(crate::settings::Settings::default().dreamz_no_popups);
     }
 

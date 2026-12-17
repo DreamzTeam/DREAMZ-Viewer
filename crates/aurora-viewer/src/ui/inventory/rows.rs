@@ -220,6 +220,9 @@ pub struct PlainTree {
     /// The words the explorer's folder filter keeps (Ctrl+Alt+F, lowercase):
     /// only its own entries, not a whole tree's.
     filter: Vec<String>,
+    /// DREAMZ Closet: the body size the tiles are filtered to
+    /// (`body::kept`), `None` for every size.
+    body_filter: Option<&'static str>,
     /// The entries the filter left out of the folder listed.
     pub filtered_out: usize,
     /// What the explorer's folder is grouped by, and what changes its groups
@@ -274,8 +277,21 @@ impl PlainTree {
         std::mem::take(&mut self.hid)
     }
 
+    /// Lists only the entries made for `body` (the Closet's body-size
+    /// chips); `None` lists every size.
+    pub fn set_body_filter(&mut self, body: Option<&'static str>) {
+        if body != self.body_filter {
+            self.hid |= body.is_some();
+            self.body_filter = body;
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
     /// Whether the folder filter keeps `id`.
     fn kept(&self, inv: &Inventory, id: Uuid) -> bool {
+        if !super::body::kept(inv, id, self.body_filter) {
+            return false;
+        }
         if self.filter.is_empty() {
             return true;
         }

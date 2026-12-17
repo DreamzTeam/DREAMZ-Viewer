@@ -417,21 +417,26 @@ fn additional_button(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
     st.dual_clicked |= dual.clicked();
 }
 
-/// Direct counterparts of LLPanelMainInventory's collapse_btn / expand_btn.
+/// Collapse / Expand for the main inventory tree, labeled in words
+/// (DREAMZ: Kela could not find the icon-only chevrons; the Closet's
+/// labeled buttons are the model). Same commands as
+/// LLPanelMainInventory's collapse_btn / expand_btn.
 fn tree_buttons(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
-    for (open, icon, tip) in [
+    for (open, icon, label, tip) in [
         (
             false,
             "chevrons-up",
+            aurora_i18n::tr!("dreamz-collapse"),
             aurora_i18n::tr!("ui-inventory-controls-collapse-displayed-folders"),
         ),
         (
             true,
             "chevrons-down",
+            aurora_i18n::tr!("dreamz-expand"),
             aurora_i18n::tr!("ui-inventory-controls-expand-displayed-folders"),
         ),
     ] {
-        if tool_button(ui, p, icon, tip, false).clicked() {
+        if counted_button(ui, p, icon, label, 0, false).on_hover_text(tip).clicked() {
             st.expand_all = Some(open);
         }
     }
@@ -490,6 +495,9 @@ fn counted_button(ui: &mut egui::Ui, p: &Palette, icon: &str, label: &str, count
     let badge_w = number.as_ref().map_or(0.0, |n| (n.size().x + 8.0).max(16.0) + 6.0);
     let size = Vec2::new(12.0 + 16.0 + 6.0 + text.size().x + badge_w + 12.0, BAR);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    #[cfg(test)]
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(egui::Id::unique(("inventory_tool_button", icon)), rect));
     let hot = response.hovered() || response.has_focus();
     let fill = if hot { p.raised.lerp_to_gamma(p.ink, 0.16) } else { p.raised };
     ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);

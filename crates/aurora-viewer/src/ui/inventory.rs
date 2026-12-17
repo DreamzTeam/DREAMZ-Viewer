@@ -63,6 +63,7 @@ pub struct WearCopyGroup {
 }
 mod aurora;
 pub use aurora::marquee::demo_input as marquee_demo_input;
+mod body;
 mod bulk_permissions;
 pub(crate) mod category;
 pub use bulk_permissions::demo_menu as bulk_permissions_demo;
@@ -877,6 +878,10 @@ pub struct InventoryUi {
     /// The folder the filter's text was typed for (`None`: the one about to
     /// be shown): another folder empties the text, as Dolphin's unlocked bar.
     folder_filter_at: Option<Uuid>,
+    /// DREAMZ Closet: the body size the picture tiles are filtered to
+    /// (`body::kept`), `None` for every size. Kept from folder to
+    /// folder, unlike the name filter.
+    closet_body: Option<&'static str>,
     /// The folder tiles' borrowed pictures (`thumbnail::PreviewCache`).
     folder_previews: thumbnail::PreviewCache,
     /// Entries with a DREAMZ local picture on this computer
@@ -2406,7 +2411,14 @@ fn folder_row(
         });
         let r = super::widgets::inventory_item_label_tagged(ui, job, state.selection.contains(&id), sense, false, tag.as_slice());
         ui.set_opacity(opacity);
-        if folder_response(ui, p, inv, id, r, Some(lead), open, state, prefs, facts, actions).double_clicked() && (branches || flat) {
+        // DREAMZ: one plain click folds/unfolds (or goes in, flat list);
+        // modifier clicks only select, as in the Aurora rows.
+        let r = folder_response(ui, p, inv, id, r, Some(lead), open, state, prefs, facts, actions);
+        if r.clicked()
+            && !drag::dragged_this_press(ui.ctx())
+            && !ui.input(|i| i.modifiers.ctrl || i.modifiers.shift || i.modifiers.alt || i.modifiers.command)
+            && (branches || flat)
+        {
             *open = !*open;
         }
     });

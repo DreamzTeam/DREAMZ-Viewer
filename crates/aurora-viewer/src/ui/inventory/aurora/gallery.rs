@@ -217,6 +217,48 @@ pub(super) fn gallery(
     let user = st.list_shown.is_some_and(|shown| user_on_list(ui, shown.rect));
     hold_list_scroll(st, inv.generation, key, user, ui.input(|i| i.time));
     clipboard::list_focus(ui, st, height);
+    // DREAMZ Closet: body-size chips over the picture tiles, for the
+    // bodies this folder actually holds. Picking one lists only that
+    // size (`body::kept`, applied in `explorer_list`); it stays picked
+    // from folder to folder until All sizes is chosen.
+    let mut height = height;
+    if style == Style::Picture {
+        let mut present: Vec<&'static str> = Vec::new();
+        if let Some(folder) = inv.folders.get(&root) {
+            for id in folder.children.iter().chain(&folder.items) {
+                for label in super::super::body::entry_labels(inv, *id) {
+                    if !present.contains(&label) {
+                        present.push(label);
+                    }
+                }
+            }
+        }
+        if let Some(selected) = st.closet_body
+            && !present.contains(&selected)
+        {
+            present.push(selected);
+        }
+        if !present.is_empty() {
+            let top = ui.cursor().min.y;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(egui::RichText::new(aurora_i18n::tr!("dreamz-body-filter")).color(p.muted));
+                if ui
+                    .selectable_label(st.closet_body.is_none(), aurora_i18n::tr!("dreamz-all-sizes"))
+                    .clicked()
+                {
+                    st.closet_body = None;
+                }
+                for label in present {
+                    if ui.selectable_label(st.closet_body == Some(label), label).clicked() {
+                        st.closet_body = Some(label);
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            height = (height - (ui.cursor().min.y - top)).max(60.0);
+        }
+    }
     let restore = st.scroll_restore.take();
     let offset = st.plain_scroll_restore.take().or(restore);
     let out = pane(
@@ -779,10 +821,22 @@ fn tile(
     let tag_y = picture.top() + 4.0 + 9.0;
     let clip = ui.clip_rect();
     ui.set_clip_rect(clip.intersect(picture));
-    if let Some((text, worn)) = pill.or(locked.map(|text| (text, false))) {
+    let tagged = if let Some((text, worn)) = pill.or(locked.map(|text| (text, false))) {
         widgets::paint_row_tag(ui, p, text, worn, picture.left() + 4.0, tag_y);
+        true
     } else if let Some(text) = &folder_tag {
         widgets::paint_row_tag(ui, p, text, false, picture.left() + 4.0, tag_y);
+        true
+    } else {
+        false
+    };
+    // DREAMZ Closet: which body this size is for, on the picture
+    // itself -- every size borrows the same vendor picture, so the
+    // badge is what tells Reborn from Legacy at a glance. A folder
+    // badges the sizes it holds; opening it badges each piece.
+    if let Some(text) = super::super::body::badge(&super::super::body::entry_labels(inv, id)) {
+        let y = if tagged { tag_y + 22.0 } else { tag_y };
+        widgets::paint_row_tag(ui, p, &text, true, picture.left() + 4.0, y);
     }
     if rules::is_favorite(inv, id) {
         widgets::paint_glyph(
@@ -1038,7 +1092,12 @@ fn small_tile(
             job.wrap = egui::text::TextWrapping::truncate_at_width(name_rect.width().max(1.0));
             ui.painter().layout_job(job)
         };
-        let kind = line(row::kind_name(inv, id));
+        // DREAMZ: the body size rides with the type on a card, as the
+        // badge does on a picture tile.
+        let kind = line(match super::super::body::badge(&super::super::body::entry_labels(inv, id)) {
+            Some(body) => format!("{} · {body}", row::kind_name(inv, id)),
+            None => row::kind_name(inv, id),
+        });
         let seconds = item.map_or_else(|| st.view.folder_date(id), |it| it.created_at);
         let date = line(pill.map_or_else(|| row::short_date(seconds, super::super::view::now()), |(text, _)| text.to_owned()));
         let top = rect.center().y - (galley.size().y + kind.size().y + date.size().y) / 2.0;

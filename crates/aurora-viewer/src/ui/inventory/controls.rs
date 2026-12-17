@@ -353,7 +353,10 @@ pub fn search_input(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi, hint: 
         field.request_focus();
     }
     super::clipboard::demo_search(&field, st);
-    if cleared {
+    // DREAMZ: Esc in the search field clears it (same as the x), so a
+    // search is one key to undo instead of select-all-delete.
+    let esc = field.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    if cleared || esc {
         st.clear_search_field();
     }
     field

@@ -759,6 +759,13 @@ fn explorer_list(
         }
         st.folder_filter_at = Some(browse);
         st.plain.set_filter(st.folder_filter.as_deref().unwrap_or_default());
+        // DREAMZ Closet: the body-size chips filter the picture tiles
+        // only; the classic folder list always shows everything.
+        st.plain.set_body_filter(if shown == view::ExplorerView::Gallery {
+            st.closet_body
+        } else {
+            None
+        });
         // the Details list's groups (the tiles keep their own order)
         let group = if shown == view::ExplorerView::List {
             prefs.explorer.group_by

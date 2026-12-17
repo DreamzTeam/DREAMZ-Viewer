@@ -210,6 +210,11 @@ pub struct Social {
     /// since their last start: FSFloaterIM::processIMTyping, cleared by
     /// IM_TYPING_STOP, their message or OTHER_TYPING_TIMEOUT.
     typing: HashMap<Uuid, std::time::Instant>,
+    /// DREAMZ: when a resident last proved they saw our messages — they
+    /// started typing in the conversation (IM_TYPING_START) or replied.
+    /// Second Life has no read receipt, so nothing else sets this: a
+    /// resident who only reads never shows as Read (no fake receipt).
+    peer_read: HashMap<Uuid, std::time::SystemTime>,
     /// Grants of rights to friends waiting for the server's answer.
     pub rights_sync: super::friend_rights::RightsSync,
 }
@@ -374,9 +379,23 @@ impl Social {
     pub fn set_typing(&mut self, id: Uuid, typing: bool) {
         if typing {
             self.typing.insert(id, std::time::Instant::now());
+            // typing in the conversation means it is open in front of
+            // them: our messages up to now were seen (DREAMZ Read)
+            self.mark_peer_read(id);
         } else {
             self.typing.remove(&id);
         }
+    }
+
+    /// DREAMZ: the resident saw our messages up to now (they started
+    /// typing to us, or replied). The only honest Read signal SL gives.
+    pub fn mark_peer_read(&mut self, id: Uuid) {
+        self.peer_read.insert(id, std::time::SystemTime::now());
+    }
+
+    /// When the resident last proved they saw our messages, if ever.
+    pub fn peer_read_at(&self, id: &Uuid) -> Option<std::time::SystemTime> {
+        self.peer_read.get(id).copied()
     }
 
     /// The resident is typing to us now.

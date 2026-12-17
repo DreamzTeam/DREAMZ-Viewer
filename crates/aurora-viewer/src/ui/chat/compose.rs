@@ -28,7 +28,7 @@ use crate::world::World;
 use aurora_net::ChatType;
 
 /// The line of who is typing, and the least height of the box.
-const TYPING_H: f32 = 18.0;
+const TYPING_H: f32 = 30.0;
 pub(super) const BOX_H: f32 = 42.0;
 const BUTTON: f32 = 28.0;
 
@@ -132,17 +132,26 @@ pub(super) fn show(
             let (line, _) = ui.allocate_exact_size(egui::vec2(width - 28.0, TYPING_H), egui::Sense::hover());
             let names = typing_names(world, st);
             if let Some(text) = typing::text(&names) {
-                let t = ui.input(|i| i.time) as f32;
+                // DREAMZ: iMessage three-dot typing bubble (their side,
+                // round, bouncing dots), the name beside it
+                let bubble = egui::Rect::from_min_size(egui::pos2(line.left() + 2.0, line.center().y - 13.0), egui::vec2(52.0, 26.0));
+                ui.painter().rect_filled(bubble, egui::CornerRadius::same(13), p.raised); // theme-guard: content — iMessage typing bubble
+                // little tail dots under the bubble's left corner
+                ui.painter()
+                    .circle_filled(egui::pos2(bubble.left() + 8.0, bubble.bottom() + 1.0), 4.0, p.raised);
+                ui.painter()
+                    .circle_filled(egui::pos2(bubble.left() + 3.0, bubble.bottom() + 5.0), 2.5, p.raised);
+                let now = ui.input(|i| i.time);
                 for k in 0..3 {
-                    let phase = ((t * 1.2 - k as f32 * 0.17).rem_euclid(1.0) * std::f32::consts::TAU).sin() * 0.5 + 0.5;
-                    let c = egui::pos2(line.left() + 6.0 + k as f32 * 6.0, line.center().y);
-                    ui.painter().circle_filled(c, 2.0, p.muted.gamma_multiply(0.25 + 0.75 * phase));
+                    let (opacity, lift) = crate::ui::nameplate::typing_dot(now, k);
+                    let c = bubble.center() + egui::vec2((k as f32 - 1.0) * 11.0, lift * 1.6);
+                    ui.painter().circle_filled(c, 4.0, p.ink.gamma_multiply(opacity));
                 }
                 // the names in the ink, semi-bold (the mockup's `.typing b`)
                 // (the job is built before the fonts are taken: it reads them)
-                let job = typing_job(ui.ctx(), p, &text, &names, line.width() - 26.0);
+                let job = typing_job(ui.ctx(), p, &text, &names, line.width() - 66.0);
                 let galley = ui.painter().layout_job(job);
-                crate::ui::widgets::paint_row_text(ui.painter(), galley, line.left() + 26.0, line.center().y, p.muted);
+                crate::ui::widgets::paint_row_text(ui.painter(), galley, line.left() + 64.0, line.center().y, p.muted);
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
             } else if let Some(id) = st.selected.filter(|id| sidebar::kind(world, id) == sidebar::Kind::Private)
                 && world.chat_service.loading(id)

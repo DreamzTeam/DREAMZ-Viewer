@@ -37,6 +37,12 @@ pub(crate) mod text;
 const TOAST_INFO: f64 = 5.0;
 const TOAST_OFFER: f64 = 15.0;
 const MAX_TOASTS: usize = 3;
+/// DREAMZ: seconds a teleport invitation stays as the small banner at
+/// the top of the screen before it folds back behind the flashing
+/// alert badge (the offer itself waits in the list until answered).
+const TELEPORT_BANNER_SECONDS: f64 = 20.0;
+/// Teleport banners shown at the top at once; the rest wait in the list.
+const MAX_TELEPORT_BANNERS: usize = 2;
 /// DREAMZ compact toasts: small corner cards, never screen-taking.
 const WIDTH: f32 = 280.0;
 /// Side of the picture of a friend's or a message's card.
@@ -79,6 +85,13 @@ pub struct NotifUi {
     pub width_committed: bool,
     /// Aurora's center (`ui::notification_center`).
     pub center: super::notification_center::CenterUi,
+    /// DREAMZ teleport banners at the top: (notification id, expiry).
+    teleport_banners: Vec<(u64, f64)>,
+    /// The newest notification the banner logic has seen, so an old
+    /// offer never pops when the list closes or no-popups turns on.
+    teleport_seen: u64,
+    /// The banner's rectangle last frame (hovering it holds it open).
+    teleport_banner_rect: Option<egui::Rect>,
 }
 
 impl NotifUi {
@@ -1096,6 +1109,118 @@ fn script_button(ui: &mut egui::Ui, p: &Palette, emoji: &mut super::emoji::Emoji
     response
 }
 
+/// DREAMZ (.15): teleport invitations pop up small at the top centre
+/// of the screen, with Teleport / Decline on the banner, instead of
+/// waiting unseen behind the badge -- Kela asked for teleports at the
+/// top while messages and group notices stay in their own section
+/// behind the alert button's flashing number, never taking the
+/// screen. Only in no-popups mode (with popups on, the ordinary
+/// toast/card already shows the offer, so a banner would double it),
+/// never in do not disturb, mouselook/the clear view, or while the
+/// list is open (it is listed there). The banner folds away after
+/// `TELEPORT_BANNER_SECONDS`, or at once from its cross -- hiding the
+/// banner only; the offer stays in the list, answerable there, and
+/// the badge keeps flashing. Returns the answers to apply.
+pub(super) fn teleport_banner(
+    ctx: &egui::Context,
+    p: &Palette,
+    icons: &Icons,
+    world: &World,
+    list: &mut Notifications,
+    nui: &mut NotifUi,
+    env: &mut ToastEnv<'_>,
+    dnd: bool,
+) -> Vec<(u64, Response)> {
+    let now = ctx.input(|i| i.time);
+    let may_pop = env.no_popups && !nui.open && !env.hidden && !dnd;
+    for n in list.list.iter().filter(|n| n.id > nui.teleport_seen && n.dreamz_top_banner()) {
+        if may_pop && !n.read && !n.quiet {
+            nui.teleport_banners.push((n.id, now + TELEPORT_BANNER_SECONDS));
+        }
+    }
+    if let Some(last) = list.list.iter().map(|n| n.id).max() {
+        nui.teleport_seen = nui.teleport_seen.max(last);
+    }
+    if !may_pop {
+        nui.teleport_banners.clear();
+        nui.teleport_banner_rect = None;
+        return Vec::new();
+    }
+    // hovering the banner holds it open while it is read
+    if nui
+        .teleport_banner_rect
+        .zip(ctx.pointer_hover_pos())
+        .is_some_and(|(r, pos)| r.contains(pos))
+    {
+        for (_, until) in &mut nui.teleport_banners {
+            *until = (*until).max(now + 2.0);
+        }
+    }
+    nui.teleport_banners
+        .retain(|(id, until)| *until > now && list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner() && !n.read));
+    if nui.teleport_banners.is_empty() {
+        return Vec::new();
+    }
+    // just under the top bars, centred: small, never the whole screen
+    let screen = ctx.content_rect();
+    let top = nui
+        .bell
+        .map_or(48.0, |b| b.bottom() + 8.0)
+        .clamp(screen.top() + 8.0, (screen.bottom() - 80.0).max(screen.top() + 8.0));
+    let shown: Vec<u64> = nui
+        .teleport_banners
+        .iter()
+        .rev()
+        .take(MAX_TELEPORT_BANNERS)
+        .map(|(id, _)| *id)
+        .collect();
+    let behind = nui.teleport_banners.len() - shown.len();
+    let mut answers = Vec::new();
+    let mut hide = Vec::new();
+    let banner_area = egui::Area::new(egui::Id::unique("dreamz_teleport_banner"))
+        .fade_in(false)
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, top - screen.top()))
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing.y = env.toast_gap;
+            for id in shown {
+                let Some(n) = list.list.iter_mut().find(|n| n.id == id) else {
+                    continue;
+                };
+                let r = ui
+                    .scope(|ui| {
+                        ui.spacing_mut().item_spacing.y = CARD_ROW_SPACING;
+                        card(ui, p, icons, world, env.images, env.emoji, &mut nui.wanted_images, n, true, false)
+                    })
+                    .inner;
+                match r {
+                    // the cross hides the banner; the offer waits in
+                    // the list behind the flashing badge
+                    Some(Response::Dismiss) => hide.push(id),
+                    Some(r) => {
+                        answers.push((id, r));
+                        hide.push(id);
+                    }
+                    None => {}
+                }
+            }
+            if behind > 0 {
+                ui.vertical_centered(|ui| {
+                    ui.label(
+                        RichText::new(aurora_i18n::tr!("ui-notifications-more", count = behind))
+                            .size(11.5)
+                            .color(p.muted),
+                    );
+                });
+            }
+        });
+    nui.teleport_banner_rect = Some(banner_area.response.rect);
+    nui.teleport_banners.retain(|(id, _)| !hide.contains(id));
+    // keep the banner folding away without input
+    ctx.request_repaint_after(std::time::Duration::from_millis(500));
+    answers
+}
+
 /// The toasts that new arrivals start and those that end. A toast-only
 /// notice (a friend online) leaves the list with its toast. In do not
 /// disturb (`dnd`) only the script menus toast, the others wait in the list
@@ -1215,6 +1340,9 @@ pub fn show(
     // Aurora's center only (not kept for a later frame of it)
     nui.column = None;
     update_toasts(list, nui, now, env.message_seconds, env.tip_seconds, env.hidden, dnd, env.no_popups);
+    // DREAMZ: teleports pop small at the top; messages/groups wait
+    // in their section behind the flashing badge
+    answers.extend(teleport_banner(ctx, p, icons, world, list, nui, env, dnd));
 
     let listed_now = list.listed().next().is_some();
     if nui.open && list_emptied(nui.was_listed, listed_now, nui.center.tab) {

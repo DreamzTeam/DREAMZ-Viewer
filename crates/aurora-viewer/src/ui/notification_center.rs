@@ -480,6 +480,10 @@ pub fn show(
     nui.center.inner_width = inner;
     let (anchor_y, above, available) = super::widgets::popup_vertical(screen, bell, screen.height() * 0.65 + 80.0, 6.0);
     let pos = egui::pos2(x, anchor_y);
+    // DREAMZ: teleports pop small at the top centre even though no
+    // card rolls out; messages/groups stay in their section behind
+    // the flashing badge
+    answers.extend(cards::teleport_banner(ctx, p, icons, world, list, nui, env, dnd));
     let unroll = ctx.animate_bool_with_time_and_easing(
         egui::Id::unique("notification_center_unroll"),
         nui.open || !nui.center.peek.is_empty(),

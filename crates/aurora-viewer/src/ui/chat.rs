@@ -3779,6 +3779,17 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
         },
         previews: Some(&mut st.previews),
         moderators: st.selected.and_then(|id| w.groups.sessions.get(&id)).map(|s| &s.moderators),
+        receipt: st.selected.filter(|id| !w.is_group_session(id)).and_then(|id| {
+            let last_own = lines?
+                .iter()
+                .rev()
+                .find(|l| l.kind.is_own() && l.origin == crate::world::Origin::Live)?
+                .time;
+            Some(bubbles::Receipt {
+                last_own,
+                read: w.social.peer_read_at(&id).is_some_and(|t| t >= last_own),
+            })
+        }),
     };
     let wash = find::wash(p);
     let current = search.find.as_ref().and_then(|f| f.current_line(view));
@@ -3988,6 +3999,9 @@ pub(crate) struct LineEnv<'a> {
     /// conference's), whose lines take their style
     /// (`conversation_options::moderator`); None elsewhere.
     pub moderators: Option<&'a HashSet<uuid::Uuid>>,
+    /// DREAMZ Delivered/Read receipt for our last sent bubble (private
+    /// conversations only); None elsewhere.
+    pub receipt: Option<bubbles::Receipt>,
 }
 
 /// One line of a conversation: the day when it changes, the sender's header
@@ -9199,6 +9213,7 @@ mod tests {
                         bubbles: (renderer == 2).then_some(true),
                         previews: None,
                         moderators: None,
+                        receipt: None,
                     };
                     let look = view::Look {
                         header: true,
@@ -9212,6 +9227,7 @@ mod tests {
                             compact: renderer == 1,
                             times: false,
                             moderators: None,
+                            receipt: None,
                             me: &[],
                             out: &mut out,
                         };

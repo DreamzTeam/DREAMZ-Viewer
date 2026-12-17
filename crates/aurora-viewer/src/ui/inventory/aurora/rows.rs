@@ -720,9 +720,11 @@ pub(in super::super) fn folder(
         widgets::paint_glyph(ui.painter(), widgets::disclosure_caret(*open), caret_center, CARET, color);
         caret
     });
+    let mut caret_clicked = false;
     if let Some(caret) = &caret {
         clipboard::demo_caret(caret, st, id);
         if caret.clicked() {
+            caret_clicked = true;
             *open = !*open;
         }
     }
@@ -806,10 +808,19 @@ pub(in super::super) fn folder(
     let was_open = *open;
     ui.set_opacity(opacity);
     let r = folder_response(ui, p, inv, id, r, lead, open, st, prefs, facts, actions);
+    // DREAMZ easy click-through (Firestorm-simple, Aurora look): one
+    // plain click on a folder goes into it (explorer) or folds/unfolds
+    // it in place (tree) -- no double-click hunting. Ctrl/Shift/Alt
+    // clicks still only select (multi-select, drag start), right-click
+    // still menus, and the caret keeps its own toggle.
+    let plain_click = r.clicked()
+        && !caret_clicked
+        && !crate::ui::inventory::drag::dragged_this_press(ui.ctx())
+        && !ui.input(|i| i.modifiers.ctrl || i.modifiers.shift || i.modifiers.alt || i.modifiers.command);
     if frame.explorer {
-        // The explorer goes into a folder (a double-click, or cargo held
+        // The explorer goes into a folder (one click, or cargo held
         // over it) instead of opening it in place.
-        if r.double_clicked() || (*open && !was_open) {
+        if plain_click || (*open && !was_open) {
             st.browse = id;
             st.selection.clear();
             st.selected = None;
@@ -818,7 +829,7 @@ pub(in super::super) fn folder(
             super::tabs::open(st, prefs, id, false);
         }
         *open = false;
-    } else if r.double_clicked() && branches {
+    } else if plain_click && branches {
         *open = !*open;
     }
 }
