@@ -35,10 +35,34 @@ pub fn page(cx: &mut Cx, tab: usize) {
     use aurora_i18n::tr;
     match tab {
         0 => {
+            let p = cx.p;
             cx.group(tr!("common-nearby-chat"), |cx| {
                 // ChatFontSize (Chat › Visuals, Medium): the nearby chat's
                 // and the conversations' text on its own, apart from
                 // Appearance › Text size
+                // Small / Medium / Large message size, one tap; the
+                // slider below still fine-tunes between and beyond them
+                cx.row_with(
+                    tr!("ui-options-message-size"),
+                    tr!("ui-options-message-size-hint"),
+                    &field!(chat_font_scale),
+                    |ui, s, _, _| {
+                        let labels = [tr!("ui-options-size-small"), tr!("common-medium"), tr!("ui-options-size-large")];
+                        let options: Vec<(&str, bool)> = labels.iter().map(|l| (*l, true)).collect();
+                        let sizes = [0.85f32, 1.0, 1.3];
+                        let mut i = sizes
+                            .iter()
+                            .position(|v| (s.chat_font_scale - v).abs() < 0.01)
+                            .unwrap_or(usize::MAX);
+                        if crate::ui::widgets::segmented(ui, &p, &mut i, &options)
+                            && let Some(v) = sizes.get(i)
+                        {
+                            s.chat_font_scale = *v;
+                            return true;
+                        }
+                        false
+                    },
+                );
                 cx.slider(
                     tr!("ui-options-chat-text-size"),
                     tr!("ui-options-chat-text-size-hint"),
@@ -1610,12 +1634,9 @@ fn away_and_replies(cx: &mut Cx) {
             tr!("ui-options-sit-when-away-help"),
             &field!(autoresponse.sit_when_away),
         );
-        timeout(
-            cx,
-            tr!("ui-options-quit-after-away"),
-            tr!("ui-options-quit-after-away-help"),
-            &field!(autoresponse.quit_after_away_minutes),
-        );
+        // DREAMZ: no quit-after-away setting -- being away never
+        // logs anyone off.
+        cx.note(tr!("ui-options-away-never-logs-off"));
     });
     /// A label over a multi-line response.
     fn text(cx: &mut Cx, label: &str, f: &super::super::cx::F<String>) {

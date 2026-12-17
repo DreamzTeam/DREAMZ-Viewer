@@ -108,6 +108,32 @@ struct DragZoom {
     mid: f32,
 }
 const CAMERA_LAG_HALF_LIFE: f32 = 0.25;
+/// DREAMZ GTA-style walking camera (off by default): how far the camera
+/// trails behind a walk/run (seconds of travel, capped) and how far
+/// ahead of the avatar it looks, so the view follows the movement like
+/// a third-person game instead of sitting locked to the avatar.
+const GTA_TRAIL_SECONDS: f32 = 0.13;
+const GTA_TRAIL_MAX: f32 = 0.65;
+const GTA_LOOK_AHEAD_SECONDS: f32 = 0.11;
+const GTA_LOOK_AHEAD_MAX: f32 = 0.55;
+/// The relative smoothing floor while GTA-walking (x SMOOTHING_HALF_LIFE):
+/// turning swings the camera behind the new heading gradually.
+const GTA_SMOOTHING_FLOOR: f32 = 6.0;
+
+/// The GTA camera's trailing offset for a ground velocity: behind the
+/// travel, proportional to speed, capped so a run does not leave the
+/// camera far behind. Pure, for the tests.
+fn gta_trail(velocity: Vec3) -> Vec3 {
+    let flat = Vec3::new(velocity.x, velocity.y, 0.0);
+    (flat * GTA_TRAIL_SECONDS).clamp_length_max(GTA_TRAIL_MAX)
+}
+
+/// Where the GTA camera looks ahead of the avatar: along the travel,
+/// proportional to speed, capped. Pure, for the tests.
+fn gta_look_ahead(velocity: Vec3) -> Vec3 {
+    let flat = Vec3::new(velocity.x, velocity.y, 0.0);
+    (flat * GTA_LOOK_AHEAD_SECONDS).clamp_length_max(GTA_LOOK_AHEAD_MAX)
+}
 const MIN_CAMERA_LAG: f32 = 0.5;
 const MAX_CAMERA_LAG: f32 = 5.0;
 const CAMERA_COLLIDE_EPSILON: f32 = 0.1;
@@ -1830,18 +1856,25 @@ impl Camera {
         1.0 - free_zoom_fraction(self.focus_offset_target.length(), min, max)
     }
 
-    /// DREAMZ AFK idle camera: a faster cinematic orbit with a gentle
-    /// speed swell and pitch bob (the old fixed 0.12 rad/s took ~52 s
-    /// a circle -- Kela: "super slow"). `elapsed` is seconds since
-    /// the last input; the pitch term is the derivative of a bounded
-    /// sine, so it never drifts away.
+    /// DREAMZ AFK idle camera: a GTA-style cinematic shot that visibly
+    /// moves -- a full orbit in about eleven seconds with a speed
+    /// swell, a pitch bob, and a slow dolly breathing in and out
+    /// (Kela: the idle "doesn't move like how I wanted it to"; the old
+    /// orbit was easy to miss and the avatar sat in the static away
+    /// pose). `elapsed` is seconds since the last input; the pitch
+    /// and dolly terms are derivatives of bounded sines, so neither
+    /// drifts away over a long AFK.
     pub fn idle_cinematic(&mut self, dt: f32, elapsed: f32) {
-        let speed = 0.38 + 0.17 * (elapsed * 0.35).sin();
+        let speed = 0.55 + 0.2 * (elapsed * 0.35).sin();
         self.orbit_yaw += dt * speed;
         if self.orbit_yaw > TAU {
             self.orbit_yaw -= TAU;
         }
-        self.pitch += dt * 0.03 * (elapsed * 0.5).cos();
+        self.pitch += dt * 0.1 * (elapsed * 0.5).cos();
+        if self.focus_on_avatar && self.third_person() {
+            let dolly = (dt * 0.0875 * (elapsed * 0.25).cos()).exp();
+            self.zoom_fraction = (self.zoom_fraction * dolly).clamp(0.35, 2.5);
+        }
     }
 
     /// LLAgentCamera::setCameraZoomFraction.
@@ -2796,7 +2829,21 @@ impl Camera {
         let (mut global, mut relative) = (goal_global, goal_agent);
         self.smoothing_stop |= f.build_mode;
         if self.third_person() && !self.smoothing_stop {
-            let k = f64::from(interpolant(s.smoothing * SMOOTHING_HALF_LIFE, dt));
+            // GTA-style walking: while the avatar moves on the ground the
+            // relative smoothing gets a floor, so a turn swings the camera
+            // behind the new heading gradually instead of snapping with
+            // the body; standing still, the user's smoothing is untouched
+            let gta_follow = s.gta_walking
+                && self.focus_on_avatar
+                && !agent.flying
+                && !agent.is_sitting()
+                && agent.drawn_velocity().truncate().length() > 0.3;
+            let smoothing = if gta_follow {
+                s.smoothing.max(GTA_SMOOTHING_FLOOR)
+            } else {
+                s.smoothing
+            };
+            let k = f64::from(interpolant(smoothing * SMOOTHING_HALF_LIFE, dt));
             let max = f64::from(MAX_CAMERA_SMOOTH_DISTANCE);
             if self.focus_on_avatar && self.focus_object.is_none() {
                 if (goal_agent - self.smoothing_goal_agent).length() < max {
@@ -3069,6 +3116,16 @@ impl Camera {
             if dot < -min {
                 self.lag -= (dot + min) * at;
             }
+        } else if s.gta_walking && self.anim.is_none() && !agent.flying && !agent.is_sitting() {
+            // GTA-style walking on the ground: the camera trails behind
+            // the travel (more at a run than a walk) and eases back to
+            // the avatar as it stops, instead of staying locked to it
+            let target_lag = if f.steering {
+                Vec3::ZERO
+            } else {
+                gta_trail(agent.drawn_velocity())
+            };
+            self.lag = self.lag.lerp_monotonic(target_lag, interpolant(0.3, dt));
         } else {
             self.lag = self.lag.lerp_monotonic(Vec3::ZERO, interpolant(0.15, dt));
         }
@@ -3127,6 +3184,13 @@ impl Camera {
                     self.avatar.position
                         + self.frame_rotation(agent) * self.focus_initial(s)
                         + self.third_person_joint_delta(s, f.follow_joint_offset)
+                        // GTA-style walking: look a little ahead of where
+                        // the avatar is travelling, easing back as it stops
+                        + if s.gta_walking && !agent.flying && !agent.is_sitting() {
+                            gta_look_ahead(agent.drawn_velocity())
+                        } else {
+                            Vec3::ZERO
+                        }
                 }
             },
         }
@@ -3905,15 +3969,17 @@ mod tests {
     use super::*;
 
     #[test]
-    #[test]
     fn dreamz_object_zoom_goes_much_closer_and_idle_orbit_is_faster() {
         assert!(MIN_ZOOM_FRACTION <= 0.05 && OBJECT_MIN_ZOOM <= 0.005 && AVATAR_MIN_ZOOM <= 0.05);
         let mut cam = Camera::default();
         for i in 0..600 {
             cam.idle_cinematic(1.0 / 60.0, 180.0 + i as f32 / 60.0);
         }
-        assert!(cam.orbit_yaw > 2.5, "yaw {}", cam.orbit_yaw);
-        assert!(cam.pitch.abs() < 0.1, "pitch stays bounded: {}", cam.pitch);
+        // ten seconds of idle: most of a full cinematic orbit, a real
+        // pitch bob, and the dolly breathing -- all bounded
+        assert!(cam.orbit_yaw > 4.0, "yaw {}", cam.orbit_yaw);
+        assert!(cam.pitch.abs() < 0.25, "pitch stays bounded: {}", cam.pitch);
+        assert!((0.35..=2.5).contains(&cam.zoom_fraction), "zoom {}", cam.zoom_fraction);
     }
 
     #[test]
@@ -3931,6 +3997,24 @@ mod tests {
         assert_eq!(free_zoom_fraction(0.0, min, max), 0.0);
         assert_eq!(free_zoom_fraction(1e6, min, max), 1.0);
         assert_eq!(free_zoom_fraction(5.0, 1.0, 1.0), 0.0);
+    }
+
+    #[test]
+    fn gta_camera_trails_and_looks_ahead_with_speed_and_stops_at_rest() {
+        // at rest: no trail, no look-ahead -- the camera is the usual one
+        assert_eq!(gta_trail(Vec3::ZERO), Vec3::ZERO);
+        assert_eq!(gta_look_ahead(Vec3::ZERO), Vec3::ZERO);
+        // walking (3.2 m/s) trails less than running (5.13 m/s), both
+        // along the travel and flat (a jump's height never trails)
+        let walk = gta_trail(Vec3::new(3.2, 0.0, 2.0));
+        let run = gta_trail(Vec3::X * 5.13);
+        assert!(walk.x > 0.3 && walk.x < run.x && walk.z == 0.0, "{walk:?} {run:?}");
+        assert!(run.length() <= GTA_TRAIL_MAX + 1e-6);
+        let ahead = gta_look_ahead(Vec3::Y * 5.13);
+        assert!(ahead.y > 0.3 && ahead.length() <= GTA_LOOK_AHEAD_MAX + 1e-6, "{ahead:?}");
+        // even a push or a fall cannot throw the camera far away
+        assert!(gta_trail(Vec3::X * 100.0).length() <= GTA_TRAIL_MAX + 1e-6);
+        assert!(gta_look_ahead(Vec3::X * 100.0).length() <= GTA_LOOK_AHEAD_MAX + 1e-6);
     }
 
     #[test]

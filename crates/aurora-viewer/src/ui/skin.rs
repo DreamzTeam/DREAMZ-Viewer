@@ -57,6 +57,9 @@ impl Default for Layout {
                 tb("device-vision-pro-filled", "vr_view", aurora_i18n::tr!("vr-view")),
                 tb("Command_View_Icon", "mouselook", aurora_i18n::tr!("common-mouselook-m")),
                 tb("Command_People_Icon", "people", aurora_i18n::tr!("common-people")),
+                // DREAMZ .18 (Kela: "a open for radar"): Radar opens
+                // People on its Nearby tab, right beside People.
+                tb("radar", "radar", aurora_i18n::tr!("toolbar-command-radar")),
                 // The texture library stays in the catalogue (Customize) but is
                 // not on the default bar: skins/default/toolbars.xml of the
                 // Legacy Viewer has no such button.

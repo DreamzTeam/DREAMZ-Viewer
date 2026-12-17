@@ -1389,9 +1389,9 @@ mod tests {
         let mut inv = super::super::tests::view_inventory(false);
         crate::world::inventory::demo::seed_gallery(&mut inv);
         let item = Uuid::from_u128(8100);
-        assert_eq!(tile_picture(&inv, item), Some(crate::demo::TEX_SNAPSHOT));
+        assert_eq!(tile_picture(&inv, item, &HashSet::new()), Some(crate::demo::TEX_SNAPSHOT));
         inv.rlva_preview_mask = 1;
         assert!(!inv.can_preview(0));
-        assert_eq!(tile_picture(&inv, item), Some(crate::demo::TEX_SNAPSHOT));
+        assert_eq!(tile_picture(&inv, item, &HashSet::new()), Some(crate::demo::TEX_SNAPSHOT));
     }
 }

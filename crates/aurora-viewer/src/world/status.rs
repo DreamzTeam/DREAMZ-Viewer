@@ -112,8 +112,9 @@ pub struct AutoResponse {
     pub afk_idle: bool,
     /// Minutes of inactivity before AFK idle starts (0 = use away_after).
     pub afk_idle_after_minutes: u32,
-    /// QuitAfterSecondsOfAFK in minutes: quit the viewer after being away
-    /// this long (0 = never, the default).
+    /// QuitAfterSecondsOfAFK in minutes, kept only so older settings
+    /// files still load: DREAMZ never quits or logs anyone off for
+    /// being away, whatever a saved file says (cleared on load).
     pub quit_after_away_minutes: u32,
     /// "Only friends and groups can call or IM me" (VoiceCallsFriendsOnly,
     /// per account, off).
@@ -458,10 +459,17 @@ impl World {
             return;
         }
         self.status.away = on;
-        self.groups.out.push(NetCommand::AgentAnimation {
-            anim: ANIM_AWAY,
-            start: on,
-        });
+        // DREAMZ AFK idle: with it on, the static away pose would cover
+        // the idle stand variants, so the avatar looked frozen (Kela:
+        // the idle doesn't move). The AWAY control flag and the away
+        // autoresponse still say away; the body keeps idling. Stopping
+        // is always sent, so turning idle off mid-AFK cannot strand it.
+        if !on || !self.status.cfg.afk_idle {
+            self.groups.out.push(NetCommand::AgentAnimation {
+                anim: ANIM_AWAY,
+                start: on,
+            });
+        }
         if on {
             self.status.away_since = Some(Instant::now());
             // LLAgent::setAFK (llagent.cpp): no sit under @sit, so nothing
@@ -483,14 +491,13 @@ impl World {
         }
     }
 
-    /// QuitAfterSecondsOfAFK: away for longer than the setting, the viewer
-    /// quits (LLAppViewer::idle). The Legacy Viewer restarts its away timer
-    /// on every idle frame, so its check seldom fires after an automatic
-    /// away; here the time counts from the moment we went away, whatever
-    /// made us away.
-    pub fn away_too_long(&self, now: Instant) -> bool {
-        let limit = self.status.cfg.quit_after_away_minutes as u64 * 60;
-        limit > 0 && self.status.away_since.is_some_and(|t| now.duration_since(t).as_secs() >= limit)
+    /// DREAMZ never logs anyone off for being away: no AFK length,
+    /// however long, quits the viewer (the Legacy Viewer's
+    /// QuitAfterSecondsOfAFK is not honoured). Away only plays the
+    /// animation and the AFK idle; the session stays logged in.
+    #[allow(dead_code)] // the guard the test pins; nothing may call it to quit
+    pub fn away_too_long(&self, _now: Instant) -> bool {
+        false
     }
 
     /// Do not disturb (LLAgent::setDoNotDisturb).
@@ -824,14 +831,15 @@ mod tests {
     }
 
     #[test]
-    fn quit_after_away_counts_from_the_moment_away_started() {
+    fn being_away_never_logs_anyone_off() {
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         let now = Instant::now();
         world.set_away(true);
         assert!(!world.away_too_long(now + std::time::Duration::from_secs(3600)), "off by default");
+        // even a length saved by an older build never quits
         world.status.cfg.quit_after_away_minutes = 5;
-        assert!(!world.away_too_long(now + std::time::Duration::from_secs(4 * 60)));
-        assert!(world.away_too_long(now + std::time::Duration::from_secs(5 * 60 + 1)));
+        assert!(!world.away_too_long(now + std::time::Duration::from_secs(5 * 60 + 1)));
+        assert!(!world.away_too_long(now + std::time::Duration::from_secs(24 * 3600)));
         world.set_away(false);
         assert!(!world.away_too_long(now + std::time::Duration::from_secs(3600)));
     }

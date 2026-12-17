@@ -128,6 +128,9 @@ pub struct Palette {
     /// selected tool, checked box): `ink` belongs to the panels, and a skin
     /// may give them a dark one.
     pub on_accent: Color32,
+    /// The active tab's colour (underline and lit face), its own choice
+    /// in Preferences so tabs can differ from the accent.
+    pub tab: Color32,
     pub panel_alpha: u8,
     /// The high contrast palette of Preferences › Accessibility
     /// (`crate::high_contrast`): buttons, fields, windows, islands and
@@ -188,6 +191,14 @@ impl Theme {
     pub fn palette_for(&self, vision: crate::colorblind::Vision) -> Palette {
         let mut base = if crate::high_contrast::current() {
             crate::high_contrast::palette()
+        } else if crate::light_mode::current() {
+            // Light mode: light surfaces and dark text, the user's accent
+            // and tab colours still on top; a chosen dark surface/text
+            // would defeat the toggle, so those two stay the light ones.
+            let mut colors = crate::interface_colors::current();
+            colors.surface = None;
+            colors.text = None;
+            crate::interface_colors::apply(crate::light_mode::palette(), &colors)
         } else {
             crate::interface_colors::apply(self.skin_palette(), &crate::interface_colors::current())
         };
@@ -231,6 +242,7 @@ impl Theme {
                 navy: hex(&self.navy),
             },
             on_accent: hex(&self.on_accent),
+            tab: hex(&self.violet),
             panel_alpha: self.panel_alpha,
             high_contrast: false,
         }
@@ -246,7 +258,8 @@ impl Theme {
         // blurrier); sub-pixel binning on, which keeps the letter spacing
         // even at 11–12 points. The hinting target changes nothing for Inter
         // and Roboto, which ship their own TrueType hinting.
-        let mut v = Visuals::dark();
+        let light = crate::light_mode::current() && !p.high_contrast;
+        let mut v = if light { Visuals::light() } else { Visuals::dark() };
         let br = CornerRadius::same(self.button_radius);
         let panel = Color32::from_rgba_unmultiplied(p.panel.r(), p.panel.g(), p.panel.b(), p.panel_alpha);
         v.override_text_color = Some(p.ink);
@@ -352,7 +365,11 @@ impl Theme {
             h.size = 15.0;
         }
         crate::ui::fonts::set_scale(ctx, self.font_scale.clamp(0.6, 2.0) * extra_font_scale.clamp(0.5, 2.0));
-        ctx.set_theme(egui::ThemePreference::Dark);
+        ctx.set_theme(if light {
+            egui::ThemePreference::Light
+        } else {
+            egui::ThemePreference::Dark
+        });
         ctx.all_styles_mut(|s| *s = style.clone());
         ctx.replace_widget_theme::<egui::widget_style::TextEditStyle>(FieldSize);
         // every interface context goes through here

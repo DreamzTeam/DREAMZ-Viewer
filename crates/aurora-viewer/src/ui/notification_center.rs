@@ -492,7 +492,7 @@ pub fn show(
     nui.center.inner_width = inner;
     let (anchor_y, above, available) = super::widgets::popup_vertical(screen, bell, screen.height() * 0.65 + 80.0, 6.0);
     let pos = egui::pos2(x, anchor_y);
-    // DREAMZ: teleports pop small at the top centre even though no
+    // DREAMZ: teleports pop small at the top right corner even though no
     // card rolls out; messages/groups stay in their section behind
     // the flashing badge
     answers.extend(cards::teleport_banner(ctx, p, icons, world, list, nui, env, dnd));

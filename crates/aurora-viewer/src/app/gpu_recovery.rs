@@ -169,14 +169,16 @@ pub(super) enum LossStep {
     Recover,
     /// Again within a few minutes: recovered with the safe graphics level.
     RecoverSafe,
-    /// A third time: closed as before, with the crash report.
-    Close,
 }
 
-/// The human's rule of 2026-11-03: of the losses of the last few minutes,
-/// the first recovers as it was, the second with the safe graphics level
-/// (the cause, a pass or the video memory, is likely still there), the
-/// third closes. `history` keeps their times.
+/// The human's rule of 2026-11-03, as DREAMZ .18 keeps it (Kela
+/// crashed in a crowded region and wants no crash problems, and the
+/// viewer never logs anyone off): of the losses of the last few
+/// minutes, the first recovers as it was, the second and every later
+/// one recovers with the safe graphics level (the cause, a pass or
+/// the video memory, is likely still there) -- a loss never closes
+/// the viewer on its own; only a renderer that cannot be made again
+/// at all does. `history` keeps their times.
 pub(super) fn loss_step(history: &mut std::collections::VecDeque<Instant>, now: Instant) -> LossStep {
     while history.front().is_some_and(|at| now.duration_since(*at) > LOSS_SPAN) {
         history.pop_front();
@@ -184,8 +186,7 @@ pub(super) fn loss_step(history: &mut std::collections::VecDeque<Instant>, now: 
     history.push_back(now);
     match history.len() {
         1 => LossStep::Recover,
-        2 => LossStep::RecoverSafe,
-        _ => LossStep::Close,
+        _ => LossStep::RecoverSafe,
     }
 }
 
@@ -487,13 +488,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_first_loss_recovers_the_second_with_safe_graphics_the_third_closes() {
+    fn the_first_loss_recovers_later_losses_with_safe_graphics_never_closing() {
         let mut history = std::collections::VecDeque::new();
         let t = Instant::now();
         let m = |n: u64| Duration::from_secs(n * 60);
         assert_eq!(loss_step(&mut history, t), LossStep::Recover);
         assert_eq!(loss_step(&mut history, t + m(2)), LossStep::RecoverSafe);
-        assert_eq!(loss_step(&mut history, t + m(4)), LossStep::Close);
+        assert_eq!(loss_step(&mut history, t + m(4)), LossStep::RecoverSafe);
+        assert_eq!(loss_step(&mut history, t + m(4)), LossStep::RecoverSafe);
         // losses far apart each recover as the first
         let mut history = std::collections::VecDeque::new();
         assert_eq!(loss_step(&mut history, t), LossStep::Recover);

@@ -191,6 +191,17 @@ impl State {
         self.last_pointer = None;
     }
 
+    /// DREAMZ tabs: pinned conversations stand first, in pin order, the
+    /// rest keep their order (a pinned tab dragged down comes back to
+    /// the top: that is what pinned means).
+    pub fn pin_first(&mut self, pinned: &[Uuid]) {
+        if pinned.is_empty() {
+            return;
+        }
+        self.order
+            .sort_by_key(|id| pinned.iter().position(|pin| pin == id).unwrap_or(usize::MAX));
+    }
+
     pub fn sessions(&self, world: &World) -> Vec<(Uuid, usize)> {
         let unread: HashMap<_, _> = world.social.ims.iter().map(|s| (s.other, s.unread)).collect();
         self.order.iter().filter_map(|id| unread.get(id).map(|n| (*id, *n))).collect()

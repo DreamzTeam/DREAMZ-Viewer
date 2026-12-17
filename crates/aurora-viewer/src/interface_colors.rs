@@ -46,6 +46,9 @@ pub struct InterfaceColors {
     pub accent: Option<Rgba>,
     pub surface: Option<Rgba>,
     pub text: Option<Rgba>,
+    /// The active tabs' own colour; `None` follows the accent.
+    #[serde(default)]
+    pub tab: Option<Rgba>,
 }
 
 impl InterfaceColors {
@@ -83,6 +86,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: None,
             surface: None,
             text: None,
+            tab: None,
         },
     },
     DreamzTheme {
@@ -94,6 +98,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0x2E, 0x7C, 0xFF),
             surface: rgba(0x0A, 0x12, 0x2E),
             text: rgba(0xE6, 0xEE, 0xFF),
+            tab: rgba(0x7F, 0xD4, 0xFF),
         },
     },
     DreamzTheme {
@@ -105,6 +110,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0x00, 0x6F, 0xD6),
             surface: rgba(0xE8, 0xEE, 0xF6),
             text: rgba(0x10, 0x1C, 0x2E),
+            tab: rgba(0x38, 0xB6, 0xFF),
         },
     },
     DreamzTheme {
@@ -116,6 +122,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0x7C, 0x5C, 0xFF),
             surface: rgba(0x14, 0x0B, 0x22),
             text: rgba(0xF1, 0xE9, 0xFF),
+            tab: rgba(0xC4, 0xB5, 0xFD),
         },
     },
     DreamzTheme {
@@ -127,6 +134,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0xFF, 0x4D, 0xA6),
             surface: rgba(0x1C, 0x0E, 0x16),
             text: rgba(0xFF, 0xEC, 0xF5),
+            tab: rgba(0xFF, 0x8F, 0xC7),
         },
     },
     DreamzTheme {
@@ -138,6 +146,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0xE1, 0x06, 0x00),
             surface: rgba(0x0A, 0x0A, 0x0C),
             text: rgba(0xF5, 0xF5, 0xF5),
+            tab: rgba(0xFF, 0x6B, 0x5E),
         },
     },
     DreamzTheme {
@@ -149,6 +158,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0x5B, 0x8D, 0xB8),
             surface: rgba(0x10, 0x15, 0x1C),
             text: rgba(0xE8, 0xEE, 0xF4),
+            tab: rgba(0xA8, 0xC6, 0xE0),
         },
     },
     DreamzTheme {
@@ -160,6 +170,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0xD4, 0xAF, 0x37),
             surface: rgba(0x12, 0x10, 0x0A),
             text: rgba(0xF7, 0xEC, 0xD0),
+            tab: rgba(0xF2, 0xD3, 0x8A),
         },
     },
     DreamzTheme {
@@ -171,6 +182,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0x00, 0xE5, 0xFF),
             surface: rgba(0x05, 0x0A, 0x14),
             text: rgba(0xDF, 0xF7, 0xFF),
+            tab: rgba(0x7F, 0xF3, 0xFF),
         },
     },
     DreamzTheme {
@@ -182,6 +194,7 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0xA3, 0xB8, 0x6B),
             surface: rgba(0x14, 0x17, 0x0F),
             text: rgba(0xEE, 0xF2, 0xDF),
+            tab: rgba(0xC9, 0xD6, 0x9A),
         },
     },
     DreamzTheme {
@@ -193,6 +206,146 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             accent: rgba(0xFF, 0x33, 0x55),
             surface: rgba(0x18, 0x0A, 0x10),
             text: rgba(0xFF, 0xE8, 0xEC),
+            tab: rgba(0xFF, 0x7A, 0x95),
+        },
+    },
+    // Firestorm-style skins: the familiar classic looks people pick in
+    // Firestorm's skin list, as DREAMZ colour presets (no Firestorm
+    // assets), each with its own tab colour.
+    DreamzTheme {
+        id: "classic-dark",
+        name: "Classic Dark",
+        group: "Firestorm Style",
+        blurb: "The familiar dark grey classic, blue tabs",
+        colors: InterfaceColors {
+            accent: rgba(0x4A, 0x90, 0xD9),
+            surface: rgba(0x2B, 0x2B, 0x2B),
+            text: rgba(0xE8, 0xE8, 0xE8),
+            tab: rgba(0x6E, 0xB3, 0xE8),
+        },
+    },
+    DreamzTheme {
+        id: "vintage-grey",
+        name: "Vintage Grey",
+        group: "Firestorm Style",
+        blurb: "Old-school light grey, teal tabs",
+        colors: InterfaceColors {
+            accent: rgba(0x2E, 0x7D, 0x8A),
+            surface: rgba(0xD8, 0xDA, 0xDC),
+            text: rgba(0x22, 0x26, 0x2A),
+            tab: rgba(0x1F, 0x9E, 0xB5),
+        },
+    },
+    DreamzTheme {
+        id: "starlight",
+        name: "Starlight",
+        group: "Firestorm Style",
+        blurb: "Deep space navy, silver-star tabs",
+        colors: InterfaceColors {
+            accent: rgba(0x8E, 0xA7, 0xFF),
+            surface: rgba(0x0D, 0x12, 0x26),
+            text: rgba(0xE9, 0xED, 0xFF),
+            tab: rgba(0xC9, 0xD4, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "sunset-glow",
+        name: "Sunset Glow",
+        group: "Firestorm Style",
+        blurb: "Warm dusk plum, amber tabs",
+        colors: InterfaceColors {
+            accent: rgba(0xFF, 0x7A, 0x45),
+            surface: rgba(0x24, 0x14, 0x1E),
+            text: rgba(0xFF, 0xEE, 0xE2),
+            tab: rgba(0xFF, 0xB0, 0x3D),
+        },
+    },
+    DreamzTheme {
+        id: "ocean-deep",
+        name: "Ocean Deep",
+        group: "Firestorm Style",
+        blurb: "Deep sea teal, aqua tabs",
+        colors: InterfaceColors {
+            accent: rgba(0x00, 0xB8, 0xA9),
+            surface: rgba(0x06, 0x1E, 0x26),
+            text: rgba(0xE2, 0xF7, 0xF5),
+            tab: rgba(0x3D, 0xE0, 0xD2),
+        },
+    },
+    DreamzTheme {
+        id: "forest-night",
+        name: "Forest Night",
+        group: "Firestorm Style",
+        blurb: "Dark forest green, leaf tabs",
+        colors: InterfaceColors {
+            accent: rgba(0x4C, 0xAF, 0x50),
+            surface: rgba(0x0E, 0x1F, 0x14),
+            text: rgba(0xE6, 0xF4, 0xE8),
+            tab: rgba(0x8B, 0xD6, 0x8F),
+        },
+    },
+    // MySpace themes: the same names and colours as the profile themes
+    // (ui/profile/dreamz.rs), so the whole viewer can match the profile
+    // background; pick the profile theme there for the background and
+    // own texture on every profile tab.
+    DreamzTheme {
+        id: "pink-glitter",
+        name: "Pink Glitter",
+        group: "MySpace",
+        blurb: "Matches the Pink Glitter profile background",
+        colors: InterfaceColors {
+            accent: rgba(0xFF, 0x5C, 0xB8),
+            surface: rgba(0x2A, 0x0A, 0x1E),
+            text: rgba(0xFF, 0xEC, 0xF7),
+            tab: rgba(0xFF, 0x9E, 0xD2),
+        },
+    },
+    DreamzTheme {
+        id: "gold-luxe",
+        name: "Gold Luxe",
+        group: "MySpace",
+        blurb: "Matches the Gold Luxe profile background",
+        colors: InterfaceColors {
+            accent: rgba(0xE8, 0xB8, 0x4B),
+            surface: rgba(0x24, 0x1A, 0x06),
+            text: rgba(0xFF, 0xF3, 0xD6),
+            tab: rgba(0xFF, 0xD9, 0x7A),
+        },
+    },
+    DreamzTheme {
+        id: "purple-haze",
+        name: "Purple Haze",
+        group: "MySpace",
+        blurb: "Matches the Purple Haze profile background",
+        colors: InterfaceColors {
+            accent: rgba(0xA8, 0x5C, 0xFF),
+            surface: rgba(0x1C, 0x0E, 0x33),
+            text: rgba(0xF1, 0xE8, 0xFF),
+            tab: rgba(0xC9, 0x9E, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "mint-fresh",
+        name: "Mint Fresh",
+        group: "MySpace",
+        blurb: "Matches the Mint Fresh profile background",
+        colors: InterfaceColors {
+            accent: rgba(0x2D, 0xDC, 0xB4),
+            surface: rgba(0x07, 0x24, 0x20),
+            text: rgba(0xE4, 0xFB, 0xF4),
+            tab: rgba(0x7A, 0xED, 0xD4),
+        },
+    },
+    DreamzTheme {
+        id: "red-carpet",
+        name: "Red Carpet",
+        group: "MySpace",
+        blurb: "Matches the Red Carpet profile background",
+        colors: InterfaceColors {
+            accent: rgba(0xF0, 0x3C, 0x50),
+            surface: rgba(0x26, 0x08, 0x10),
+            text: rgba(0xFF, 0xE9, 0xEC),
+            tab: rgba(0xFF, 0x85, 0x95),
         },
     },
 ];
@@ -206,6 +359,7 @@ static CURRENT: RwLock<InterfaceColors> = RwLock::new(InterfaceColors {
     accent: None,
     surface: None,
     text: None,
+    tab: None,
 });
 /// The skin's palette of the last build, for the page's swatches.
 static SKIN: Mutex<Option<Palette>> = Mutex::new(None);
@@ -230,8 +384,8 @@ pub fn skin() -> Option<Palette> {
     SKIN.lock().ok().and_then(|s| *s)
 }
 
-/// `AURORA_DEMO_COLORS=accent:#14B8A6,surface:#3A2433,text:#FCE7F3`
-/// (demo mode only, any of the three): this run's choice, never saved.
+/// `AURORA_DEMO_COLORS=accent:#14B8A6,surface:#3A2433,text:#FCE7F3,tab:#FF5CB8`
+/// (demo mode only, any of the four): this run's choice, never saved.
 pub fn demo_override() -> Option<InterfaceColors> {
     std::env::var("AURORA_DEMO_COLORS").ok().map(|raw| parse(&raw))
 }
@@ -245,6 +399,7 @@ fn parse(raw: &str) -> InterfaceColors {
             "accent" => &mut out.accent,
             "surface" => &mut out.surface,
             "text" => &mut out.text,
+            "tab" => &mut out.tab,
             _ => continue,
         };
         *slot = Some([c[0], c[1], c[2], 255]);
@@ -363,6 +518,12 @@ pub fn derive(skin: Palette, colors: &InterfaceColors) -> (Palette, Adjusted) {
             p.on_accent = on_accent(&skin, p.violet);
         }
     }
+    // tabs wear their own colour when one is chosen (a skin's tab
+    // colour, or the Tab color picker), else they follow the accent
+    p.tab = match colors.tab.map(rgb) {
+        Some(tab) => readable(tab, p.panel, UI),
+        None => p.violet,
+    };
     (p, adjusted)
 }
 

@@ -173,7 +173,28 @@ impl SettingsCatalog {
         // Preserve the inventory selector's order and prefer the user's copy
         // over Library when several items reference the same settings asset.
         items.sort_by_key(|(item, library)| (*library, rank(item.id)));
-        Self::from_items(items.into_iter().map(|(it, _)| it))
+        let mut catalog = Self::from_items(items.into_iter().map(|(it, _)| it));
+        // DREAMZ (.18, Kela's request): Firestorm's whole Windlight set
+        // (and DREAMZ's own skies) after her own inventory settings, so
+        // every windlight she knows from Firestorm is pickable here too.
+        // They carry stable built-in ids, applied locally from the
+        // archive (world/windlight_presets.rs), never fetched.
+        for kind in [SettingsKind::Sky, SettingsKind::Water, SettingsKind::Day] {
+            let list = match kind {
+                SettingsKind::Sky => &mut catalog.sky,
+                SettingsKind::Water => &mut catalog.water,
+                SettingsKind::Day => &mut catalog.day,
+            };
+            for name in super::windlight_presets::names(kind) {
+                let id = super::windlight_presets::builtin_id(kind, name);
+                list.push(SettingsChoice {
+                    item: id,
+                    name: name.clone(),
+                    asset: id,
+                });
+            }
+        }
+        catalog
     }
 
     /// Settings items of one type an editor can load (LLFloaterSettingsPicker

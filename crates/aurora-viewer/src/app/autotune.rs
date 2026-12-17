@@ -16,7 +16,7 @@
 //! scene. Started from the Performance window, or at the login with
 //! "Continuous" kept (LLPerfStats::Tunables::initialiseFromSettings).
 use super::*;
-use crate::settings::autotune::{Decision, Frame, Hold, Status, Tuned, Tuner, Within};
+use crate::settings::autotune::{AVATAR_FLOOR, Decision, Frame, Hold, Status, Tuned, Tuner, Within, effective_target};
 
 /// Autotune in the app.
 #[derive(Debug, Default)]
@@ -27,6 +27,9 @@ pub(crate) struct State {
     keep_age: u32,
     /// The rate the loop was held to last frame, for the window.
     held_to: f32,
+    /// The last dynamic-resolution step, either way (the values
+    /// themselves are held in `settings.autotune_hold`).
+    last_resolution_change: Option<Instant>,
 }
 
 /// The avatars kept in full are listed again this often (frames): friends
@@ -74,6 +77,7 @@ impl App {
         } else if was {
             log::info!("autotune: stop, nothing changed");
         }
+        self.autotune.last_resolution_change = None;
         self.autotune_clear_scene();
     }
 
@@ -87,6 +91,9 @@ impl App {
             return;
         }
         self.autotune.tuner = None;
+        // the resolution found stays as the user's too (the hold
+        // dropped below without restoring)
+        self.autotune.last_resolution_change = None;
         if self.settings.autotune_hold.take().is_some() {
             log::info!(
                 "autotune: values kept as the user's, draw distance {} m, avatars in full {}",
@@ -184,7 +191,70 @@ impl App {
             }
         }
         self.settings.autotune_hold = hold;
+        if !paused {
+            self.resolution_frame(&config, held_to, applied, user);
+        }
         self.autotune_scene(user);
+    }
+
+    /// DREAMZ .18 dynamic resolution, autotune's last lever for
+    /// non-gaming laptops: once the avatars or the draw distance
+    /// reach their floor and the frames are still slower than the
+    /// target, draw fewer pixels -- one FSR mode coarser (to
+    /// Performance at most, never Ultra) or one render-scale step
+    /// down -- and give the step back once the other levers are
+    /// fully the user's again and there is room. The picture stays
+    /// sharp (FSR rebuilds it); only the GPU cost falls.
+    fn resolution_frame(&mut self, config: &crate::settings::autotune::Config, held_to: f32, applied: Tuned, user: Tuned) {
+        let Some(frame_ms) = self.autotune.tuner.as_ref().and_then(Tuner::frame_ms) else {
+            return;
+        };
+        let target_ms = 1000.0 / effective_target(config, held_to);
+        let now = Instant::now();
+        let since = self.autotune.last_resolution_change;
+        if frame_ms > target_ms * 1.1 {
+            let floor = AVATAR_FLOOR.min(user.max_avatars.max(1));
+            let lever_at_floor = applied.max_avatars <= floor
+                || applied.draw_distance
+                    <= config
+                        .min_draw_distance
+                        .max(crate::settings::DRAW_DISTANCE_MIN)
+                        .min(user.draw_distance);
+            if !lever_at_floor || since.is_some_and(|t| now < t + Duration::from_secs(2)) {
+                return;
+            }
+            let mut hold = self.settings.autotune_hold.take().unwrap_or_else(|| Hold::new(&self.settings));
+            let stepped = hold.resolution_step_down(&mut self.settings);
+            self.settings.autotune_hold = Some(hold);
+            if stepped {
+                self.autotune.last_resolution_change = Some(now);
+                if let Some(tuner) = &mut self.autotune.tuner {
+                    tuner.status = Status::Lowering;
+                }
+                log::info!(
+                    "autotune: dynamic resolution, median {frame_ms:.1} ms -> FSR mode {}, render scale {}%",
+                    self.settings.fsr_quality,
+                    self.settings.render_scale_percent
+                );
+            }
+        } else if frame_ms < target_ms * 0.9
+            && applied.max_avatars >= user.max_avatars
+            && applied.draw_distance >= user.draw_distance
+            && since.is_none_or(|t| now >= t + Duration::from_secs(5))
+            && self.settings.autotune_hold.as_ref().is_some_and(|h| h.resolution_stepped())
+        {
+            let mut hold = self.settings.autotune_hold.take().expect("checked above");
+            let stepped = hold.resolution_step_up(&mut self.settings);
+            self.settings.autotune_hold = Some(hold);
+            if stepped {
+                self.autotune.last_resolution_change = Some(now);
+                log::info!(
+                    "autotune: dynamic resolution back up -> FSR mode {}, render scale {}%",
+                    self.settings.fsr_quality,
+                    self.settings.render_scale_percent
+                );
+            }
+        }
     }
 
     /// The scene's side: the avatars the user keeps in full while the

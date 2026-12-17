@@ -48,18 +48,30 @@ const PAD: egui::Margin = egui::Margin {
 const TEXT_SIZE: f32 = 13.5;
 
 /// DREAMZ iMessage-style receipt under our last sent bubble: Delivered
-/// once sent, Read only when the resident proved they saw it (typing
-/// start or a reply — SL sends no read receipt, so never faked).
+/// once sent, "Read at <time>" only when the resident proved they saw
+/// it (typing start or a reply — SL sends no read receipt, so never
+/// faked). The time is when that first proof reached us, the closest
+/// honest answer to when they opened it; a resident who only reads
+/// and never types or replies stays on Delivered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Receipt {
     pub last_own: std::time::SystemTime,
-    pub read: bool,
+    /// When they first proved they saw our last sent message, if they
+    /// have (never before it was sent).
+    pub read_at: Option<std::time::SystemTime>,
 }
 
-/// The receipt word for a line, if it is our last live sent line.
-pub(super) fn receipt_word(receipt: Option<Receipt>, own: bool, live: bool, time: std::time::SystemTime) -> Option<bool> {
+/// The receipt for a line, if it is our last live sent line: the outer
+/// `Some` shows a receipt at all, the inner time is the Read-at moment
+/// (`None`: only Delivered so far).
+pub(super) fn receipt_state(
+    receipt: Option<Receipt>,
+    own: bool,
+    live: bool,
+    time: std::time::SystemTime,
+) -> Option<Option<std::time::SystemTime>> {
     let r = receipt?;
-    (own && live && time == r.last_own).then_some(r.read)
+    (own && live && time == r.last_own).then_some(r.read_at.filter(|t| *t >= r.last_own))
 }
 
 /// What the day between two days of a conversation says.
@@ -230,6 +242,10 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
     }
     if let ChatKind::Payment(payment) = line.kind {
         super::payment_card::draw_card(ui, env, line, payment, PIC + PIC_GAP);
+        return;
+    }
+    if super::payment_card::request_of(line).is_some() {
+        super::payment_card::draw_request_card(ui, env, line, PIC + PIC_GAP);
         return;
     }
     let logged = line.origin != Origin::Live;
@@ -444,17 +460,19 @@ pub(super) fn draw(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::world::Ch
             ui.with_layout(layout, |ui| {
                 ui.add_space(lead + 2.0);
                 ui.label(RichText::new(time).size(chat_size(ui.ctx(), 10.5)).color(p.muted_dim));
-                if let Some(read) = receipt_word(env.receipt, own, !logged, line.time) {
-                    let word = if read {
-                        aurora_i18n::tr!("dreamz-read")
-                    } else {
-                        aurora_i18n::tr!("dreamz-delivered")
+                if let Some(read_at) = receipt_state(env.receipt, own, !logged, line.time) {
+                    // "✓✓ Read at 8:42 PM" in the conversation's own
+                    // clock, beside the bubble's time; plain "Read" if
+                    // that clock has no reading for the moment.
+                    let (word, check) = match read_at {
+                        Some(at) if !hhmm(at).is_empty() => (aurora_i18n::tr!("dreamz-read-at", time = hhmm(at)), "\u{2713}\u{2713}"),
+                        Some(_) => (aurora_i18n::tr!("dreamz-read").to_owned(), "\u{2713}\u{2713}"),
+                        None => (aurora_i18n::tr!("dreamz-delivered").to_owned(), "\u{2713}"),
                     };
-                    let check = if read { "\u{2713}\u{2713}" } else { "\u{2713}" };
                     ui.label(
                         RichText::new(format!("{check} {word}"))
                             .size(chat_size(ui.ctx(), 10.5))
-                            .color(if read { p.violet_light } else { p.muted_dim }),
+                            .color(if read_at.is_some() { p.violet_light } else { p.muted_dim }),
                     );
                 }
             });
@@ -510,14 +528,43 @@ mod tests {
     fn receipt_only_on_our_last_live_bubble_and_read_is_never_faked() {
         use std::time::{Duration, UNIX_EPOCH};
         let t = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
-        let delivered = Some(Receipt { last_own: t, read: false });
-        assert_eq!(receipt_word(delivered, true, true, t), Some(false));
-        assert_eq!(receipt_word(Some(Receipt { last_own: t, read: true }), true, true, t), Some(true));
+        let delivered = Some(Receipt {
+            last_own: t,
+            read_at: None,
+        });
+        assert_eq!(receipt_state(delivered, true, true, t), Some(None));
+        // Read carries the moment typing/a reply first proved it
+        let read_at = t + Duration::from_secs(300);
+        assert_eq!(
+            receipt_state(
+                Some(Receipt {
+                    last_own: t,
+                    read_at: Some(read_at)
+                }),
+                true,
+                true,
+                t
+            ),
+            Some(Some(read_at))
+        );
+        // proof from before this message was sent is not a Read for it
+        assert_eq!(
+            receipt_state(
+                Some(Receipt {
+                    last_own: t,
+                    read_at: Some(t - Duration::from_secs(60))
+                }),
+                true,
+                true,
+                t
+            ),
+            Some(None)
+        );
         // not theirs, not history, not an earlier own line, not nearby chat
-        assert_eq!(receipt_word(delivered, false, true, t), None);
-        assert_eq!(receipt_word(delivered, true, false, t), None);
-        assert_eq!(receipt_word(delivered, true, true, t - Duration::from_secs(60)), None);
-        assert_eq!(receipt_word(None, true, true, t), None);
+        assert_eq!(receipt_state(delivered, false, true, t), None);
+        assert_eq!(receipt_state(delivered, true, false, t), None);
+        assert_eq!(receipt_state(delivered, true, true, t - Duration::from_secs(60)), None);
+        assert_eq!(receipt_state(None, true, true, t), None);
     }
 
     #[test]

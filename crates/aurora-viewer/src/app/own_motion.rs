@@ -359,7 +359,16 @@ impl App {
     pub(super) fn update_own_prediction(&mut self, mouselook: bool, dt: f32) {
         let now = Instant::now();
         let link = self.demo_link.as_ref().map(|l| l.cfg.clone());
-        let wanted = link.as_ref().and_then(|c| c.prediction).unwrap_or(self.settings.predict_own_motion);
+        // GTA-style walking (off by default) rides on the prediction: the
+        // avatar answers the key at once, then eases up to speed and
+        // settles to a stop (agent.rs), with the camera trailing behind
+        // it (camera/mod.rs). The keys sent are unchanged either way.
+        let gta = self.settings.camera.gta_walking;
+        self.world.agent.set_gta_walking(gta);
+        let wanted = link
+            .as_ref()
+            .and_then(|c| c.prediction)
+            .unwrap_or(self.settings.predict_own_motion || gta);
         // Flying in mouselook, the region moves the avatar along the camera's
         // pitch (the body rotation it receives, LLToolGun / gAgent.pitch); the
         // intent and its calibration only know level motion, so the lead steps

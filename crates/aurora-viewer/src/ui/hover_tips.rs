@@ -99,9 +99,12 @@ pub fn show(
     })
 }
 
-/// DREAMZ quick actions: a compact pill of one-click buttons (Buy with
-/// its price, Pay, Touch, Sit, seated Menu) next to the pointer, so buying never needs
-/// a right-click menu. Buy still opens the confirmation dialog.
+/// DREAMZ quick actions: a compact Aurora-styled pill of one-click
+/// Buy (with its price) / Pay buttons next to the pointer, so buying
+/// never needs a right-click menu. Touch and Sit never appear on
+/// hover (Kela, .18): Firestorm controls -- left click does the
+/// object's action, right click opens the styled menu. Buy still
+/// opens the confirmation dialog.
 pub fn quick_pill(ctx: &egui::Context, p: &Palette, tip: &Tip, anchor: Pos2) -> Option<Drawn> {
     if tip.actions.is_empty() {
         return None;
@@ -126,14 +129,12 @@ pub fn quick_pill(ctx: &egui::Context, p: &Palette, tip: &Tip, anchor: Pos2) -> 
                             }
                             _ => a.label().to_owned(),
                         };
-                        // the first button is the one-click answer (Sit on
-                        // furniture, Buy on a vendor): it carries the accent
-                        let kind =
-                            if matches!(a, TipAction::Buy(_) | TipAction::Sit(..) | TipAction::Menu(_)) && tip.actions.first() == Some(a) {
-                                ActionKind::Primary
-                            } else {
-                                ActionKind::Flat
-                            };
+                        // Buy is the one-click answer on a vendor: accent
+                        let kind = if matches!(a, TipAction::Buy(_)) && tip.actions.first() == Some(a) {
+                            ActionKind::Primary
+                        } else {
+                            ActionKind::Flat
+                        };
                         if widgets::action_button(ui, p, a.icon(), &label, kind, Vec2::new(0.0, 24.0)).clicked() {
                             action = Some(*a);
                         }

@@ -4201,7 +4201,7 @@ fn tabs_row(
             let sel = *selected == i;
             if sel || (resp.hovered() && *enabled) {
                 let fill = if sel {
-                    p.violet.gamma_multiply(0.18)
+                    p.tab.gamma_multiply(0.22)
                 } else {
                     p.raised.gamma_multiply(0.25)
                 };
@@ -4425,7 +4425,7 @@ pub fn count_tabs(ui: &mut egui::Ui, p: &Palette, id_salt: &str, selected: &mut 
         let resp = ui.interact(r, id.with(i), Sense::click());
         let on = *selected == i;
         if on {
-            ui.painter().rect_filled(r, radius, p.raised);
+            ui.painter().rect_filled(r, radius, p.tab.gamma_multiply(0.35));
         } else if resp.hovered() {
             ui.painter().rect_filled(r, radius, p.raised.gamma_multiply(0.5));
         }
@@ -4562,7 +4562,7 @@ pub(crate) fn underlined_button(ui: &mut egui::Ui, p: &Palette, label: &str, sel
 
 fn underline(ui: &egui::Ui, p: &Palette, response: &egui::Response, selected: bool, enabled: bool) {
     let color = if selected {
-        p.violet
+        p.tab
     } else if response.hovered() && enabled {
         p.muted
     } else {

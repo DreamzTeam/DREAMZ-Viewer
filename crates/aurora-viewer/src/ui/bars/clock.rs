@@ -17,12 +17,14 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The bars' clock (#453): Second Life time or the computer's local time,
-//! which a left click on the clock switches, with or without its seconds,
-//! in 12 or 24 hours (`SystemIsland::clock_zone`, `clock_seconds`,
-//! `clock_format`). Local time carries its zone's abbreviation (CET in
-//! winter, CEST in summer), else its offset (UTC+4). The system island's
-//! tooltip gives both times, with how far local time is from SLT.
+//! The bars' clock (#453): Second Life time, Central and Eastern side by
+//! side in the top bar (DREAMZ, Kela's ask: only those three, so people
+//! know the time in SLT and in the Central and Eastern zones), with or
+//! without seconds, in 12 or 24 hours (`SystemIsland::clock_seconds`,
+//! `clock_format`). A left click still switches the zone the chat and
+//! search times follow (`SystemIsland::clock_zone`: SLT or the computer's
+//! local time, whose abbreviation or offset names it elsewhere). The
+//! system island's tooltip gives all three times.
 //!
 //! Local time's offset is always the system's own: its time zone data
 //! follows the OS updates, while chrono-tz's bundled copy is frozen at its
@@ -446,6 +448,18 @@ pub(crate) fn offset(zone: ClockZone, unix: i64) -> i64 {
     }
 }
 
+/// Central time's offset at `unix` (America/Chicago, daylight saving
+/// included), for the top bar's three-zone clock.
+pub(crate) fn central_offset(unix: i64) -> i64 {
+    zone_at(chrono_tz::America::Chicago, unix).0
+}
+
+/// Eastern time's offset at `unix` (America/New_York, daylight saving
+/// included), for the top bar's three-zone clock.
+pub(crate) fn eastern_offset(unix: i64) -> i64 {
+    zone_at(chrono_tz::America::New_York, unix).0
+}
+
 /// Apply the login correction only to readings of the computer's clock
 /// displayed in SLT, like time_corrected() in the Legacy Viewer.
 pub(crate) fn clock_timestamp(zone: ClockZone, computer: i64) -> i64 {
@@ -672,24 +686,41 @@ pub(crate) fn time_of(s: SystemIsland, unix: i64) -> String {
     hours(unix, offset(s.clock_zone, unix), false, twelve_hours(s.clock_format))
 }
 
-/// The clock's text, now: the time and SLT, or local time and its zone.
+/// The three times of the top bar at the grid instant `unix`, in order:
+/// SLT, Central, Eastern (DREAMZ: only those three).
+fn three_times(unix: i64, seconds: bool, twelve: bool) -> [String; 3] {
+    use aurora_i18n::tr;
+    [
+        format!("{} SLT", hours(unix, offset(ClockZone::Slt, unix), seconds, twelve)),
+        format!(
+            "{} {}",
+            hours(unix, central_offset(unix), seconds, twelve),
+            tr!("ui-bars-clock-central")
+        ),
+        format!(
+            "{} {}",
+            hours(unix, eastern_offset(unix), seconds, twelve),
+            tr!("ui-bars-clock-eastern")
+        ),
+    ]
+}
+
+/// The clock's text, now: SLT, Central and Eastern side by side.
 pub(crate) fn text(s: SystemIsland) -> String {
-    let unix = clock_timestamp(s.clock_zone, now_unix());
-    let (offset, label) = match s.clock_zone {
-        ClockZone::Slt => (offset(ClockZone::Slt, unix), "SLT".to_owned()),
-        ClockZone::Local => local(unix),
-    };
-    format!("{} {label}", hours(unix, offset, s.clock_seconds, twelve_hours(s.clock_format)))
+    let unix = clock_timestamp(ClockZone::Slt, now_unix());
+    three_times(unix, s.clock_seconds, twelve_hours(s.clock_format)).join(" \u{b7} ")
 }
 
 /// `secs` to the nearest whole minute: the grid's correction carries the
 /// login's few seconds of latency, which the distance from SLT leaves out.
+#[cfg(test)]
 fn round_to_minute(secs: i64) -> i64 {
     (secs + 30).div_euclid(60) * 60
 }
 
 /// How far a time `diff` seconds from SLT is: "SLT +9 h", "SLT −8 h",
 /// "SLT +5 h 30", "SLT" when they are the same.
+#[cfg(test)]
 fn from_slt(diff: i64) -> String {
     if diff == 0 {
         return "SLT".to_owned();
@@ -702,32 +733,22 @@ fn from_slt(diff: i64) -> String {
     }
 }
 
-/// The tooltip's rows: SLT, then local time with how far it is from SLT.
-pub(crate) fn tip_values(s: SystemIsland) -> [String; 2] {
-    let unix = now_unix();
-    let grid = clock_timestamp(ClockZone::Slt, unix);
-    let slt = offset(ClockZone::Slt, grid);
-    let (local, label) = local(unix);
-    let twelve = twelve_hours(s.clock_format);
-    [
-        format!("{} SLT", hours(grid, slt, s.clock_seconds, twelve)),
-        format!(
-            "{} {label} ({})",
-            hours(unix, local, s.clock_seconds, twelve),
-            from_slt(round_to_minute(local - slt + (unix - grid)))
-        ),
-    ]
+/// The tooltip's rows: SLT, Central, Eastern.
+pub(crate) fn tip_values(s: SystemIsland) -> [String; 3] {
+    let unix = clock_timestamp(ClockZone::Slt, now_unix());
+    three_times(unix, s.clock_seconds, twelve_hours(s.clock_format))
 }
 
-/// The Legacy bars' tooltip over the clock: both times, then what a click
-/// does.
+/// The Legacy bars' tooltip over the clock: the three times, then what a
+/// click does (switch the zone chat and search times follow).
 pub(crate) fn hover_text(s: SystemIsland) -> String {
     use aurora_i18n::tr;
-    let [slt, local] = tip_values(s);
+    let [slt, central, eastern] = tip_values(s);
     format!(
-        "{}: {slt}\n{}: {local}\n{}",
+        "{}: {slt}\n{}: {central}\n{}: {eastern}\n{}",
         tr!("ui-bars-tip-slt"),
-        tr!("ui-bars-tip-local"),
+        tr!("ui-bars-tip-central"),
+        tr!("ui-bars-tip-eastern"),
         tr!("ui-bars-clock-click-hint")
     )
 }
@@ -782,6 +803,30 @@ mod tests {
         assert_eq!(offset(ClockZone::Slt, 1_784_116_800), -7 * 3600);
         // 2026-01-15: PST, UTC-8
         assert_eq!(offset(ClockZone::Slt, 1_768_478_400), -8 * 3600);
+    }
+
+    /// DREAMZ: the top bar shows only SLT, Central and Eastern, each
+    /// following its own daylight saving (Central is SLT +2 h and
+    /// Eastern SLT +3 h all year, both switching with Pacific).
+    #[test]
+    fn the_clock_shows_slt_central_and_eastern_only() {
+        // 2026-01-15 22:05:09 UTC: PST/CST/EST
+        let winter = 1_768_514_709;
+        assert_eq!(central_offset(winter), -6 * 3600);
+        assert_eq!(eastern_offset(winter), -5 * 3600);
+        let (central, eastern) = (aurora_i18n::tr!("ui-bars-clock-central"), aurora_i18n::tr!("ui-bars-clock-eastern"));
+        assert_eq!(
+            three_times(winter, false, false),
+            ["14:05 SLT".to_owned(), format!("16:05 {central}"), format!("17:05 {eastern}")]
+        );
+        // 2026-07-15 12:00 UTC: PDT/CDT/EDT, same gaps
+        let summer = 1_784_116_800;
+        assert_eq!(central_offset(summer), -5 * 3600);
+        assert_eq!(eastern_offset(summer), -4 * 3600);
+        assert_eq!(
+            three_times(summer, false, false),
+            ["05:00 SLT".to_owned(), format!("07:00 {central}"), format!("08:00 {eastern}")]
+        );
     }
 
     #[test]

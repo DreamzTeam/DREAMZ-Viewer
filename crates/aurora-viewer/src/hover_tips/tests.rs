@@ -202,8 +202,10 @@ fn the_land_restrictions_follow_the_legacy_order() {
 
 /// The card's chips leave out what its buttons do.
 #[test]
-fn only_pay_and_touch_have_buttons() {
-    assert!(Flag::Pay.has_action() && Flag::Touch.has_action());
+fn only_pay_has_a_button() {
+    // DREAMZ .18: hover never says Touch/Sit (Kela) -- no Touch flag
+    // or button exists; left click / right-click menu do those.
+    assert!(Flag::Pay.has_action());
     for f in [Flag::Script, Flag::Physics, Flag::Phantom, Flag::NoFly, Flag::Damage] {
         assert!(!f.has_action(), "{f:?}");
     }
@@ -440,18 +442,23 @@ fn rlva_takes_the_refused_buttons_off_an_objects_tip() {
     let (mut world, object, _, props) = rlva_world();
     let at = Vec3::new(100.0, 120.0, 30.0);
     let id = crate::demo::action_id(VENDOR);
-    let all = vec![TipAction::Buy(id), TipAction::Pay(id), TipAction::Touch(VENDOR)];
-    assert_eq!(rlva_tip(&mut world, object, &props, at).actions, all);
+    // DREAMZ .18: Buy/Pay are the only hover buttons -- Touch/Sit never
+    // appear on hover, whatever the object or the restrictions.
+    let all = vec![TipAction::Buy(id), TipAction::Pay(id)];
+    let tip = rlva_tip(&mut world, object, &props, at);
+    assert_eq!(tip.actions, all);
+    assert!(!tip.legacy.contains("Touch"));
     rlva_restrict(&mut world, "@buy=n");
-    assert_eq!(rlva_tip(&mut world, object, &props, at).actions, vec![TipAction::Touch(VENDOR)]);
+    assert!(rlva_tip(&mut world, object, &props, at).actions.is_empty());
     rlva_restrict(&mut world, "@buy=y");
     rlva_restrict(&mut world, "@touchall=n");
-    assert_eq!(rlva_tip(&mut world, object, &props, at).actions, all[..2].to_vec());
+    assert_eq!(rlva_tip(&mut world, object, &props, at).actions, all);
     rlva_restrict(&mut world, "@touchall=y");
-    // @fartouch at the hovered point: Touch goes where the point is too far
+    // @fartouch no longer changes the hover buttons (there is no Touch
+    // button to take away); the tip itself is still gated by rlva_allows
     rlva_restrict(&mut world, "@fartouch:1.5=n");
     assert_eq!(rlva_tip(&mut world, object, &props, at).actions, all);
-    assert_eq!(rlva_tip(&mut world, object, &props, at - Vec3::Y).actions, all[..2].to_vec());
+    assert_eq!(rlva_tip(&mut world, object, &props, at - Vec3::Y).actions, all);
 }
 
 #[test]
@@ -477,31 +484,13 @@ fn rlva_hides_the_owner_and_the_position_of_an_objects_tip() {
 }
 
 #[test]
-fn scripted_furniture_is_sit_pointed_without_a_sit_text() {
-    let props = |name: &str, touch_name: &str, description: &str| ObjectProps {
-        name: name.to_owned(),
-        touch_name: touch_name.to_owned(),
-        description: description.to_owned(),
-        ..Default::default()
-    };
-    // AVsitter-style furniture: click action Touch, no sit text
-    assert!(sit_pointed_props(&props("Velvet Sofa", "", ""), true));
-    assert!(sit_pointed_props(&props("SofaSet [PG]", "Menu", ""), true));
-    assert!(sit_pointed_props(&props("Object", "Touch to sit", ""), true));
-    assert!(sit_pointed_props(&props("Object", "", "12 sits, AVsitter"), true));
-    assert!(sit_pointed_props(&props("Cuddle Rug", "", ""), false));
-    // a sit text alone still counts, scripted or not
-    let mut p = props("Object", "", "");
-    p.sit_name = "Lie down".to_owned();
-    assert!(sit_pointed_props(&p, false));
-    // not furniture: no Sit pill on every prim
-    assert!(!sit_pointed_props(&props("Vendor", "Buy", "Embedded scripts inside"), true));
-    assert!(!sit_pointed_props(&props("Door", "Open", "Sit script sold separately"), false));
-    assert!(!sit_pointed_props(&props("Table Lamp", "", ""), true));
-}
-
-#[test]
-fn furniture_offers_small_sit_then_seated_menu_never_touch() {
+fn furniture_hover_never_says_touch_or_sit() {
+    // DREAMZ .18 (Kela): hovering a sofa showed "touch" and "sit" --
+    // she does not want either on hover. Firestorm controls instead:
+    // left click does the object's action, right click opens the
+    // styled menu (Touch / Sit here). Standing or seated, the hover
+    // tip carries no Touch/Sit/Menu button, chip or legacy word; only
+    // Buy/Pay may appear (this sofa takes money, so Pay stays).
     let (mut world, object, _, mut props) = rlva_world();
     world.rlva.configure(false);
     let at = Vec3::new(100.0, 120.0, 30.0);
@@ -509,14 +498,11 @@ fn furniture_offers_small_sit_then_seated_menu_never_touch() {
     let p = props.get_mut(&id).expect("props");
     p.name = "Velvet Sofa".to_owned();
     p.sale_type = 0;
-    // standing: Sit alone, no Touch button, no Touch chip
-    let tip = rlva_tip(&mut world, object, &props, at);
-    assert!(tip.sit_pointed);
-    assert_eq!(tip.actions, vec![TipAction::Sit(id, at)]);
-    assert!(!tip.flags.contains(&Flag::Touch));
-    // seated: Menu alone (touches the furniture for its HUD), still no Touch
-    world.agent.seated = true;
-    let tip = rlva_tip(&mut world, object, &props, at);
-    assert_eq!(tip.actions, vec![TipAction::Menu(VENDOR)]);
-    assert!(!tip.flags.contains(&Flag::Touch));
+    for seated in [false, true] {
+        world.agent.seated = seated;
+        let tip = rlva_tip(&mut world, object, &props, at);
+        assert_eq!(tip.actions, vec![TipAction::Pay(id)], "seated={seated}");
+        assert!(!tip.legacy.contains("Touch"), "seated={seated}: {}", tip.legacy);
+        assert!(tip.flags.iter().all(|f| f.label() != "Touch"), "seated={seated}: {:?}", tip.flags);
+    }
 }

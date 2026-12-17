@@ -34,6 +34,27 @@ pub const INTER: &str = "Inter";
 pub const NOTO: &str = "Noto Sans";
 pub const ROBOTO: &str = "Roboto";
 pub const OPEN_DYSLEXIC: &str = "OpenDyslexic";
+// DREAMZ-exclusive cute fonts (owner's request, 2026-12-17): six faces
+// bundled only in DREAMZ, under DREAMZ names in Preferences. The faces
+// themselves are SIL OFL (see assets/fonts/LICENSE-*.txt): Dancing Script,
+// Great Vibes, Quicksand, Baloo 2, Poppins and Caveat. Latin display
+// designs; the embedded Noto fallback behind every chosen face draws the
+// scripts they lack, so messages never turn into squares.
+pub const DREAMZ_SCRIPT: &str = "DREAMZ Script";
+pub const DREAMZ_CURSIVE: &str = "DREAMZ Cursive";
+pub const DREAMZ_ROUNDED: &str = "DREAMZ Rounded";
+pub const DREAMZ_BUBBLE: &str = "DREAMZ Bubble";
+pub const DREAMZ_BOLD: &str = "DREAMZ Bold";
+pub const DREAMZ_HANDWRITTEN: &str = "DREAMZ Handwritten";
+/// The six DREAMZ cute fonts, in Preferences order.
+pub const DREAMZ_FONTS: [&str; 6] = [
+    DREAMZ_SCRIPT,
+    DREAMZ_CURSIVE,
+    DREAMZ_ROUNDED,
+    DREAMZ_BUBBLE,
+    DREAMZ_BOLD,
+    DREAMZ_HANDWRITTEN,
+];
 
 /// The interface font of a new profile, and of a choice that cannot be
 /// loaded any more.
@@ -64,6 +85,19 @@ static GREAT_VIBES_TTF: &[u8] = include_bytes!("../../assets/fonts/GreatVibes-Re
 static NOTO_MATH_TTF: &[u8] = include_bytes!("../../assets/fonts/NotoSansMath-Regular.ttf");
 static NOTO_SYMBOLS_TTF: &[u8] = include_bytes!("../../assets/fonts/NotoSansSymbols-Regular.ttf");
 static NOTO_SYMBOLS2_TTF: &[u8] = include_bytes!("../../assets/fonts/NotoSansSymbols2-Regular.ttf");
+// DREAMZ cute fonts (SIL OFL, LICENSE-DancingScript/Quicksand/Baloo2/
+// Poppins/Caveat.txt; Great Vibes above). Bold faces are the emphasis
+// weight where a family has no semi-bold.
+static DANCING_SCRIPT_TTF: &[u8] = include_bytes!("../../assets/fonts/DancingScript-Regular.ttf");
+static DANCING_SCRIPT_BOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/DancingScript-Bold.ttf");
+static QUICKSAND_TTF: &[u8] = include_bytes!("../../assets/fonts/Quicksand-Regular.ttf");
+static QUICKSAND_SEMIBOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Quicksand-SemiBold.ttf");
+static BALOO2_TTF: &[u8] = include_bytes!("../../assets/fonts/Baloo2-Regular.ttf");
+static BALOO2_BOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Baloo2-Bold.ttf");
+static POPPINS_TTF: &[u8] = include_bytes!("../../assets/fonts/Poppins-Regular.ttf");
+static POPPINS_SEMIBOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Poppins-SemiBold.ttf");
+static CAVEAT_TTF: &[u8] = include_bytes!("../../assets/fonts/Caveat-Regular.ttf");
+static CAVEAT_BOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Caveat-Bold.ttf");
 
 // The embedded faces, read through these accessors only: a static read
 // from several modules (or through the BUILTINS const) was emitted twice
@@ -91,6 +125,16 @@ face_accessor!(great_vibes, GREAT_VIBES_TTF);
 face_accessor!(noto_math, NOTO_MATH_TTF);
 face_accessor!(noto_symbols, NOTO_SYMBOLS_TTF);
 face_accessor!(noto_symbols2, NOTO_SYMBOLS2_TTF);
+face_accessor!(dancing_script, DANCING_SCRIPT_TTF);
+face_accessor!(dancing_script_bold, DANCING_SCRIPT_BOLD_TTF);
+face_accessor!(quicksand, QUICKSAND_TTF);
+face_accessor!(quicksand_semibold, QUICKSAND_SEMIBOLD_TTF);
+face_accessor!(baloo2, BALOO2_TTF);
+face_accessor!(baloo2_bold, BALOO2_BOLD_TTF);
+face_accessor!(poppins, POPPINS_TTF);
+face_accessor!(poppins_semibold, POPPINS_SEMIBOLD_TTF);
+face_accessor!(caveat, CAVEAT_TTF);
+face_accessor!(caveat_bold, CAVEAT_BOLD_TTF);
 
 /// An embedded interface font: its regular face and the face of its
 /// semi-bold texts.
@@ -103,7 +147,7 @@ pub struct Builtin {
 /// The embedded fonts, in the order of the Preferences. A static, not a
 /// const: the const was inlined at every reader, each time with the
 /// faces it points at.
-pub static BUILTINS: [Builtin; 4] = [
+pub static BUILTINS: [Builtin; 10] = [
     Builtin {
         name: INTER,
         regular: inter_regular(),
@@ -123,6 +167,37 @@ pub static BUILTINS: [Builtin; 4] = [
         name: OPEN_DYSLEXIC,
         regular: open_dyslexic(),
         semibold: open_dyslexic_bold(),
+    },
+    // the DREAMZ cute fonts; Cursive (Great Vibes) has one weight only
+    Builtin {
+        name: DREAMZ_SCRIPT,
+        regular: dancing_script(),
+        semibold: dancing_script_bold(),
+    },
+    Builtin {
+        name: DREAMZ_CURSIVE,
+        regular: great_vibes(),
+        semibold: great_vibes(),
+    },
+    Builtin {
+        name: DREAMZ_ROUNDED,
+        regular: quicksand(),
+        semibold: quicksand_semibold(),
+    },
+    Builtin {
+        name: DREAMZ_BUBBLE,
+        regular: baloo2(),
+        semibold: baloo2_bold(),
+    },
+    Builtin {
+        name: DREAMZ_BOLD,
+        regular: poppins(),
+        semibold: poppins_semibold(),
+    },
+    Builtin {
+        name: DREAMZ_HANDWRITTEN,
+        regular: caveat(),
+        semibold: caveat_bold(),
     },
 ];
 
@@ -1415,7 +1490,9 @@ mod tests {
     /// another design in the middle of a word.
     #[test]
     fn every_embedded_face_draws_latin_vietnamese_greek_and_cyrillic() {
-        for b in &BUILTINS {
+        // the classic four; the DREAMZ cute fonts are Latin display
+        // designs and the Noto fallback behind them draws the rest
+        for b in &BUILTINS[..4] {
             for (weight, ttf) in [("regular", b.regular), ("semi-bold", b.semibold)] {
                 let face = ttf_parser::Face::parse(ttf, 0).expect("embedded font");
                 for (script, text) in &SCRIPTS[..4] {
@@ -1490,10 +1567,21 @@ mod tests {
             let weight = |ttf| ttf_parser::Face::parse(ttf, 0).expect("embedded font").weight().to_number();
             let family = |ttf| font_family_name(ttf).expect("family name");
             assert_eq!(weight(b.regular), 400, "{}", b.name);
+            if DREAMZ_FONTS.contains(&b.name) {
+                // branded DREAMZ names over OFL faces; emphasis is the
+                // family's bold (700), or its only weight (Cursive, 400)
+                assert!((400..=700).contains(&weight(b.semibold)), "{}", b.name);
+                assert!(!family(b.regular).is_empty() && !family(b.semibold).is_empty(), "{}", b.name);
+                continue;
+            }
             let heaviest = if b.name == OPEN_DYSLEXIC { 800 } else { 600 };
             assert!((500..=heaviest).contains(&weight(b.semibold)), "{}", b.name);
             assert_eq!(family(b.regular), b.name);
             assert_eq!(family(b.semibold), b.name);
+        }
+        // the six cute fonts are all there, under their DREAMZ names
+        for name in DREAMZ_FONTS {
+            assert!(builtin(name).is_some(), "{name}");
         }
     }
 

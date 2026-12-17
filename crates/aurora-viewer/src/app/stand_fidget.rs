@@ -56,9 +56,20 @@ pub(super) struct Change {
 impl Fidget {
     /// One frame. `standing`: the stock stand is signalled for us;
     /// `blocked`: our AO is on or we sit, so no variant may play; `away`:
-    /// no new variant while away (getAFK), the one playing goes on.
-    /// `pick` gives the variant (0 to 4) and a fraction of the 8–20 s span.
-    pub fn step(&mut self, standing: bool, blocked: bool, away: bool, now: Instant, pick: impl FnOnce() -> (usize, f32)) -> Option<Change> {
+    /// no new variant while away (getAFK), the one playing goes on;
+    /// `afk_idle`: DREAMZ AFK idle is running, so shift pose every
+    /// 3.5-7 s, never back to the plain stand and never the same pose
+    /// twice -- the idle has to visibly move (Kela). `pick` gives the
+    /// variant (0 to 4) and a fraction of the span.
+    pub fn step(
+        &mut self,
+        standing: bool,
+        blocked: bool,
+        away: bool,
+        afk_idle: bool,
+        now: Instant,
+        pick: impl FnOnce() -> (usize, f32),
+    ) -> Option<Change> {
         if !standing || blocked {
             // onAnimStop(ANIM_AGENT_STAND) -> stopFidget
             let playing = std::mem::take(&mut self.current) != 0;
@@ -68,8 +79,17 @@ impl Fidget {
             return None;
         }
         let (variant, fraction) = pick();
-        let variant = variant.min(VARIANTS.len());
-        self.next = Some(now + Duration::from_secs_f32(MIN_FIDGET + fraction.clamp(0.0, 1.0) * (MAX_FIDGET - MIN_FIDGET)));
+        let mut variant = variant.min(VARIANTS.len());
+        let (min, max) = if afk_idle { (3.5, 7.0) } else { (MIN_FIDGET, MAX_FIDGET) };
+        self.next = Some(now + Duration::from_secs_f32(min + fraction.clamp(0.0, 1.0) * (max - min)));
+        if afk_idle {
+            if variant == 0 {
+                variant = 1;
+            }
+            if variant == self.current {
+                variant = variant % VARIANTS.len() + 1;
+            }
+        }
         if variant == self.current {
             return None;
         }
@@ -123,8 +143,9 @@ impl App {
         // DREAMZ AFK idle: while away with AFK idle on, keep cycling the
         // stock stand variants (GTA-style idle shifting); AO stands already
         // cycle on their own when the AO is on (blocked above).
+        let afk_idle = self.world.status.away && self.settings.autoresponse.afk_idle;
         let fidget_away = self.world.status.away && !self.settings.autoresponse.afk_idle;
-        let Some(change) = self.stand_fidget.step(standing, blocked, fidget_away, now, random_pick) else {
+        let Some(change) = self.stand_fidget.step(standing, blocked, fidget_away, afk_idle, now, random_pick) else {
             return;
         };
         log::info!(
@@ -151,22 +172,22 @@ mod tests {
         let mut f = Fidget::default();
         // due at once, as mNextFidgetTime starts at 0
         assert_eq!(
-            f.step(true, false, false, t0, || (2, 0.0)),
+            f.step(true, false, false, false, t0, || (2, 0.0)),
             Some(Change { start: Some(VARIANTS[1]) })
         );
         assert_eq!(
-            f.step(true, false, false, t0 + Duration::from_secs(7), || (3, 0.0)),
+            f.step(true, false, false, false, t0 + Duration::from_secs(7), || (3, 0.0)),
             None,
             "8 s at least"
         );
         assert_eq!(
-            f.step(true, false, false, t0 + Duration::from_secs(8), || (0, 1.0)),
+            f.step(true, false, false, false, t0 + Duration::from_secs(8), || (0, 1.0)),
             Some(Change { start: None })
         );
         // the fraction 1 gives the full 20 s
-        assert_eq!(f.step(true, false, false, t0 + Duration::from_secs(27), || (4, 0.0)), None);
+        assert_eq!(f.step(true, false, false, false, t0 + Duration::from_secs(27), || (4, 0.0)), None);
         assert_eq!(
-            f.step(true, false, false, t0 + Duration::from_secs(28), || (4, 0.0)),
+            f.step(true, false, false, false, t0 + Duration::from_secs(28), || (4, 0.0)),
             Some(Change { start: Some(VARIANTS[3]) })
         );
     }
@@ -176,13 +197,17 @@ mod tests {
         let t0 = Instant::now();
         let mut f = Fidget::default();
         assert_eq!(
-            f.step(true, false, false, t0, || (0, 0.0)),
+            f.step(true, false, false, false, t0, || (0, 0.0)),
             None,
             "the plain stand again: nothing to send"
         );
         let t1 = t0 + Duration::from_secs(9);
-        assert!(f.step(true, false, false, t1, || (1, 0.0)).is_some());
-        assert_eq!(f.step(true, false, true, t1 + Duration::from_secs(30), || (2, 0.0)), None, "away");
+        assert!(f.step(true, false, false, false, t1, || (1, 0.0)).is_some());
+        assert_eq!(
+            f.step(true, false, true, false, t1 + Duration::from_secs(30), || (2, 0.0)),
+            None,
+            "away"
+        );
     }
 
     #[test]
@@ -190,12 +215,39 @@ mod tests {
         let t0 = Instant::now();
         for (standing, blocked) in [(false, false), (true, true)] {
             let mut f = Fidget::default();
-            f.step(true, false, false, t0, || (3, 0.0));
-            assert_eq!(f.step(standing, blocked, false, t0, || (1, 0.0)), Some(Change { start: None }));
-            assert_eq!(f.step(standing, blocked, false, t0, || (1, 0.0)), None, "once");
+            f.step(true, false, false, false, t0, || (3, 0.0));
+            assert_eq!(
+                f.step(standing, blocked, false, false, t0, || (1, 0.0)),
+                Some(Change { start: None })
+            );
+            assert_eq!(f.step(standing, blocked, false, false, t0, || (1, 0.0)), None, "once");
         }
         // nothing to stop when none played
         let mut f = Fidget::default();
-        assert_eq!(f.step(false, false, false, t0, || (1, 0.0)), None);
+        assert_eq!(f.step(false, false, false, false, t0, || (1, 0.0)), None);
+    }
+
+    #[test]
+    fn afk_idle_shifts_pose_every_few_seconds_never_plain_never_twice() {
+        let t0 = Instant::now();
+        let mut f = Fidget::default();
+        // a plain-stand pick becomes a pose, due again within 7 s
+        let first = f.step(true, false, false, true, t0, || (0, 1.0)).expect("pose");
+        assert!(first.start.is_some());
+        assert_eq!(
+            f.step(true, false, false, true, t0 + Duration::from_secs(6), || (2, 0.0)),
+            None,
+            "not yet"
+        );
+        // the same pose picked again moves to the next one
+        let second = f
+            .step(true, false, false, true, t0 + Duration::from_secs(7), || (1, 0.0))
+            .expect("pose");
+        assert_ne!(first.start, second.start);
+        // shortest span: 3.5 s
+        assert!(
+            f.step(true, false, false, true, t0 + Duration::from_millis(10_500), || (4, 0.0))
+                .is_some()
+        );
     }
 }

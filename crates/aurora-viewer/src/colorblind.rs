@@ -322,6 +322,7 @@ pub fn palette(mut p: Palette, v: Vision) -> Palette {
             }
             for c in [
                 &mut p.violet,
+                &mut p.tab,
                 &mut p.indigo,
                 &mut p.teal,
                 &mut p.navy,

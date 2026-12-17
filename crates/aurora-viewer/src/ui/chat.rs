@@ -84,6 +84,7 @@ pub mod moderation;
 mod object_row;
 mod offer_card;
 mod payment_card;
+mod phone;
 mod popout;
 pub mod previews;
 mod reorder;
@@ -225,6 +226,13 @@ pub struct ChatUi {
     /// DREAMZ phone chat: pinned conversations, in pin order, given every
     /// frame by the app from `Settings::pinned_conversations`.
     pub pinned: Vec<uuid::Uuid>,
+    /// DREAMZ iPhone conversations: the phone shows its Messages list
+    /// (true) or the open thread / Contacts friend list (false).
+    pub phone_list: bool,
+    /// The phone's Contacts screen: the friend list, iPhone-style.
+    pub phone_contacts: bool,
+    /// The phone Messages search text.
+    pub phone_search: String,
     /// Avatars whose profile picture the conversation wants (filled while drawing).
     pub wanted_pics: HashSet<uuid::Uuid>,
     /// Textures the conversation wants by id (the groups' insignias), drawn
@@ -575,6 +583,8 @@ impl ChatUi {
 
     /// Show a conversation, its entry brought into the view of the list.
     pub fn open(&mut self, conversation: uuid::Uuid) {
+        self.phone_list = false;
+        self.phone_contacts = false;
         self.selected = Some(conversation);
         self.reveal = Some(conversation);
         self.show_profile = false;
@@ -926,6 +936,7 @@ impl ChatUi {
         self.selected = conversation;
         self.show_profile = false;
         self.contacts = false;
+        self.phone_contacts = false;
         self.conv_focus_request = true;
     }
 
@@ -3787,7 +3798,9 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                 .time;
             Some(bubbles::Receipt {
                 last_own,
-                read: w.social.peer_read_at(&id).is_some_and(|t| t >= last_own),
+                // "Read at <time>": when typing/a reply first proved
+                // they saw it, only if that was after this message
+                read_at: w.social.peer_read_at(&id).filter(|t| *t >= last_own),
             })
         }),
     };
@@ -3999,7 +4012,7 @@ pub(crate) struct LineEnv<'a> {
     /// conference's), whose lines take their style
     /// (`conversation_options::moderator`); None elsewhere.
     pub moderators: Option<&'a HashSet<uuid::Uuid>>,
-    /// DREAMZ Delivered/Read receipt for our last sent bubble (private
+    /// DREAMZ Delivered / Read-at receipt for our last sent bubble (private
     /// conversations only); None elsewhere.
     pub receipt: Option<bubbles::Receipt>,
 }
@@ -4035,6 +4048,10 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
     }
     if let ChatKind::Payment(payment) = line.kind {
         payment_card::draw_line(ui, env, line, payment);
+        return;
+    }
+    if payment_card::request_of(line).is_some() {
+        payment_card::draw_request_line(ui, env, line);
         return;
     }
     if object_row::compact_in(line, env) {
@@ -4546,6 +4563,11 @@ pub fn show(
         st.contacts = false;
     }
     let style = st.demo_style.unwrap_or(st.style);
+    if style == crate::settings::ChatStyle::Bubbles && *open && !st.main_open && !opening_conversation {
+        st.phone_list = true;
+        st.phone_contacts = false;
+        st.contacts = false;
+    }
     popout::pickers_follow_view(st);
     popout::one_picker(st);
     st.gifs.close_if_hidden(ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT));
@@ -4675,6 +4697,33 @@ pub fn show(
             return (bounds, outside);
         }
         let h = (ui.available_height() - 6.0).max(140.0);
+        if style == crate::settings::ChatStyle::Bubbles {
+            phone::show(
+                ui,
+                p,
+                icons,
+                emoji,
+                pics,
+                images,
+                gestures,
+                world,
+                st,
+                contacts,
+                contacts_settings,
+                show_contacts_tab,
+                docked,
+                &mut actions,
+                h,
+                &own_name,
+            );
+            if !st.contacts && !st.phone_list && !st.phone_contacts && !minimized {
+                press_focuses_field(ui, focus_before, egui::Id::unique(("conv_input", st.selected)));
+            }
+            if outside {
+                st.previews.lightbox(ui.ctx(), p, Some(bounds));
+            }
+            return (bounds, outside);
+        }
         ui.horizontal_top(|ui| {
             // ---- contacts column
             ui.vertical(|ui| {
@@ -4729,6 +4778,10 @@ pub fn show(
                     if local.clicked() {
                         st.select_tab(None);
                     }
+                }
+                // DREAMZ: Firestorm's click tabs, pinned people first
+                if style == crate::settings::ChatStyle::Bubbles {
+                    st.reorder.pin_first(&st.pinned.clone());
                 }
                 let sessions = st.reorder.sessions(world);
                 // The conversations scroll under the pinned entries above, which
@@ -4914,7 +4967,7 @@ pub fn show(
 /// with and its actions, its call, the participants, its lines and its
 /// field (FSFloaterIM, FSFloaterNearbyChat).
 #[allow(clippy::too_many_arguments)]
-fn classic_pane(
+pub(super) fn classic_pane(
     ui: &mut egui::Ui,
     p: &Palette,
     icons: &super::icons::Icons,
@@ -7534,11 +7587,13 @@ mod tests {
     }
 
     #[test]
-    fn the_workspace_by_default_bubbles_and_legacy_lines_on_demand() {
+    fn firestorm_tabs_with_bubbles_by_default_workspace_on_demand() {
         use crate::settings::ChatStyle;
         assert_eq!(crate::settings::Settings::default().chat_style, ChatStyle::Bubbles);
-        assert!(ChatStyle::Aurora.workspace() && ChatStyle::Compact.workspace() && ChatStyle::Bubbles.workspace());
-        assert!(!ChatStyle::Legacy.workspace());
+        // Kela: Firestorm's easy click tabs, not Aurora's side column;
+        // the iMessage bubbles stay (line_style below)
+        assert!(ChatStyle::Aurora.workspace() && ChatStyle::Compact.workspace());
+        assert!(!ChatStyle::Bubbles.workspace() && !ChatStyle::Legacy.workspace());
         // the nearby chat and the groups name their senders, a 1:1 does not
         assert_eq!(line_style(ChatStyle::Bubbles, None), Some(true));
         assert_eq!(line_style(ChatStyle::Bubbles, Some(true)), Some(true));
@@ -9227,7 +9282,6 @@ mod tests {
                             compact: renderer == 1,
                             times: false,
                             moderators: None,
-                            receipt: None,
                             me: &[],
                             out: &mut out,
                         };

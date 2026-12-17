@@ -217,8 +217,12 @@ impl Default for RadarSettings {
             chat_leave: false,
             draw_enter: false,
             draw_leave: false,
-            region_enter: false,
-            region_leave: false,
+            // DREAMZ .18 (Kela: "a open for radar, and when people
+            // join the sim/location it lets you know in local"):
+            // joining/leaving the sim is reported in nearby (local)
+            // chat by default; the radar options turn it off.
+            region_enter: true,
+            region_leave: true,
             alert_sounds: false,
             enter_scripts: false,
             leave_scripts: false,
@@ -1586,6 +1590,8 @@ mod bridge_settings_tests {
     fn bridge_enhancement_migrates_as_enabled_and_preserves_an_explicit_opt_out() {
         let defaults: RadarSettings = serde_json::from_str("{}").expect("old radar settings");
         assert!(defaults.enhance_by_bridge);
+        // DREAMZ .18: sim join/leave is reported in local chat by default
+        assert!(defaults.region_enter && defaults.region_leave && !defaults.toasts);
         let settings = RadarSettings {
             enhance_by_bridge: false,
             ..defaults

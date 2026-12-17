@@ -1091,6 +1091,7 @@ impl App {
                 }
             }
             CtxAction::PayResident(id) => self.open_pay(id, false),
+            CtxAction::PayRequest { to, amount, note } => self.open_pay_request(to, amount, note),
             CtxAction::Pay(id) | CtxAction::Buy(id) | CtxAction::Open(id) => {
                 let action = match act {
                     CtxAction::Pay(_) => Action::Pay,

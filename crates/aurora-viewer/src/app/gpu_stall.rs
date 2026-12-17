@@ -138,7 +138,7 @@ impl App {
                     log::error!(
                         "the graphics card is lost: recovering on a new window and device{}",
                         if safe {
-                            " with the safe graphics (a second loss within minutes)"
+                            " with the safe graphics (another loss within minutes)"
                         } else {
                             ""
                         }
@@ -147,7 +147,6 @@ impl App {
                     self.gpu_stall.recover = Some(safe);
                     return;
                 }
-                LossStep::Close => log::error!("the graphics card is lost a third time within minutes: no recovery"),
             }
         }
         let stall = &mut self.gpu_stall;

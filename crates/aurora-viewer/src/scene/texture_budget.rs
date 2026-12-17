@@ -21,7 +21,7 @@
 //! 2.1), kept here:
 //! - without memory pressure nothing loaded is lowered (its virtual size is a
 //!   running maximum);
-//! - the target is the video memory budget less 512 MB, at most 80 % of it,
+//! - the target is the video memory budget less 768 MB, at most 75 % of it (DREAMZ guard),
 //!   never under 768 MB; the pressure rises only after a second above it and
 //!   falls only under 90 % of it;
 //! - under pressure textures come down to the size they have on screen now,
@@ -50,7 +50,7 @@
 //!   the textures load again and the memory fills again, in a loop;
 //! - textures nothing uses any more are evicted after a few seconds under
 //!   pressure instead of waiting their full time;
-//! - a step lowers only what brings the pages back under 85 % of the target
+//! - a step lowers only what brings the pages back under 80 % of the target
 //!   ([`lowering_goal`]), the largest textures first, instead of every
 //!   texture finer than its size on screen. On the grid, a busy region
 //!   13 MB over a 4.2 GB target lost 2.6 GB of textures at step 1, was back
@@ -110,11 +110,13 @@ pub fn dropped(pressure: u8) -> (f32, f32) {
 }
 
 /// Bytes of the textures to lower under pressure: what brings the pages
-/// down to 85 % of the target, under the 90 % a step down waits for, told in
+/// down to 80 % of the target, under the 90 % a step down waits for, told in
 /// bytes of textures (`live`) rather than of pages, which hold free room on
 /// top that compaction gives back.
 pub fn lowering_goal(used: u64, live: u64, target: u64) -> u64 {
-    let goal = target / 100 * 85;
+    // DREAMZ .18: ease deeper (80%) so pressure clears in one pass
+    // instead of hovering at the edge where memory-full notices came from.
+    let goal = target / 100 * 80;
     (used.saturating_sub(goal) as f64 * live as f64 / used.max(1) as f64) as u64
 }
 
@@ -160,8 +162,11 @@ pub fn texture_target(setting: u64, pages: u64, video: Option<VideoMemory>) -> u
     let Some(v) = video else {
         return setting;
     };
-    // target = max(min(budget - 512, budget * 0.8), MIN_VRAM_BUDGET)
-    let process = v.budget.saturating_sub(512 * MB).min(v.budget / 5 * 4).max(768 * MB);
+    // DREAMZ .18 memory guard: keep a wider margin under the driver's
+    // budget (768 MB / 75% instead of 512 MB / 80%) so textures ease
+    // down silently before video memory is ever full -- no popup,
+    // no stopped world, in front or clicked away to another tab.
+    let process = v.budget.saturating_sub(768 * MB).min(v.budget / 4 * 3).max(768 * MB);
     let others = v.usage.max(v.allocated).saturating_sub(pages);
     let target = setting.min(process.saturating_sub(others)).max(MIN_TEXTURE_BYTES);
     if v.shared_budget > 0 && v.budget > v.shared_budget {
@@ -350,7 +355,11 @@ impl Background {
     /// one in front on a 12 GB card, and drew its scene at 15 fps, 30 ms of
     /// GPU each: both fell to 1 or 2 fps.
     pub fn paused(&self) -> bool {
-        self.crowded
+        // DREAMZ .18 (Kela): never stop drawing for memory, clicked
+        // away to another tab included. Textures still give memory
+        // back silently under pressure (`away`/`drops_all`); the
+        // world keeps drawing at whatever quality fits.
+        false
     }
 
     /// Whether every texture goes down to its last level, the avatars'
@@ -486,17 +495,17 @@ mod tests {
 
     #[test]
     fn target_leaves_room_for_the_rest_of_the_process() {
-        // 8 GB card: the process may hold 80 % of the 7.5 GB it is given;
+        // 8 GB card: the process may hold 75 % of the 7.5 GB it is given (DREAMZ guard);
         // with 1.5 GB of render targets and geometry, textures get the rest
         let t = texture_target(6 * GB, 4 * GB, video(7 * GB + GB / 2, 5 * GB + GB / 2));
-        assert_eq!(t, 6 * GB - GB / 2 - GB);
+        assert_eq!(t, 6 * GB - GB / 2 - GB - GB / 4 - GB / 8);
         // another program takes the card: the budget given to us falls,
         // the textures follow
         let t = texture_target(6 * GB, 4 * GB, video(4 * GB, 5 * GB + GB / 2));
-        assert_eq!(t, (4 * GB / 5 * 4) - (GB + GB / 2));
-        // small budgets: 512 MB are left free rather than 20 %, never
+        assert_eq!(t, (4 * GB / 4 * 3) - (GB + GB / 2));
+        // small budgets: 768 MB are left free rather than 25 %, never
         // under 768 MB for the process nor 256 MB for the textures
-        assert_eq!(texture_target(6 * GB, 0, video(2 * GB, 0)), 2 * GB - 512 * MB);
+        assert_eq!(texture_target(6 * GB, 0, video(2 * GB, 0)), 2 * GB - 768 * MB);
         assert_eq!(texture_target(6 * GB, 100 * MB, video(GB, 900 * MB)), 256 * MB);
     }
 
@@ -513,7 +522,7 @@ mod tests {
         let discrete = VideoMemory { shared_budget: 0, ..apu };
         assert_eq!(
             texture_target(12 * GB, GB, Some(discrete)),
-            (apu.budget / 5 * 4).min(apu.budget.saturating_sub(512 * MB)) - (apu.usage - GB)
+            (apu.budget / 4 * 3).min(apu.budget.saturating_sub(768 * MB)) - (apu.usage - GB)
         );
 
         let tight_shared = VideoMemory {
@@ -546,9 +555,9 @@ mod tests {
     #[test]
     fn lowering_gives_back_only_what_is_over_the_goal() {
         // the grid case: 13 MB over a 4,167 MB target, pages 5 % larger
-        // than the textures in them; 85 % of the target is 3,541 MB
+        // than the textures in them; 80 % of the target is 3,333 MB (DREAMZ)
         let lower = lowering_goal(4180 * MB, 3971 * MB, 4167 * MB);
-        assert!(lower > 600 * MB && lower < 620 * MB, "{}", lower / MB);
+        assert!(lower > 790 * MB && lower < 820 * MB, "{}", lower / MB);
         // under the goal: nothing
         assert_eq!(lowering_goal(3000 * MB, 2900 * MB, 4167 * MB), 0);
         assert_eq!(lowering_goal(0, 0, 4167 * MB), 0);
@@ -566,10 +575,13 @@ mod tests {
                 shared_budget: 0,
             })
         };
-        assert_eq!(texture_target(6 * GB, 3 * GB, v(5 * GB + GB / 2)), 6 * GB - GB / 2 - GB - GB);
+        assert_eq!(
+            texture_target(6 * GB, 3 * GB, v(5 * GB + GB / 2)),
+            6 * GB - GB / 2 - GB - GB - GB / 4 - GB / 8
+        );
         // the driver behind the counters (a buffer just created): the live
         // resources at least
-        assert_eq!(texture_target(6 * GB, 3 * GB, v(4 * GB)), 6 * GB - GB / 2 - GB);
+        assert_eq!(texture_target(6 * GB, 3 * GB, v(4 * GB)), 6 * GB - GB / 2 - GB - GB / 4 - GB / 8);
     }
 
     #[test]
@@ -809,10 +821,11 @@ mod tests {
         c.update(t0, false, false, true);
         assert!(!c.paused());
         assert!(!c.drops_all(false));
-        // minimised and past the budget: everything goes
+        // minimised and past the budget: textures go, drawing never
+        // stops for memory (DREAMZ .18, no popup, no pause)
         let mut c = Background::default();
         c.update(t0, false, true, true);
-        assert!(c.paused());
+        assert!(!c.paused());
         assert!(c.drops_all(false) && c.drops_all(true));
     }
 

@@ -233,6 +233,8 @@ pub struct ToolbarSettings {
     pub vr_button_migrated: bool,
     /// The same for the Director, placed next to the photo button.
     pub director_button_migrated: bool,
+    /// The same for Radar (DREAMZ .18), placed next to People.
+    pub radar_button_migrated: bool,
     /// The quick import bar's block got its buttons, once (`drawers::ensure_import_bar`).
     pub import_bar_filled: bool,
     /// The same for its Ctrl+U.
@@ -537,6 +539,51 @@ impl ToolbarSettings {
         match bar {
             Some((bar, at)) => bar.insert(at, director),
             None => self.buttons.get_or_insert_default().push(director),
+        }
+        true
+    }
+
+    /// One-time discovery of Radar (DREAMZ .18, Kela: "a open for
+    /// radar"): a bar the user arranged gets its button right after
+    /// People (or Friends), on whichever bar that one stands, else at
+    /// the end of the bottom bar. A bar that follows the skin already
+    /// has it (`Layout::default`); an emptied bottom bar, a Radar
+    /// already placed or removed later are left alone. The button
+    /// opens People on its Nearby (radar) tab.
+    pub fn migrate_radar_button(&mut self) -> bool {
+        if self.radar_button_migrated {
+            return false;
+        }
+        self.radar_button_migrated = true;
+        if self.drawer_of("radar").is_some() {
+            return true;
+        }
+        let Some(bottom) = &mut self.buttons else {
+            return true;
+        };
+        if bottom.is_empty()
+            || bottom
+                .iter()
+                .chain(&self.left)
+                .chain(&self.right)
+                .chain(&self.top)
+                .any(|b| b.command == "radar")
+        {
+            return true;
+        }
+        let radar = ToolButton {
+            command: "radar".into(),
+            icon: "radar".into(),
+            tooltip: String::new(),
+        };
+        let bar = [bottom, &mut self.left, &mut self.right].into_iter().find_map(|bar| {
+            bar.iter()
+                .position(|b| b.command == "people" || b.command == "friends")
+                .map(|i| (bar, i + 1))
+        });
+        match bar {
+            Some((bar, at)) => bar.insert(at, radar),
+            None => self.buttons.get_or_insert_default().push(radar),
         }
         true
     }

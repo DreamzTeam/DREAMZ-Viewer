@@ -584,7 +584,15 @@ impl Notification {
     /// question, which must be answered where they stand. Offers and
     /// invitations stay listed under the bell, answerable there.
     pub fn dreamz_silent(&self) -> bool {
-        !matches!(self.data, Data::Dialog { .. } | Data::TextBox { .. } | Data::Permissions { .. })
+        // .18: a private conversation pops up visibly (with the
+        // iMessage sound); teleports pop at the top right through
+        // their banner, so they stay silent here to never double.
+        // Group notices/messages and every other notification wait
+        // silently behind the flashing badge.
+        !matches!(
+            self.data,
+            Data::Dialog { .. } | Data::TextBox { .. } | Data::Permissions { .. } | Data::Message { group: false, .. }
+        )
     }
 
     /// DREAMZ (.15, fixed .17): a teleport invitation (or a request
@@ -1427,7 +1435,8 @@ mod tests {
         n.push_message(Uuid::nil(), Uuid::nil(), "Group chat", "hi", true, true);
         n.push_message(Uuid::from_u128(1), Uuid::nil(), "Friend", "hi", true, false);
         assert_eq!(n.groups_unread(), 2);
-        assert!(n.list.iter().all(|x| x.dreamz_silent()));
+        // groups silent behind the badge; the private conversation pops
+        assert_eq!(n.list.iter().filter(|x| !x.dreamz_silent()).count(), 1);
         let script = n.push(
             Kind::Script,
             "Object",

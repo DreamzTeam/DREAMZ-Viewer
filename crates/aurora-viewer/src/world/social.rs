@@ -231,6 +231,20 @@ pub fn format_name(first: &str, last: &str) -> String {
     }
 }
 
+/// The Read-at moment to keep (`Social::mark_peer_read`): an earlier
+/// proof that already covers our last sent message stays (the first
+/// typing/reply after it), anything older is replaced by now.
+fn peer_read_time(
+    seen: Option<std::time::SystemTime>,
+    last_own: Option<std::time::SystemTime>,
+    now: std::time::SystemTime,
+) -> std::time::SystemTime {
+    match (seen, last_own) {
+        (Some(seen), Some(sent)) if seen >= sent => seen,
+        _ => now,
+    }
+}
+
 impl Social {
     pub fn from_login(raw: &Llsd) -> Social {
         let mut s = Social::default();
@@ -389,8 +403,19 @@ impl Social {
 
     /// DREAMZ: the resident saw our messages up to now (they started
     /// typing to us, or replied). The only honest Read signal SL gives.
+    /// The first proof after our last sent message is kept, so the
+    /// "Read at <time>" under that bubble does not drift later every
+    /// time they type again; a newer message of ours starts it over.
     pub fn mark_peer_read(&mut self, id: Uuid) {
-        self.peer_read.insert(id, std::time::SystemTime::now());
+        let last_own = self.ims.iter().find(|s| s.other == id).and_then(|s| {
+            s.lines
+                .iter()
+                .rev()
+                .find(|l| l.kind.is_own() && l.origin == super::Origin::Live)
+                .map(|l| l.time)
+        });
+        let at = peer_read_time(self.peer_read.get(&id).copied(), last_own, std::time::SystemTime::now());
+        self.peer_read.insert(id, at);
     }
 
     /// When the resident last proved they saw our messages, if ever.
@@ -436,6 +461,24 @@ pub fn online_chat_line(id: Uuid, online: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_at_keeps_the_first_proof_after_our_last_message() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let sent = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let first = sent + Duration::from_secs(120);
+        let later = sent + Duration::from_secs(900);
+        // typing again later does not move the Read-at time
+        assert_eq!(peer_read_time(Some(first), Some(sent), later), first);
+        // proof from before a newer message of ours is replaced
+        assert_eq!(
+            peer_read_time(Some(first), Some(later), later + Duration::from_secs(60)),
+            later + Duration::from_secs(60)
+        );
+        // no proof yet, or nothing of ours sent yet: now
+        assert_eq!(peer_read_time(None, Some(sent), first), first);
+        assert_eq!(peer_read_time(Some(first), None, later), later);
+    }
 
     #[test]
     fn the_nearby_chat_line_of_a_friend_online_links_their_name() {

@@ -145,6 +145,10 @@ pub struct AgentState {
     /// `set_predicting` says so.
     pub prediction: Prediction,
     predicting: bool,
+    /// DREAMZ GTA-style walking (off by default, `CameraSettings::gta_walking`):
+    /// the drawn avatar eases into and out of ground movement. Set each
+    /// frame from the setting; the flags sent never change.
+    gta_walking: bool,
     /// The lead to draw this frame, as the world constrained it (land,
     /// edges of the regions), and the one `position` holds.
     lead: Vec3,
@@ -206,6 +210,7 @@ impl Default for AgentState {
             position_snaps: 0.0,
             prediction: Prediction::default(),
             predicting: false,
+            gta_walking: false,
             lead: Vec3::ZERO,
             drawn_lead: Vec3::ZERO,
             slow_blend: false,
@@ -486,6 +491,17 @@ impl AgentState {
 
     pub fn predicting(&self) -> bool {
         self.predicting
+    }
+
+    /// GTA-style walking on or off for this frame (the setting, off by
+    /// default). Ground movement only: flight and seats keep their own
+    /// motion either way.
+    pub fn set_gta_walking(&mut self, on: bool) {
+        self.gta_walking = on;
+    }
+
+    pub fn gta_walking(&self) -> bool {
+        self.gta_walking && !self.flying && !self.is_sitting()
     }
 
     /// What is left of the last correction with the prediction, and the
@@ -810,6 +826,17 @@ impl AgentState {
             if !aim.is_finite() || self.position.distance(aim) > CORRECTION_MAX {
                 self.position = aim;
                 self.glide = Vec3::ZERO;
+            } else if self.gta_walking() {
+                // GTA-style walking: a longer critically damped glide, so
+                // the drawn avatar accelerates into the walk/run and a
+                // gentler ease settles it to a stand -- smooth both ways,
+                // never overshooting where the simulator stops it
+                let glided = own_motion::glide_with(self.position, self.glide, aim, dt, own_motion::GTA_GLIDE_TIME);
+                (self.position, self.glide) = if self.prediction.keys_held() {
+                    glided
+                } else {
+                    own_motion::ease_out_with(self.position, self.glide, glided, aim, dt, own_motion::GTA_EASE_DECEL)
+                };
             } else {
                 let glided = own_motion::glide(self.position, self.glide, aim, dt);
                 (self.position, self.glide) = if self.prediction.keys_held() {
@@ -822,7 +849,10 @@ impl AgentState {
         }
         // LLDrawable::updateXform: 0.06 s is a half-life, not an exponential
         // time constant. Snap tiny or very large residual corrections.
-        let k = (1.0 - 2.0_f32.powf(-dt / OBJECT_DAMPING_TIME)).clamp(0.0, 1.0);
+        // GTA-style walking without the prediction (the offline demo):
+        // a longer half-life, so starts and stops ease instead of snapping
+        let half_life = if self.gta_walking() { 0.14 } else { OBJECT_DAMPING_TIME };
+        let k = (1.0 - 2.0_f32.powf(-dt / half_life)).clamp(0.0, 1.0);
         // (`lerp_monotonic`: an avatar at rest stays where it is, see Camera::update)
         let damped = self.position.lerp_monotonic(self.predicted_pos, k);
         let residual = damped.distance_squared(self.predicted_pos);
@@ -975,6 +1005,25 @@ mod tests {
     }
 
     use super::*;
+
+    /// GTA-style walking is off until the Preferences toggle turns it
+    /// on, and even then only on the ground: flight and seats keep
+    /// their own motion.
+    #[test]
+    fn gta_walking_is_off_by_default_and_ground_only() {
+        let mut agent = AgentState::default();
+        assert!(!agent.gta_walking(), "off by default, not the main movement");
+        agent.set_gta_walking(true);
+        assert!(agent.gta_walking());
+        agent.flying = true;
+        assert!(!agent.gta_walking(), "flight keeps its own motion");
+        agent.flying = false;
+        agent.seated = true;
+        assert!(!agent.gta_walking(), "seated keeps the seat's motion");
+        agent.seated = false;
+        agent.set_gta_walking(false);
+        assert!(!agent.gta_walking());
+    }
 
     #[test]
     fn vr_lateral_keys_switch_between_turn_and_strafe() {

@@ -105,6 +105,21 @@ mod first_person_tests {
     }
 
     #[test]
+    fn gta_walking_is_off_by_default_and_keeps_a_saved_choice() {
+        // Kela: GTA-style walking is an option, not the main movement --
+        // an existing settings file and a fresh one both start with it off
+        let migrated: CameraSettings = serde_json::from_str("{}").unwrap();
+        assert!(!migrated.gta_walking);
+        assert!(!CameraSettings::default().gta_walking);
+        let chosen = CameraSettings {
+            gta_walking: true,
+            ..migrated
+        };
+        let loaded: CameraSettings = serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
+        assert!(loaded.gta_walking, "turned on in Preferences, it stays on");
+    }
+
+    #[test]
     fn vr_preferences_ignore_old_view_and_keep_comfort_options() {
         let defaults: CameraSettings = serde_json::from_str("{}").expect("defaults");
         assert!(!defaults.vr.mouse_look);
@@ -485,6 +500,15 @@ pub struct CameraSettings {
     pub smoothing: f32,
     /// DynamicCameraStrength: lag behind the avatar in the air (0 = none, 30 = avatar velocity).
     pub dynamic_strength: f32,
+    /// DREAMZ GTA-style walking (Preferences > Aurora > Movement, off by
+    /// default; Kela asked for it as an option, not the main movement):
+    /// the drawn avatar eases into and out of a walk/run instead of
+    /// starting and stopping in one step, and the third-person camera
+    /// trails behind and looks a little ahead of the travel, swinging
+    /// behind the heading gradually. Only what is drawn changes: the
+    /// keys and flags sent to the simulator are Firestorm's, unchanged,
+    /// and with it off movement and camera are exactly as before.
+    pub gta_walking: bool,
     /// DisableCameraConstraints.
     pub disable_constraints: bool,
     /// FSIgnoreSimulatorCameraConstraints: ignore the simulator's push out of objects.
@@ -602,6 +626,7 @@ impl Default for CameraSettings {
             zoom_time: 0.4,
             smoothing: 1.0,
             dynamic_strength: 2.0,
+            gta_walking: false,
             // both off, as DisableCameraConstraints and
             // FSIgnoreSimulatorCameraConstraints in the Legacy Viewer: the
             // camera keeps within the draw distance and in front of walls.

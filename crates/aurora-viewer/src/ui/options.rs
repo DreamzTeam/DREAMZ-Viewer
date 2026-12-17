@@ -1373,13 +1373,13 @@ fn preset_choice(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, rt: aurora_re
     use crate::graphics_presets::Preset;
     let current = Preset::matching(s);
     let options: Vec<(&str, bool)> = Preset::ALL.iter().map(|l| (l.label(), true)).collect();
-    // Deluxe (RT) and DREAMZ Vivid trace: out of reach where the Ray
+    // Deluxe (RT), DREAMZ Vivid and DREAMZ Realistic HD trace: out of reach where the Ray
     // tracing tab is greyed (a card without ray queries, a run set up
     // for VR), with its reason
     let traced = deluxe_rt_blocked(rt);
     let disabled: Vec<Option<&str>> = Preset::ALL
         .iter()
-        .map(|l| traced.filter(|_| matches!(l, Preset::Deluxe | Preset::Vivid)))
+        .map(|l| traced.filter(|_| matches!(l, Preset::Deluxe | Preset::Vivid | Preset::Realistic)))
         .collect();
     let mut selected = current.and_then(|c| Preset::ALL.iter().position(|l| *l == c)).unwrap_or(usize::MAX);
     let changed = super::widgets::segmented_with_disabled(ui, p, &mut selected, &options, &disabled);
@@ -1389,7 +1389,7 @@ fn preset_choice(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, rt: aurora_re
     let warning = egui::Id::unique("options_deluxe_rt_warning");
     match Preset::ALL.get(selected) {
         // the first time, a warning before anything changes
-        Some(level @ (Preset::Deluxe | Preset::Vivid)) if changed && !s.deluxe_rt_warned => {
+        Some(level @ (Preset::Deluxe | Preset::Vivid | Preset::Realistic)) if changed && !s.deluxe_rt_warned => {
             let level = *level;
             ui.data_mut(|d| d.insert_temp(warning, level));
             false

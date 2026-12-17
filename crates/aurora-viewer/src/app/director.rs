@@ -116,6 +116,12 @@ pub(super) struct DirectorState {
     finishing: Option<Finishing>,
     /// Record was pressed: start, or stop, with the next frame.
     record_request: bool,
+    /// The simple Record button (toolbar / Ctrl+Shift+R): a live film of
+    /// the world alone, MP4, the screen clear while it records (no bars,
+    /// windows, name tags or HUDs -- hidden, never detached), without
+    /// opening the Director. True from the press (ffmpeg may still be
+    /// looked for) until the film stops.
+    pub(super) clear_record: bool,
     /// A frame of the film was asked of the renderer, not back yet.
     pub(super) record_pending: bool,
     /// The last film: its file, or why it could not be written.
@@ -166,7 +172,87 @@ impl App {
     /// The HUDs go with the interface while the track plays, unless RLVa
     /// keeps one shown.
     pub(super) fn director_hides_huds(&self) -> bool {
-        (self.director.d.playing() || self.director_filming()) && self.director.d.hide_huds && !self.world.rlva_has_locked_hud()
+        // the simple Record always films without HUDs, whatever the
+        // Director's own switch says (a HUD locked by RLVa still shows)
+        ((self.director.d.playing() || self.director_filming()) && self.director.d.hide_huds
+            || self.director.clear_record && self.director_filming())
+            && !self.world.rlva_has_locked_hud()
+    }
+
+    /// The simple Record toggle (the toolbar's Record button,
+    /// Ctrl+Shift+R): start a clear-screen MP4 of the live view, or stop
+    /// the film recording. No Director window, no track: the world alone
+    /// on screen and in the file, saved in the films' folder (Videos >
+    /// DREAMZ Viewer). Pictures stay the photo button's (already without
+    /// HUDs by default).
+    pub(super) fn record_toggle(&mut self) {
+        if self.director.recording.is_some() {
+            self.director.record_request = true;
+            return;
+        }
+        if self.director.finishing.is_some() || self.director_films_finishing() || self.director_rendering() {
+            return;
+        }
+        match &self.director.ffmpeg {
+            Ffmpeg::Ready(_) => {
+                self.director.clear_record = true;
+                self.director.record_request = true;
+            }
+            Ffmpeg::Unknown => {
+                // looked for now; the poll starts the film when it answers
+                self.director.clear_record = true;
+                self.director_find_ffmpeg();
+            }
+            Ffmpeg::Asking(_) => self.director.clear_record = true,
+            Ffmpeg::Missing => self.record_no_ffmpeg(),
+        }
+    }
+
+    /// No ffmpeg to encode with: say so and open the Director, whose
+    /// Recording section offers the pack download / choosing its file.
+    /// Honest limit: the viewer ships no encoder of its own.
+    fn record_no_ffmpeg(&mut self) {
+        self.director.clear_record = false;
+        self.panels.director = true;
+        self.world.system_notice(
+            aurora_i18n::tr!("record-clear-no-ffmpeg"),
+            crate::world::notice_topics::Topic::Warning,
+        );
+    }
+
+    /// The clear screen while the simple Record films: the world alone
+    /// and one small pill (not in the film) with the time and Stop.
+    pub(super) fn clear_record_ui(&mut self, ctx: &egui::Context, p: &crate::theme::Palette) {
+        let Some((film, _)) = &self.director.recording else {
+            return;
+        };
+        let seconds = film.elapsed(Instant::now());
+        let screen = ctx.content_rect();
+        let mut stop = false;
+        egui::Area::new(egui::Id::unique("dreamz_clear_record"))
+            .order(egui::Order::Foreground)
+            .pivot(egui::Align2::CENTER_TOP)
+            .fixed_pos(egui::pos2(screen.center().x.round(), screen.top() + 14.0))
+            .constrain(false)
+            .show(ctx, |ui| {
+                ui::widgets::overlay(ui, p, egui::Margin::symmetric(12, 7), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        let text = aurora_i18n::tr!("director-record-recording", time = ui::director::clock(seconds as f32, true));
+                        ui.label(egui::RichText::new(text).size(12.5).strong().color(p.danger));
+                        if ui
+                            .button(aurora_i18n::tr!("director-record-stop"))
+                            .on_hover_text(aurora_i18n::tr!("record-clear-stop-tip"))
+                            .clicked()
+                        {
+                            stop = true;
+                        }
+                    });
+                });
+            });
+        if stop {
+            self.director.record_request = true;
+        }
     }
 
     /// A film is being recorded, of the track or of the live view: the world
@@ -391,15 +477,25 @@ impl App {
                     log::info!("director: ffmpeg at {}", tool.path.display());
                     self.director.ffmpeg = Ffmpeg::Ready(tool);
                     self.director.library.ui.look.answered(true);
+                    // the simple Record was pressed while ffmpeg was looked for
+                    if self.director.clear_record && self.director.recording.is_none() {
+                        self.director.record_request = true;
+                    }
                 }
                 Ok(Err(why)) => {
                     log::warn!("director: ffmpeg did not answer ({why})");
                     self.director.ffmpeg = Ffmpeg::Missing;
                     self.director.library.ui.look.answered(false);
+                    if self.director.clear_record {
+                        self.record_no_ffmpeg();
+                    }
                 }
                 Err(TryRecvError::Disconnected) => {
                     self.director.ffmpeg = Ffmpeg::Missing;
                     self.director.library.ui.look.answered(false);
+                    if self.director.clear_record {
+                        self.record_no_ffmpeg();
+                    }
                 }
                 Err(TryRecvError::Empty) => {}
             }
@@ -421,8 +517,27 @@ impl App {
         if let Some(done) = self.director.finishing.as_mut().and_then(Finishing::done) {
             self.director.finishing = None;
             match &done {
-                Ok((file, frames)) => log::info!("director: film of {frames} frames written to {}", file.display()),
-                Err(why) => log::warn!("director: the film could not be written ({why})"),
+                Ok((file, frames)) => {
+                    log::info!("director: film of {frames} frames written to {}", file.display());
+                    let name = file
+                        .file_name()
+                        .map_or_else(|| file.display().to_string(), |name| name.to_string_lossy().into_owned());
+                    self.world.system_notice(
+                        aurora_i18n::tr!(
+                            "record-clear-saved",
+                            name = name,
+                            folder = file.parent().map_or_else(String::new, |dir| dir.display().to_string())
+                        ),
+                        crate::world::notice_topics::Topic::Info,
+                    );
+                }
+                Err(why) => {
+                    log::warn!("director: the film could not be written ({why})");
+                    self.world.system_notice(
+                        aurora_i18n::tr!("director-record-failed", why = why.clone()),
+                        crate::world::notice_topics::Topic::Warning,
+                    );
+                }
             }
             self.director_film_done(done);
         }
@@ -434,7 +549,10 @@ impl App {
     /// without one, the live view until Record is pressed again.
     fn director_record_start(&mut self, size: (u32, u32)) {
         let options = self.settings.director_record.clone();
-        let (format, fps) = (options.format, options.rate());
+        // the simple Record is always an MP4 of the whole view, whatever
+        // format/aspect the Director's own Recording section is set to
+        let clear = self.director.clear_record;
+        let (format, fps) = (if clear { recorder::Format::Mp4 } else { options.format }, options.rate());
         // AURORA_DEMO_DIRECTOR_FILM: the raw frames into that file, no encoder
         let raw = self
             .demo
@@ -447,17 +565,19 @@ impl App {
             (Some(raw), _) => (Sink::Raw(raw.clone()), raw),
             (None, Ffmpeg::Ready(tool)) => {
                 let Some(encoder) = tool.encoder(format) else {
+                    self.director.clear_record = false;
                     self.director.film = Some(Err(aurora_i18n::tr!("director-record-no-encoder").to_owned()));
                     return;
                 };
                 let folder = recorder::default_folder();
                 if let Err(e) = std::fs::create_dir_all(&folder) {
+                    self.director.clear_record = false;
                     self.director.film = Some(Err(format!("{}: {e}", folder.display())));
                     return;
                 }
                 let stamp = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
                 let out = recorder::free_path(&folder, &stamp, format);
-                let crop = recorder::picture(size, self.director.d.format.aspect(), format);
+                let crop = recorder::picture(size, if clear { None } else { self.director.d.format.aspect() }, format);
                 sound = super::director_render::sound_for(&options, tool, self.audio_engine.is_some()).map(|e| (e, tool.path.clone()));
                 // (with sound, the picture alone first; both in `out` at the end)
                 let picture = if sound.is_some() {
@@ -468,9 +588,12 @@ impl App {
                 let args = recorder::arguments(encoder, format, options.quality, size, crop, fps, &picture);
                 (Sink::Ffmpeg(tool.path.clone(), args), out)
             }
-            _ => return,
+            _ => {
+                self.director.clear_record = false;
+                return;
+            }
         };
-        let with_track = self.director.d.can_play() && !self.director_restricted();
+        let with_track = !clear && self.director.d.can_play() && !self.director_restricted();
         if with_track {
             self.director_play();
             if !self.director.d.playing() {
@@ -500,6 +623,7 @@ impl App {
 
     /// End the film: the encoder finishes its file on its own thread.
     pub(super) fn director_record_stop(&mut self) {
+        self.director.clear_record = false;
         self.director_sound_end();
         if let Some((recording, _)) = self.director.recording.take() {
             if recording.skipped > 0 {
@@ -533,7 +657,7 @@ impl App {
             return;
         };
         let playing = matches!(self.director.d.mode, Mode::Playing { hold: None, .. });
-        if recording.failed() || (*with_track && !playing) || !self.panels.director {
+        if recording.failed() || (*with_track && !playing) || (!self.panels.director && !self.director.clear_record) {
             self.director_record_stop();
             return;
         }

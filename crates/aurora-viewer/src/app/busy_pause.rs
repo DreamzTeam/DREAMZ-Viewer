@@ -87,7 +87,10 @@ impl App {
     /// The 3D drawing pauses: behind past the driver's memory budget
     /// (texture_budget::Background), or behind on a busy card (this module).
     pub(super) fn drawing_paused(&self) -> bool {
-        self.scene.textures.drawing_paused() || self.busy_pause.paused() || self.gaming_mode_pauses()
+        // DREAMZ .18: video memory never pauses the drawing (the
+        // texture pressure eases quality silently instead); only
+        // the opt-in busy-card pause and gaming mode can.
+        self.busy_pause.paused() || self.gaming_mode_pauses()
     }
 
     /// Every frame, after the render: the pause follows the GPU time.
@@ -121,7 +124,7 @@ impl App {
         let gaming = self.gaming_mode_pauses();
         // (video memory full: no world behind to pause, and its own notice
         // takes the same place; the title still says both)
-        if (!self.busy_pause.paused() && !gaming) || self.last_render.video_memory_full {
+        if !self.busy_pause.paused() && !gaming {
             return;
         }
         // DREAMZ: no blur, no darkening over the world — just the small
@@ -148,26 +151,12 @@ impl App {
             });
     }
 
-    /// Video memory is full and the render targets could not be made
-    /// (`RenderStats::video_memory_full`): what the black world behind the
-    /// interface means, until they can be. Not in the Legacy Viewer.
-    pub(super) fn video_memory_notice(&self, ctx: &egui::Context, p: &crate::theme::Palette) {
-        if !self.last_render.video_memory_full {
-            return;
-        }
-        let room = crate::ui::layout::work_area(ctx);
-        egui::Area::new(egui::Id::unique("video-memory-notice"))
-            .order(egui::Order::Background)
-            .pivot(egui::Align2::CENTER_CENTER)
-            .fixed_pos(room.center())
-            .interactable(false)
-            .show(ctx, |ui| {
-                crate::ui::widgets::overlay(ui, p, egui::Margin::symmetric(16, 10), |ui| {
-                    let text = aurora_i18n::tr!("video-memory-full-notice");
-                    ui.label(egui::RichText::new(text).color(p.amber));
-                });
-            });
-    }
+    /// DREAMZ .18 (Kela): no "video memory is full, the world
+    /// cannot be drawn" popup, ever. Memory pressure eases texture
+    /// quality silently and the world keeps drawing; if render
+    /// targets truly cannot be made the interface stays usable and
+    /// the world returns as soon as room frees.
+    pub(super) fn video_memory_notice(&self, _ctx: &egui::Context, _p: &crate::theme::Palette) {}
 }
 
 #[cfg(test)]

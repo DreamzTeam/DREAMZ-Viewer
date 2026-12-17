@@ -610,11 +610,12 @@ const CARET: f32 = 12.0;
 pub const ROW_HEIGHT: f32 = 34.0;
 const PILL_H: f32 = 26.0;
 const PILL_THUMB: f32 = 18.0;
-/// Longest name a box shows before it is cut with "…": capped tighter
-/// than before so more landmark boxes fit across the pinned bar
-/// (Firestorm caps its favourites buttons the same way); the full name
-/// is in the hover card.
-const BOX_NAME_MAX: f32 = 104.0;
+/// Longest name a box shows before it is cut with "…": back to the
+/// wider cap in .18 -- Kela found .17's tighter cap (more, smaller
+/// boxes over two rows) showed too many landmarks. Wider boxes on
+/// one row mean fewer landmarks show and the rest hide behind
+/// "n more"; the full name is in the hover card either way.
+const BOX_NAME_MAX: f32 = 132.0;
 /// Gap between two boxes of the row: tight and even, like Firestorm's bar.
 const BOX_GAP: f32 = 4.0;
 
@@ -684,11 +685,12 @@ fn wrap_rows(widths: &[f32], avail: f32, max_rows: usize, more_w: f32) -> (Vec<V
 }
 
 /// The pinned favourites bar stuck at the top (F2, the DREAMZ
-/// default): full width under the top bar, one box per landmark,
-/// wrapping onto a second row when `two_rows` so more landmarks stay
-/// visible; what still does not fit hides behind "n more" (the menu).
-/// The fold button collapses it to a tab; right-click offers the
-/// two-row toggle. Returns its rectangle.
+/// default): full width under the top bar, one box per landmark on
+/// ONE row by default (.18: Kela found two rows showed too many
+/// landmarks), so fewer boxes show and the rest hide behind
+/// "n more" (the overflow menu). `two_rows` (Preferences > Layout,
+/// or right-click) wraps onto a second row again. The fold button
+/// collapses it to a tab. Returns its rectangle.
 pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: Rect) -> (Rect, Option<BarAction>) {
     let mut out = None;
     let editing = crate::ui::toolbar::ToolbarUi::intercepting(ctx);

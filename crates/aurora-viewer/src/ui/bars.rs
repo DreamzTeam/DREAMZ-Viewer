@@ -147,6 +147,8 @@ pub enum BarAction {
     PhotoToggle,
     /// The toolbar's Photo roll: the reel's quick view on its newest photo.
     PhotoRoll,
+    /// The toolbar's Record: clear-screen MP4 recording, start or stop.
+    RecordToggle,
     /// The toolbar's 360° snapshot (Floater.ToggleOrBringToFront
     /// 360capture): the photo window in its 360° format, or closed when it
     /// is already open in it.
@@ -2988,7 +2990,8 @@ pub fn top_bars(
                     }
                     steady_label(ui, "ping", islands::ping_text(st.ping_ms), p.muted, egui::Sense::hover())
                         .on_hover_text(aurora_i18n::tr!("ui-bars-region-latency"));
-                    // a left click switches SLT and local time
+                    // SLT, Central and Eastern side by side; a left click
+                    // switches the zone chat/search times follow
                     let island = st.system_island;
                     let clock = steady_label(ui, "clock", clock::text(island), p.muted, egui::Sense::click())
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -3279,6 +3282,7 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         // without the window (the keyboard's Save to disk)
         "snapshot_to_disk" => return BarAction::PhotoToDisk,
         "photo_roll" => return BarAction::PhotoRoll,
+        "record" => return BarAction::RecordToggle,
         "beacons" => toggle(super::beacons::WINDOW, &mut panels.beacons),
         // Floater.Toggle phototools
         "phototools" => toggle(super::phototools::WINDOW, &mut panels.phototools),

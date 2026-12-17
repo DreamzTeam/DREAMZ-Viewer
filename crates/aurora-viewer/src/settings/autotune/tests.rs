@@ -97,16 +97,18 @@ const ON: f32 = 33.0;
 const FAST: f32 = 20.0;
 
 #[test]
-fn it_is_off_by_default_like_the_legacy_viewer() {
+fn it_is_on_continuously_by_default_for_crowded_regions() {
+    // DREAMZ .18: Kela crashed in a crowded region; autotune guards
+    // crowded places by default and gives quality back when quiet.
     let c = Config::default();
-    assert_eq!(c.target_fps, 15, "TargetFPS");
-    assert!(!c.continuous, "AutoTuneLock");
+    assert_eq!(c.target_fps, 30, "TargetFPS");
+    assert!(c.continuous, "AutoTuneLock");
     assert!(c.keep_continuous, "KeepAutoTuneLock");
     assert_eq!(c.strategy, Strategy::AvatarsAndScene, "TuningFPSStrategy");
-    assert!(!c.by_distance, "AutoTuneImpostorByDistEnabled");
+    assert!(c.by_distance, "AutoTuneImpostorByDistEnabled");
     assert_eq!(c.impostor_distance, 64.0, "AutoTuneImpostorFarAwayDistance");
     assert_eq!(c.min_draw_distance, 32.0, "AutoTuneRenderFarClipMin");
-    assert!(!c.runs_at_login());
+    assert!(c.runs_at_login());
     assert!(
         Config {
             continuous: true,
@@ -731,4 +733,58 @@ fn a_level_chosen_while_it_runs_is_the_users_even_at_the_tuned_values() {
     assert_eq!(h.user(&s), tuned);
     h.restore(&mut s);
     assert_eq!(Tuned::read(&s), tuned);
+}
+
+#[test]
+fn dynamic_resolution_steps_fsr_down_and_back_never_past_the_users() {
+    // DREAMZ .18: a non-gaming laptop on FSR Quality steps to
+    // Balanced, then Performance (never Ultra), and back up to the
+    // user's mode only; the hold gives the user's back on restore.
+    let mut s = Settings {
+        antialiasing: 7,
+        fsr_quality: 1,
+        ..Settings::default()
+    };
+    let mut hold = Hold::new(&s);
+    assert!(!hold.resolution_stepped());
+    assert!(hold.resolution_step_down(&mut s));
+    assert_eq!(s.fsr_quality, 2);
+    assert!(hold.resolution_stepped());
+    assert_eq!(hold.shown_fsr_quality(&s), 1, "the level shown is the user's");
+    assert!(hold.resolution_step_down(&mut s));
+    assert_eq!(s.fsr_quality, 3);
+    assert!(!hold.resolution_step_down(&mut s), "never Ultra Performance");
+    assert!(hold.resolution_step_up(&mut s));
+    assert_eq!(s.fsr_quality, 2);
+    hold.restore(&mut s);
+    assert_eq!(s.fsr_quality, 1, "the user's mode back");
+}
+
+#[test]
+fn dynamic_resolution_walks_render_scale_without_fsr() {
+    let mut s = Settings {
+        antialiasing: 6,
+        render_scale_percent: 100,
+        render_scale_auto: false,
+        ..Settings::default()
+    };
+    let mut hold = Hold::new(&s);
+    for want in [85, 67, 50] {
+        assert!(hold.resolution_step_down(&mut s));
+        assert_eq!(s.render_scale_percent, want);
+    }
+    assert!(!hold.resolution_step_down(&mut s), "the 50% floor");
+    for want in [67, 85, 100] {
+        assert!(hold.resolution_step_up(&mut s));
+        assert_eq!(s.render_scale_percent, want);
+    }
+    assert!(!hold.resolution_step_up(&mut s), "never above the user's");
+    assert!(!hold.resolution_stepped());
+    // a scale the user set by hand becomes theirs
+    assert!(hold.resolution_step_down(&mut s));
+    s.render_scale_percent = 90;
+    hold.sync(&mut s);
+    assert!(!hold.resolution_stepped());
+    hold.restore(&mut s);
+    assert_eq!(s.render_scale_percent, 90);
 }

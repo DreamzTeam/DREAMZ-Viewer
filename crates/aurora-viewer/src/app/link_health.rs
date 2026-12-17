@@ -82,8 +82,14 @@ impl App {
             },
         );
         self.reconnect_place = place.map(|place| (self.settings.login_uri(), self.settings.username.trim().to_lowercase(), place));
-        self.back_to_login(Some(message));
+        self.back_to_login(Some(message.clone()));
         self.login_form.reconnect = reconnect;
+        // DREAMZ: nobody stays logged off after a lost link or a region
+        // restart -- reconnect by itself when the password is remembered
+        // (Escape cancels). A kick (reconnect false) is left alone.
+        if reconnect {
+            self.auto_reconnect(&message);
+        }
     }
 
     /// AURORA_DEMO_LINK's lost link at its frame, at the top of the frame as

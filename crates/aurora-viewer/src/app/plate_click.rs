@@ -298,7 +298,8 @@ impl App {
     /// our own plate the press goes on to our avatar (`plate_takes_press`).
     /// Alt and combined Ctrl+Shift retain their camera/grab meaning.
     pub(super) fn plate_press(&mut self, tag: Option<(Uuid, Vec3)>) -> bool {
-        if self.classic_name_tags() {
+        // DREAMZ: Object view is focus-only; a plate takes no click action.
+        if self.object_view || self.classic_name_tags() {
             return false;
         }
         let action = self.plate_click_action();
@@ -321,7 +322,8 @@ impl App {
     pub(super) fn own_plate_press(&mut self, tag: Option<(Uuid, Vec3)>) {
         let action = self.plate_click_action();
         let me = self.world.agent_id;
-        self.own_plate_click = (!self.classic_name_tags()
+        self.own_plate_click = (!self.object_view
+            && !self.classic_name_tags()
             && tag.is_some_and(|(id, _)| id == me)
             && plate_click_acts(action, tag.map(|(id, _)| id), me, |_| true))
         .then(|| OwnPlateClick::new(action, self.right_drag));

@@ -12,7 +12,10 @@
 // See NOTICE.md.
 
 //! Purchase and object-payment dialogs. Behavior follows LLFloaterBuy and
-//! LLFloaterPay (Firestorm indra/newview, originally LGPL 2.1).
+//! LLFloaterPay (Firestorm indra/newview, originally LGPL 2.1). A purchase
+//! in the DREAMZ look taps the same cute black card as the Pay window
+//! (`ui/pay/terminal.rs`): the hold confirms, letting go cancels, and
+//! nothing ever buys by itself.
 use super::widgets::{Floater, flat_button_sized};
 use crate::{
     interaction::{Action, Interactions, purchase_item},
@@ -58,8 +61,23 @@ fn named_row(ui: &mut egui::Ui, p: &Palette, icon: &str, tint: egui::Color32, te
     });
 }
 
+/// Tap to pay for a purchase: whose name is on the black card.
+pub struct TapPay {
+    pub holder: String,
+    pub reduce_motion: bool,
+}
+
 /// None = no confirmation; Some(None) = buy; Some(Some(amount)) = pay.
-pub fn show(ctx: &egui::Context, p: &Palette, state: &mut Interactions, world: &World) -> Option<Option<i32>> {
+/// `tap` with its terminal: a purchase confirms by holding the black
+/// card (or the Buy button, which holds it), never by itself.
+pub fn show(
+    ctx: &egui::Context,
+    p: &Palette,
+    state: &mut Interactions,
+    world: &World,
+    tap: Option<&TapPay>,
+    terminal: &mut super::pay::terminal::Terminal,
+) -> Option<Option<i32>> {
     let d = state.dialog.as_mut()?;
     let buy = d.target.action == Action::Buy;
     let mut open = true;
@@ -92,17 +110,21 @@ pub fn show(ctx: &egui::Context, p: &Palette, state: &mut Interactions, world: &
     } else {
         aurora_i18n::tr!("common-pay-object")
     };
-    Floater::new(
+    let floater = Floater::new(
         if buy { "object_purchase" } else { "object_payment" },
         title,
-        egui::pos2(center.x - width / 2.0, center.y - 140.0),
-        Vec2::new(width, 280.0),
-    )
-    .fixed()
-    .show(ctx, p, &mut open, |ui| {
+        egui::pos2(center.x - if buy && tap.is_some() { 190.0 } else { width / 2.0 }, center.y - 140.0),
+        Vec2::new(if buy && tap.is_some() { 380.0 } else { width }, 280.0),
+    );
+    let floater = if buy && tap.is_some() {
+        floater.auto_height()
+    } else {
+        floater.fixed()
+    };
+    floater.show(ctx, p, &mut open, |ui| {
         // PayPrice arrives after opening: grow for its longest label, and keep
         // unrelated transactions from inheriting a former window's width.
-        ui.set_width(width);
+        ui.set_width(if buy && tap.is_some() { 380.0 } else { width });
         ui.spacing_mut().interact_size.y = 20.0;
         ui.spacing_mut().item_spacing.y = 4.0;
         let available = world.objects.index_of_uuid(&d.target.object).is_some();
@@ -226,6 +248,42 @@ pub fn show(ctx: &egui::Context, p: &Palette, state: &mut Interactions, world: &
         if let Some(error) = &d.error {
             ui.label(RichText::new(error).color(p.danger));
         }
+        // tap to pay: the black card under the purchase, its hold the
+        // confirmation (the Buy button below holds it in our place)
+        let buy_valid = buy
+            && available
+            && d.props.as_ref().is_some_and(|props| {
+                props.sale_price >= 0
+                    && (1..=3).contains(&props.sale_type)
+                    && (props.sale_type != 3
+                        || d.inventory.as_ref().is_some_and(|r| {
+                            r.as_ref()
+                                .is_ok_and(|items| items.iter().any(|item| purchase_item(item, world.agent_id, 3)))
+                        }))
+            });
+        if buy && let Some(tap) = tap {
+            ui.add_space(6.0);
+            let price = d.props.as_ref().map(|props| props.sale_price);
+            let status = if buy_valid {
+                super::pay::terminal::Status::Ready
+            } else {
+                super::pay::terminal::Status::Blocked {
+                    label: aurora_i18n::tr!("ui-pay-terminal-ready"),
+                    text: aurora_i18n::tr!("ui-object-actions-this-object-is-no-longer-available"),
+                    alert: true,
+                }
+            };
+            let view = super::pay::terminal::View {
+                amount: price,
+                holder: &tap.holder,
+                status,
+                reduce_motion: tap.reduce_motion,
+                frozen: None,
+            };
+            if terminal.show(ui, p, &view) && buy_valid {
+                confirm = Some(None);
+            }
+        }
         ui.add_space(10.0);
         let button_width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
         ui.horizontal(|ui| {
@@ -263,13 +321,23 @@ pub fn show(ctx: &egui::Context, p: &Palette, state: &mut Interactions, world: &
                     .inner
                     .clicked()
                 {
-                    confirm = if buy { Some(None) } else { Some(amount) };
+                    if buy && tap.is_some() {
+                        // the Buy button holds the card in our place:
+                        // the same hold, cancellable until it ends
+                        terminal.play();
+                    } else {
+                        confirm = if buy { Some(None) } else { Some(amount) };
+                    }
                 }
             } else {
                 ui.add_space(button_width + ui.spacing().item_spacing.x);
             }
             if flat_button_sized(ui, p, aurora_i18n::tr!("common-cancel"), Vec2::new(button_width, 24.0)).clicked() {
-                cancel = true;
+                if terminal.playing() {
+                    terminal.stop();
+                } else {
+                    cancel = true;
+                }
             }
         });
     });

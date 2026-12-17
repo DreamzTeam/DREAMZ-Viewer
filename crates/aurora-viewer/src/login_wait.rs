@@ -50,6 +50,16 @@ pub const HEARTBEAT: Duration = Duration::from_secs(15);
 pub const AFTER_REFUSAL: Duration = Duration::from_secs(60);
 /// Automatic attempts after such refusals, before the user is left to try.
 pub const MAX_AUTO_RETRIES: u32 = 3;
+/// Automatic reconnects after a lost link (DREAMZ: the viewer does not
+/// leave anyone logged off), before the user is left to reconnect by hand.
+pub const MAX_AUTO_RECONNECTS: u32 = 5;
+
+/// How long the `attempt`-th automatic reconnect waits (0-based): the
+/// grid needs a moment to drop the old session, then the wait doubles
+/// so a down grid or network is not hammered.
+pub fn reconnect_wait(attempt: u32) -> Duration {
+    Duration::from_secs((10u64 << attempt.min(4)).min(120))
+}
 
 const FILE: &str = "last_sessions.json";
 
@@ -73,6 +83,8 @@ pub enum Reason {
     SuddenClose,
     /// The login server is still logging it out.
     Refused,
+    /// The link was lost; DREAMZ reconnects by itself.
+    Reconnect,
 }
 
 /// A login held back until `until`.
@@ -108,6 +120,7 @@ impl Pending {
         let text = match self.reason {
             Reason::Ended | Reason::SuddenClose => aurora_i18n::tr!("ui-login-previous-session-ending", seconds = seconds),
             Reason::Refused => aurora_i18n::tr!("ui-login-previous-session-retry", seconds = seconds),
+            Reason::Reconnect => aurora_i18n::tr!("ui-login-reconnecting", seconds = seconds),
         };
         let done = 1.0 - self.until.saturating_duration_since(now).as_secs_f32() / self.total.as_secs_f32().max(0.001);
         (text, 0.02 + 0.06 * done.clamp(0.0, 1.0))
@@ -257,6 +270,12 @@ pub fn ended(key: &(String, String), now: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reconnect_waits_double_and_cap() {
+        let waits: Vec<u64> = (0..MAX_AUTO_RECONNECTS).map(|a| reconnect_wait(a).as_secs()).collect();
+        assert_eq!(waits, vec![10, 20, 40, 80, 120]);
+    }
 
     fn session(alive: u64, ended: Option<u64>) -> Session {
         Session {

@@ -32,6 +32,9 @@ pub fn page(cx: &mut Cx, tab: usize) {
         _ => {
             use aurora_i18n::tr;
             let p = cx.p;
+            cx.group(tr!("ui-options-light-dark-mode"), |cx| {
+                cx.toggle(tr!("ui-options-light-mode"), tr!("ui-options-light-mode-hint"), &field!(light_mode));
+            });
             interface_colors(cx);
             opacity(cx);
             cx.group(tr!("extra-skin"), |cx| {
@@ -163,6 +166,7 @@ fn interface_colors(cx: &mut Cx) {
         });
         cx.greyed(high_contrast);
         dreamz_themes(cx);
+        cx.note(tr!("ui-options-skins-customize-note"));
         base_color(
             cx,
             tr!("ui-options-accent-color"),
@@ -178,6 +182,14 @@ fn interface_colors(cx: &mut Cx) {
             &field!(interface_colors.surface),
             shown.surface,
             skin.panel,
+        );
+        base_color(
+            cx,
+            tr!("ui-options-tab-color"),
+            tr!("ui-options-tab-color-help"),
+            &field!(interface_colors.tab),
+            shown.tab,
+            skin.tab,
         );
         base_color(
             cx,
@@ -222,13 +234,13 @@ fn interface_colors(cx: &mut Cx) {
 fn dreamz_themes(cx: &mut Cx) {
     let p = cx.p;
     cx.link_as("appearance.dreamz_themes").row(
-        "DREAMZ themes",
-        "Exclusive DREAMZ skins for her and for him — tap one, it applies right away",
+        "DREAMZ skins & themes",
+        "All the skins in one place — Signature, For Her, For Him, Firestorm Style and MySpace. Tap one, it applies right away; then modify any colour below, tabs included, to make it your own",
         &Nothing,
         |ui, s| {
             let mut changed = false;
             ui.vertical(|ui| {
-                for group in ["Signature", "For Her", "For Him"] {
+                for group in ["Signature", "For Her", "For Him", "Firestorm Style", "MySpace"] {
                     ui.label(egui::RichText::new(group).size(12.5).strong().color(p.muted));
                     ui.horizontal_wrapped(|ui| {
                         for theme in crate::interface_colors::DREAMZ_THEMES.iter().filter(|t| t.group == group) {
@@ -253,6 +265,13 @@ fn dreamz_themes(cx: &mut Cx) {
                             );
                             // accent bar + swatch dots preview
                             painter.rect_filled(egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), 8.0)), 3.0, accent);
+                            // the skin's tab colour, as the active tab's underline
+                            let tab = sw(c.tab, accent);
+                            painter.rect_filled(
+                                egui::Rect::from_min_size(rect.min + egui::vec2(8.0, 44.0), egui::vec2(34.0, 3.0)),
+                                1.5,
+                                tab,
+                            );
                             for (i, dot) in [accent, text, surface].iter().enumerate() {
                                 painter.circle_filled(rect.min + egui::vec2(14.0 + i as f32 * 16.0, 52.0), 5.0, *dot);
                             }
@@ -314,7 +333,9 @@ fn font(cx: &mut Cx) {
     cx.group(tr!("ui-options-font"), |cx| {
         // the bundled fonts side by side, across both columns (four names,
         // and OpenDyslexic draws wide); a font of the system below
-        let builtins: Vec<&'static str> = fonts::BUILTINS.iter().map(|b| b.name).collect();
+        // the classic four in one track; the DREAMZ cute fonts in their
+        // own row below, so neither track overflows
+        let builtins: Vec<&'static str> = fonts::BUILTINS[..4].iter().map(|b| b.name).collect();
         cx.wide()
             .keywords(&builtins.join(" "))
             .row_with(tr!("ui-options-bundled-fonts"), "", &field!(font), |ui, s, _, r| {
@@ -344,6 +365,28 @@ fn font(cx: &mut Cx) {
                 }
                 false
             });
+        // DREAMZ cute fonts: six faces only in DREAMZ (script, cursive,
+        // rounded, bubble, bold, handwritten) for messages and the whole
+        // interface; short labels so the track fits
+        cx.wide().keywords(&fonts::DREAMZ_FONTS.join(" ")).row_with(
+            tr!("ui-options-dreamz-cute-fonts"),
+            tr!("ui-options-dreamz-cute-fonts-hint"),
+            &field!(font),
+            |ui, s, _, r| {
+                let labels = ["Script", "Cursive", "Rounded", "Bubble", "Bold", "Handwritten"];
+                let options: Vec<(&str, bool)> = labels.iter().map(|l| (*l, true)).collect();
+                let current = fonts::DREAMZ_FONTS.iter().position(|b| s.font == *b).unwrap_or(usize::MAX);
+                let mut i = current;
+                if crate::ui::widgets::segmented(ui, &p, &mut i, &options)
+                    && let Some(b) = fonts::DREAMZ_FONTS.get(i)
+                {
+                    s.font = (*b).to_owned();
+                    r.font_changed = true;
+                    return true;
+                }
+                false
+            },
+        );
         cx.link_as("appearance.system_fonts").row_with(
             tr!("ui-options-system-fonts"),
             tr!("ui-options-system-font-help"),

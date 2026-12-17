@@ -686,6 +686,82 @@ impl SnapshotUi {
         changed(s, &before, out);
     }
 
+    /// DREAMZ Easy Photo: one tap sets the whole camera (4K, photo
+    /// quality, depth of field, windlight time) instead of hunting the
+    /// sections below. "Easy 4K" also takes the photo in the same click,
+    /// once the one-time photo-quality warning has been answered (before
+    /// that it only sets up, so the warning is never shot past).
+    fn easy_photo(&mut self, ui: &mut egui::Ui, p: &Palette, s: &mut Settings, view: &View, out: &mut Vec<Action>) {
+        section(ui, p, "camera-filled", aurora_i18n::tr!("photo-easy-title"));
+        ui.add(egui::Label::new(RichText::new(aurora_i18n::tr!("photo-easy-hint")).size(11.0).color(p.muted)).wrap());
+        let busy = view.busy.is_some();
+        ui.add_enabled_ui(!busy, |ui| {
+            if widgets::action_button(
+                ui,
+                p,
+                "camera-filled",
+                aurora_i18n::tr!("photo-easy-4k"),
+                ActionKind::Primary,
+                Vec2::new(ui.available_width(), 32.0),
+            )
+            .clicked()
+            {
+                let ready = s.quality || s.quality_warned;
+                apply_easy(s, EasyPreset::FourK, view.window);
+                self.destination = Destination::Disk;
+                if self.set_pano(false) {
+                    out.push(Action::Freeze(false));
+                }
+                out.push(Action::Changed);
+                if ready {
+                    out.push(Action::Take);
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+                for (preset, label) in [
+                    (EasyPreset::Portrait, aurora_i18n::tr!("photo-easy-portrait")),
+                    (EasyPreset::Selfie, aurora_i18n::tr!("photo-easy-selfie")),
+                    (EasyPreset::GoldenHour, aurora_i18n::tr!("photo-easy-golden")),
+                ] {
+                    if chip(ui, p, label, None, false, true).clicked() {
+                        apply_easy(s, preset, view.window);
+                        self.destination = Destination::Disk;
+                        if self.set_pano(false) {
+                            out.push(Action::Freeze(false));
+                        }
+                        if preset == EasyPreset::GoldenHour {
+                            self.light.env.set_time(Some(3));
+                        }
+                        if preset == EasyPreset::Selfie {
+                            out.push(Action::TurnToCamera);
+                        }
+                        out.push(Action::Changed);
+                    }
+                }
+            });
+        });
+        // the windlight, one tap: the photo's sky time (the full sky /
+        // water / day-cycle lists stay in the Light panel)
+        ui.add_enabled_ui(!view.env.locked, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
+                for (time, label) in [
+                    (None, aurora_i18n::tr!("photo-light-time-current")),
+                    (Some(1), aurora_i18n::tr!("ui-environment-sunrise")),
+                    (Some(2), aurora_i18n::tr!("common-midday")),
+                    (Some(3), aurora_i18n::tr!("ui-environment-lie-down")),
+                    (Some(4), aurora_i18n::tr!("common-midnight")),
+                ] {
+                    if chip(ui, p, label, None, self.light.env.time == time, true).clicked() {
+                        self.light.env.set_time(time);
+                        out.push(Action::Changed);
+                    }
+                }
+            });
+        });
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn settings(
         &mut self,
@@ -698,6 +774,7 @@ impl SnapshotUi {
         out: &mut Vec<Action>,
     ) {
         ui.set_width(WIDTH - 36.0);
+        self.easy_photo(ui, p, s, view, out);
         section(ui, p, "aspect-ratio-filled", aurora_i18n::tr!("photo-section-format"));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
@@ -1277,6 +1354,43 @@ fn resolutions(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, view: &View) {
         };
         ui.label(RichText::new(passes).size(11.5).color(p.muted));
     });
+}
+
+/// The Easy Photo presets (`SnapshotUi::easy_photo`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EasyPreset {
+    FourK,
+    Portrait,
+    Selfie,
+    GoldenHour,
+}
+
+/// One tap's whole camera: 4K PNG to disk, photo quality on, no
+/// interface or HUDs in the picture; portrait/selfie/golden add depth
+/// of field (click to focus) and look-at-camera.
+fn apply_easy(s: &mut Settings, preset: EasyPreset, window: (u32, u32)) {
+    s.resolution = Resolution::Uhd;
+    s.format = FileFormat::Png;
+    s.quality = true;
+    s.interface = false;
+    s.huds = false;
+    match preset {
+        EasyPreset::FourK => s.dof.enabled = false,
+        EasyPreset::Portrait | EasyPreset::GoldenHour => {
+            s.set_aspect(Aspect::R4x5, window);
+            s.dof.enabled = true;
+            s.dof.f_number = 2.8;
+            s.dof.focus = crate::dof::PhotoFocus::Click;
+            s.look_at_camera = true;
+        }
+        EasyPreset::Selfie => {
+            s.set_aspect(Aspect::R1x1, window);
+            s.dof.enabled = true;
+            s.dof.f_number = 4.0;
+            s.dof.focus = crate::dof::PhotoFocus::Click;
+            s.look_at_camera = true;
+        }
+    }
 }
 
 /// The window's depth of field (the mockup's card): on, aperture, focus by
@@ -2065,6 +2179,22 @@ fn shutter(ui: &mut egui::Ui, p: &Palette) -> egui::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn easy_photo_presets_set_the_whole_camera_in_one_tap() {
+        let mut s = Settings::default();
+        s.resolution = Resolution::Hd;
+        s.interface = true;
+        apply_easy(&mut s, EasyPreset::FourK, (1280, 720));
+        assert_eq!(s.resolution, Resolution::Uhd);
+        assert!(s.quality && !s.interface && !s.huds && !s.dof.enabled);
+        apply_easy(&mut s, EasyPreset::Portrait, (1280, 720));
+        assert_eq!(s.aspect, Aspect::R4x5);
+        assert!(s.dof.enabled && s.look_at_camera);
+        assert_eq!(s.size((1280, 720)), (3072, 3840));
+        apply_easy(&mut s, EasyPreset::Selfie, (1280, 720));
+        assert_eq!(s.aspect, Aspect::R1x1);
+    }
 
     /// The 360° format leaves the profile and the postcard (no panorama) for
     /// the disk, gives the destination back, and lets a held photo go.

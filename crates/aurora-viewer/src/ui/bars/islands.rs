@@ -1301,9 +1301,26 @@ fn tip_body(
         month = crate::ui::land::months()[month - 1]
     );
     let Readouts { ping, fps, .. } = readouts(st);
-    let [slt, local] = clock::tip_values(st.system_island);
+    let [slt, central, eastern] = clock::tip_values(st.system_island);
     tip_row(ui, p, icons, "clock-filled", aurora_i18n::tr!("ui-bars-tip-slt"), &slt, p.ink);
-    tip_row(ui, p, icons, "home-filled", aurora_i18n::tr!("ui-bars-tip-local"), &local, p.ink);
+    tip_row(
+        ui,
+        p,
+        icons,
+        "home-filled",
+        aurora_i18n::tr!("ui-bars-tip-central"),
+        &central,
+        p.ink,
+    );
+    tip_row(
+        ui,
+        p,
+        icons,
+        "map-pin-filled",
+        aurora_i18n::tr!("ui-bars-tip-eastern"),
+        &eastern,
+        p.ink,
+    );
     tip_row(ui, p, icons, "calendar-filled", aurora_i18n::tr!("ui-bars-tip-date"), &date, p.ink);
     tip_row(
         ui,

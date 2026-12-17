@@ -137,6 +137,19 @@ pub struct Target {
     pub menu: bool,
 }
 
+/// The prim of the linkset rooted at `root_idx` holding a touch
+/// script, if any: the HUD / pose-menu prim a plain click should
+/// touch so the menu pulls up in one click (Kela, .18). The script
+/// often lives in the root or a pose prim, not the cushion clicked.
+pub fn family_touch_prim(world: &World, root_idx: usize) -> Option<usize> {
+    crate::build::family(world, root_idx).into_iter().find(|&i| {
+        world
+            .objects
+            .get(i)
+            .is_some_and(|o| o.update_flags & crate::ui::context::flags::HANDLE_TOUCH != 0)
+    })
+}
+
 /// Attachments and avatars do not expose these one-click actions. A child's
 /// explicit action wins; Touch inherits the root unless the root is Disabled.
 pub fn target(world: &World, idx: usize, props: &HashMap<Uuid, ObjectProps>) -> Option<Target> {
@@ -144,21 +157,22 @@ pub fn target(world: &World, idx: usize, props: &HashMap<Uuid, ObjectProps>) -> 
     if clicked.pcode != aurora_prim::params::LL_PCODE_VOLUME || clicked.click_action == code::IGNORE {
         return None;
     }
-    let (root_idx, _) = root(world, idx)?;
+    let (root_idx, attached) = root(world, idx)?;
     let root = world.objects.get(root_idx)?;
     let code = final_action(world, idx)?;
-    // DREAMZ: already seated on furniture, a plain click on it touches
-    // its script for the HUD / pose menu (Kela: "once i click to sit, i
-    // want to be able to just click the item for the HUDS"). The touch
-    // script often lives in the root or a pose prim, not the cushion
-    // clicked, so the whole linkset is asked and that prim is touched.
-    if world.agent.is_sitting()
-        && (code == code::SIT || (code == code::TOUCH && clicked.update_flags & crate::ui::context::flags::HANDLE_TOUCH == 0))
-    {
-        let touch_prim = crate::build::family(world, root_idx)
-            .into_iter()
-            .filter_map(|i| world.objects.get(i))
-            .find(|o| o.update_flags & crate::ui::context::flags::HANDLE_TOUCH != 0);
+    // DREAMZ simple controls (Kela, .18): one click, no hover popups,
+    // the cursor icon says what the click does. Already seated on
+    // furniture, a plain click on it touches its script for the HUD /
+    // pose menu ("once i click to sit, i want to be able to just
+    // click the item for the HUDS"); standing, a plain click on an
+    // item whose touch script lives in another prim of the linkset
+    // (root or pose prim, not the prim clicked) touches that prim,
+    // so its HUD/menu pulls up in the same one click instead of
+    // needing the right-click menu. Worn attachments are left alone:
+    // clicking clothing must never fire a sibling HUD script.
+    let clicked_or_root_scripted = (clicked.update_flags | root.update_flags) & crate::ui::context::flags::HANDLE_TOUCH != 0;
+    if !attached && ((world.agent.is_sitting() && code == code::SIT) || (code == code::TOUCH && !clicked_or_root_scripted)) {
+        let touch_prim = family_touch_prim(world, root_idx).and_then(|i| world.objects.get(i));
         if let Some(touch_prim) = touch_prim {
             return Some(Target {
                 action: Action::Touch,
@@ -328,11 +342,29 @@ pub struct Interactions {
     pub paid: Option<Dialog>,
     pub contents: Option<Contents>,
     pub held: Option<Held>,
+    /// DREAMZ (.18): furniture just sat on by a plain click, whose
+    /// touch script is touched once the seat lands so its HUD / pose
+    /// menu pulls up by itself (Kela: fewer clicks).
+    pub pending_sit_touch: Option<PendingSitTouch>,
     pub media_url: Option<String>,
     last_amount: i32,
     /// L$ missing for the last confirmed payment or purchase: the app opens
     /// Buy L$ for them (`take_shortfall`).
     shortfall: Option<i32>,
+}
+
+/// A sit whose HUD/menu touch waits for the seat to land.
+pub struct PendingSitTouch {
+    /// Root of the furniture sat on.
+    pub root: Uuid,
+    /// The script prim to touch.
+    pub key: ObjKey,
+    pub object: Uuid,
+    /// Give up after this (the sit failed or she stood again).
+    pub deadline: Instant,
+    /// When the seat was first seen landed; the touch waits a beat
+    /// after it so the script's own sit handling runs first.
+    pub seated_since: Option<Instant>,
 }
 
 pub struct Contents {
@@ -718,6 +750,27 @@ mod tests {
         assert_eq!(t.action, Action::Touch);
         assert_eq!(t.object, w.objects.get(root_idx).unwrap().full_id);
         assert_eq!(cursor_action(&w, child_idx, &props), Some(Action::Touch));
+    }
+
+    #[test]
+    fn standing_click_touches_the_linkset_script_prim_for_its_hud() {
+        let mut w = world();
+        let root_idx = w.objects.index_of_uuid(&crate::demo::action_id(971)).unwrap();
+        let child_idx = w.objects.index_of_uuid(&crate::demo::action_id(974)).unwrap();
+        let props = HashMap::new();
+        // no click action anywhere; the menu script sits in the child
+        // prim, the root is what gets clicked
+        w.objects.get_mut(root_idx).unwrap().click_action = code::NONE;
+        w.objects.get_mut(root_idx).unwrap().update_flags = 0;
+        w.objects.get_mut(child_idx).unwrap().click_action = code::NONE;
+        w.objects.get_mut(child_idx).unwrap().update_flags = crate::ui::context::flags::HANDLE_TOUCH;
+        let t = target(&w, root_idx, &props).expect("one click pulls the HUD up");
+        assert_eq!(t.action, Action::Touch);
+        assert_eq!(t.object, w.objects.get(child_idx).unwrap().full_id);
+        assert_eq!(cursor_action(&w, root_idx, &props), Some(Action::Touch));
+        // no script anywhere: still no target, no popup, plain click
+        w.objects.get_mut(child_idx).unwrap().update_flags = 0;
+        assert!(target(&w, root_idx, &props).is_none());
     }
 
     #[test]

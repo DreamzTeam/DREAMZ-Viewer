@@ -60,11 +60,11 @@ const INNER: f32 = WIDTH - 24.0;
 /// size. Its edges resize it too (`compact_resizable`), between
 /// `MIN_WIDTH` and `MAX_WIDTH`, and that width persists.
 const COMPACT_WIDTH: f32 = MIN_WIDTH - 22.0;
-/// DREAMZ side rail: the camera views as a vertical strip of icons on
-/// the panel's side (Kela's screenshot: the labelled chips and text
-/// made Controls big), names on hover only.
-const RAIL_W: f32 = 32.0;
-const RAIL_BUTTON: f32 = 28.0;
+/// DREAMZ: Firestorm's camera/movement pads with their names showing
+/// (Kela: the icon side rail was too confusing; she wants the control
+/// panel to look and work like Firestorm's). View buttons are labelled
+/// chips across the top of the camera pad, as floater_camera.xml lays
+/// its preset buttons out.
 const STICK: f32 = 88.0;
 const KNOB: f32 = 30.0;
 /// A joystick pulled less than this (of its reach) does nothing
@@ -127,7 +127,7 @@ const ICON_BUTTON_W: f32 = 20.0;
 const BODY_GAP: f32 = 8.0;
 /// The camera position window's button, in both styles.
 const POSITION_ICON: &str = "adjustments-horizontal-filled";
-/// A key list's row (`caps_rows`).
+/// A key list's row (`key_rows`).
 const KEY_ROW_H: f32 = 16.0;
 
 // The free camera's tab, from the mockup's third state (maquette-camera,
@@ -520,8 +520,9 @@ impl ControlsUi {
 
     fn body(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
         ui.spacing_mut().item_spacing.y = BODY_GAP;
-        // DREAMZ: icon-only tabs (names on hover), so the panel stays
-        // small; the free camera takes the first and greys the other.
+        // DREAMZ: Camera / Movement tabs with their names showing, like
+        // Firestorm's two windows; the free camera takes the first tab
+        // and greys the other.
         let free = view.free.is_some();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(ROW_GAP);
@@ -536,7 +537,8 @@ impl ControlsUi {
                 };
                 let enabled = !free || tab == Tab::Camera;
                 let why = aurora_i18n::tr!("controls-free-movement-off");
-                let resp = widgets::pill_tab_wide(ui, p, icon, "", self.tab == tab, 52.0, enabled, why);
+                let tab_w = ((ui.available_width() - ROW_GAP) / 2.0).max(72.0);
+                let resp = widgets::pill_tab_wide(ui, p, icon, label, self.tab == tab, tab_w, enabled, why);
                 let resp = if enabled { resp.on_hover_text(label) } else { resp };
                 if resp.clicked() {
                     self.tab = tab;
@@ -551,110 +553,72 @@ impl ControlsUi {
     }
 
     fn camera_tab(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
-        // DREAMZ: the views live in an icon rail down the side, the
-        // sticks and icon actions beside it, no labels or text block
-        // (Kela's screenshot: labelled chips + Alt-key text made the
-        // panel big). Names and Alt keys are on hover.
-        let width = ui.available_width();
-        let main_w = (width - RAIL_W - ROW_GAP).max(96.0);
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = ROW_GAP;
-            ui.vertical(|ui| {
-                ui.set_width(main_w);
-                ui.spacing_mut().item_spacing.y = BODY_GAP;
-                sticks(ui, p, view, out, main_w);
-                roll_controls(ui, p, view, out);
-                let height = control_height(ui);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = ROW_GAP;
-                    let object = widgets::action_button(
-                        ui,
-                        p,
-                        "box",
-                        "",
-                        if view.object_view {
-                            widgets::ActionKind::Primary
-                        } else {
-                            widgets::ActionKind::Flat
-                        },
-                        Vec2::splat(height),
-                    )
-                    .on_hover_text(aurora_i18n::tr!("controls-object-view-tip"));
-                    if object.clicked() {
-                        out.actions.push(ControlAction::ObjectView);
-                    }
-                    let look_tip = match pad_binding(view.keys, Action::Mouselook) {
-                        Some(b) => format!("{} ({})", aurora_i18n::tr!("common-mouselook"), b.label()),
-                        None => aurora_i18n::tr!("common-mouselook").to_owned(),
-                    };
-                    if widgets::action_button(ui, p, "eye-filled", "", widgets::ActionKind::Flat, Vec2::splat(height))
-                        .on_hover_text(look_tip)
-                        .clicked()
-                    {
-                        out.actions.push(ControlAction::Mouselook);
-                    }
-                    if square_button(ui, p, "restore", aurora_i18n::tr!("controls-reset-camera")) {
-                        out.actions.push(ControlAction::ResetCamera);
-                    }
-                });
-                let grid = ButtonGrid::with_height(main_w, height);
-                self.shots(ui, p, view, out, &grid);
-            });
-            view_rail(ui, p, view, out);
-        });
+        // DREAMZ: Firestorm's camera pad in both styles (Kela: the side
+        // rail of unnamed icons was too confusing) -- labelled view
+        // buttons on top, orbit/zoom/pan sticks, then presets.
+        classic_camera(ui, p, view, &mut self.naming, out);
     }
 
     /// The saved camera positions (Firestorm's camera presets): a field,
     /// the Position button, and the save button under the reset.
     fn shots(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, grid: &ButtonGrid) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = ROW_GAP;
-            if self.naming.open {
-                if let Some(name) = name_row(ui, p, &mut self.naming, grid.field) {
-                    out.actions.push(ControlAction::SaveShot(name));
-                }
-                return;
+        shots_row(ui, p, view, &mut self.naming, out, grid);
+    }
+}
+
+fn shots_row(ui: &mut egui::Ui, p: &Palette, view: &View, naming: &mut ShotNaming, out: &mut Output, grid: &ButtonGrid) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = ROW_GAP;
+        if naming.open {
+            if let Some(name) = name_row(ui, p, naming, grid.field) {
+                out.actions.push(ControlAction::SaveShot(name));
             }
-            let text = if view.shots.is_empty() {
-                aurora_i18n::tr!("controls-shots-none")
-            } else {
-                aurora_i18n::tr!("controls-shots")
-            };
-            let height = control_height(ui);
-            // DREAMZ: icon only, its name on hover (hide the text)
-            let field =
-                widgets::action_button(ui, p, "bookmark-filled", "", widgets::ActionKind::Flat, Vec2::splat(height)).on_hover_text(text);
-            egui::Popup::menu(&field).show(|ui| {
-                ui.set_min_width(180.0);
-                for (i, shot) in view.shots.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        // the row takes the menu's width less the delete
-                        // button: a full-width row pushed the button out and
-                        // the menu widened by that much every frame (#718)
-                        let room = ui.available_width() - ICON_BUTTON_W - ui.spacing().item_spacing.x;
-                        let used = ui.scope(|ui| {
-                            ui.set_max_width(room);
-                            // the icon tells what holds the preset's camera
-                            super::menu::item(ui, p, super::viewfinder::anchor_icon(shot.anchor.as_ref()), &shot.name)
-                        });
-                        if used.inner {
-                            out.actions.push(ControlAction::UseShot(i));
-                        }
-                        if widgets::icon_button(ui, p, "trash-filled", aurora_i18n::tr!("controls-shot-delete"), true) {
-                            out.actions.push(ControlAction::DeleteShot(i));
-                        }
+            return;
+        }
+        let text = if view.shots.is_empty() {
+            aurora_i18n::tr!("controls-shots-none")
+        } else {
+            aurora_i18n::tr!("controls-shots")
+        };
+        let height = control_height(ui);
+        let field = widgets::action_button(
+            ui,
+            p,
+            "bookmark-filled",
+            text,
+            widgets::ActionKind::Flat,
+            Vec2::new(grid.field, height),
+        );
+        egui::Popup::menu(&field).show(|ui| {
+            ui.set_min_width(180.0);
+            for (i, shot) in view.shots.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    // the row takes the menu's width less the delete
+                    // button: a full-width row pushed the button out and
+                    // the menu widened by that much every frame (#718)
+                    let room = ui.available_width() - ICON_BUTTON_W - ui.spacing().item_spacing.x;
+                    let used = ui.scope(|ui| {
+                        ui.set_max_width(room);
+                        // the icon tells what holds the preset's camera
+                        super::menu::item(ui, p, super::viewfinder::anchor_icon(shot.anchor.as_ref()), &shot.name)
                     });
-                }
-            });
-            // camera_position_btn of floater_camera.xml ("Position...")
-            if square_button(ui, p, POSITION_ICON, aurora_i18n::tr!("controls-position-tip")) {
-                out.actions.push(ControlAction::Position);
-            }
-            if square_button(ui, p, "device-floppy-filled", aurora_i18n::tr!("controls-shot-save-tip")) {
-                self.naming.start();
+                    if used.inner {
+                        out.actions.push(ControlAction::UseShot(i));
+                    }
+                    if widgets::icon_button(ui, p, "trash-filled", aurora_i18n::tr!("controls-shot-delete"), true) {
+                        out.actions.push(ControlAction::DeleteShot(i));
+                    }
+                });
             }
         });
-    }
+        // camera_position_btn of floater_camera.xml ("Position...")
+        if square_button(ui, p, POSITION_ICON, aurora_i18n::tr!("controls-position-tip")) {
+            out.actions.push(ControlAction::Position);
+        }
+        if square_button(ui, p, "device-floppy-filled", aurora_i18n::tr!("controls-shot-save-tip")) {
+            naming.start();
+        }
+    });
 }
 
 /// The columns of the camera tab's button rows, from the body's width:
@@ -959,7 +923,7 @@ fn roll_held(ui: &egui::Ui, response: &egui::Response, direction: f32, out: &mut
     }
 }
 
-/// The DREAMZ POV presets in rail order (Alt+1..Alt+7).
+/// The DREAMZ POV presets across the top of the camera pad (Alt+1..Alt+7).
 const VIEW_PRESETS: [(CameraPreset, &str); 7] = [
     (CameraPreset::Front, "user-circle"),
     (CameraPreset::Side, "user-square"),
@@ -969,27 +933,6 @@ const VIEW_PRESETS: [(CameraPreset, &str); 7] = [
     (CameraPreset::FullBody, "star-filled"),
     (CameraPreset::Selfie, "camera-filled"),
 ];
-
-/// DREAMZ: the camera views as a compact icon rail down the panel's
-/// side -- Front, Side, Back, Shoulder, Close-up, Full body, Selfie --
-/// no text, each named with its Alt key on hover, right-click still
-/// saves/restores the view.
-fn view_rail(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
-    ui.vertical(|ui| {
-        ui.set_width(RAIL_W);
-        ui.spacing_mut().item_spacing.y = 3.0;
-        for (n, (preset, icon)) in VIEW_PRESETS.into_iter().enumerate() {
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(RAIL_W, RAIL_BUTTON), Sense::hover());
-            let button = Rect::from_center_size(rect.center(), Vec2::splat(RAIL_BUTTON));
-            let tip = format!("{} (Alt+{})", short_view(preset), n + 1);
-            let resp = small_button(ui, p, button, icon, &tip, view.preset == preset);
-            view_menu(&resp, p, view, preset, out);
-            if resp.clicked() {
-                out.actions.push(ControlAction::Preset(preset));
-            }
-        }
-    });
-}
 
 /// A joystick's size in a row `width` wide: it grows and shrinks with
 /// the panel (DREAMZ), down to a small-but-grabbable 36 at the panel's
@@ -1290,60 +1233,8 @@ fn free_compact(ui: &mut egui::Ui, p: &Palette, view: &View, free: FreeView, out
 }
 
 fn movement_tab(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
-    pad(ui, p, view, out);
-    modes(ui, p, view, out);
-    // Stop flying and Stand up stay in place, greyed when they do not apply
-    // (panel_stand_stop_flying shows them only then), so the window keeps
-    // its layout
-    // DREAMZ: icon only, names on hover (hide the text)
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = ROW_GAP;
-        let stop = widgets::action_button_keyed(
-            ui,
-            p,
-            "plane-departure-filled",
-            "",
-            widgets::ActionKind::Flat,
-            Vec2::splat(BUTTON_H),
-            view.flying,
-            pad_binding(view.keys, Action::Fly).as_ref(),
-        )
-        .on_hover_text(aurora_i18n::tr!("ui-bars-stop-flying"));
-        if stop.clicked() && view.flying {
-            out.actions.push(ControlAction::Fly);
-        }
-        let stand = widgets::action_button_if(
-            ui,
-            p,
-            "man-filled",
-            "",
-            widgets::ActionKind::Flat,
-            Vec2::splat(BUTTON_H),
-            view.seated && !view.stand_locked,
-        )
-        .on_hover_text(aurora_i18n::tr!("common-stand-up"));
-        if stand.clicked() && view.seated && !view.stand_locked {
-            out.actions.push(ControlAction::StandUp);
-        }
-    });
-    if ui.available_width() < 190.0 {
-        return;
-    }
-    let first = |a: Action| view.keys.get(a)[0].clone();
-    caps_rows(
-        ui,
-        p,
-        &[
-            (
-                pad_binding(view.keys, Action::AlwaysRun).into_iter().collect(),
-                aurora_i18n::tr!("keybinds-always-run"),
-            ),
-            (
-                first(Action::Up).into_iter().chain(first(Action::Down)).collect(),
-                aurora_i18n::tr!("controls-up-down"),
-            ),
-        ],
-    );
+    // DREAMZ: Firestorm's movement pad in both styles, names showing.
+    classic_movement(ui, p, view, out);
 }
 
 /// Firestorm's eight buttons: turn, forward, turn, up / slide, back,
@@ -1432,69 +1323,46 @@ fn mode_locked(view: &View, action: &ControlAction) -> bool {
 /// then its presets (floater_camera.xml).
 fn classic_camera(ui: &mut egui::Ui, p: &Palette, view: &View, naming: &mut ShotNaming, out: &mut Output) {
     ui.spacing_mut().item_spacing.y = 6.0;
+    // Firestorm's preset view buttons across the top, names showing
+    // (floater_camera.xml), DREAMZ's extra views after them; right-click
+    // still saves/restores a view.
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(3.0, ROW_GAP);
-        // DREAMZ: view icons only, names on hover (hide the text)
+        ui.spacing_mut().item_spacing = Vec2::new(ROW_GAP, ROW_GAP);
         for (n, (preset, icon)) in VIEW_PRESETS.into_iter().enumerate() {
-            let (rect, _) = ui.allocate_exact_size(Vec2::splat(RAIL_BUTTON), Sense::hover());
-            let tip = format!("{} (Alt+{})", short_view(preset), n + 1);
-            let button = small_button(ui, p, rect, icon, &tip, view.preset == preset);
+            let label = short_view(preset);
+            let tip = format!("{label} (Alt+{})", n + 1);
+            let width = (label.len() as f32 * 7.0 + 34.0).max(64.0);
+            let button = mode_button(ui, p, icon, label, view.preset == preset, true, width).on_hover_text(tip);
             view_menu(&button, p, view, preset, out);
             if button.clicked() {
                 out.actions.push(ControlAction::Preset(preset));
             }
         }
-        if widgets::icon_toggle(ui, p, "box", aurora_i18n::tr!("controls-object-view"), view.object_view) {
-            out.actions.push(ControlAction::ObjectView);
-        }
-        if widgets::icon_toggle(ui, p, "eye-filled", aurora_i18n::tr!("common-mouselook"), view.mouselook) {
-            out.actions.push(ControlAction::Mouselook);
-        }
-        if widgets::icon_button(ui, p, "refresh", aurora_i18n::tr!("controls-reset-view"), true) {
-            out.actions.push(ControlAction::ResetOrbit);
-        }
     });
     sticks(ui, p, view, out, ui.available_width());
     roll_controls(ui, p, view, out);
+    // Object view / Mouselook / Return to avatar, named, as Firestorm's
+    // camera window names them.
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        if naming.open {
-            let width = ui.available_width() - control_height(ui) - ROW_GAP;
-            if let Some(name) = name_row(ui, p, naming, width) {
-                out.actions.push(ControlAction::SaveShot(name));
-            }
-            return;
+        ui.spacing_mut().item_spacing.x = ROW_GAP;
+        let w = (ui.available_width() - 2.0 * ROW_GAP) / 3.0;
+        if mode_button(ui, p, "box", aurora_i18n::tr!("controls-object-view"), view.object_view, true, w)
+            .on_hover_text(aurora_i18n::tr!("controls-object-view-tip"))
+            .clicked()
+        {
+            out.actions.push(ControlAction::ObjectView);
         }
-        // DREAMZ: icon only, its name on hover (hide the text)
-        let presets = widgets::action_button(
-            ui,
-            p,
-            "bookmark-filled",
-            "",
-            widgets::ActionKind::Flat,
-            Vec2::splat(control_height(ui)),
-        )
-        .on_hover_text(aurora_i18n::tr!("controls-use-preset"));
-        egui::Popup::menu(&presets).show(|ui| {
-            ui.set_min_width(180.0);
-            for (i, shot) in view.shots.iter().enumerate() {
-                if ui.selectable_label(false, &shot.name).clicked() {
-                    out.actions.push(ControlAction::UseShot(i));
-                }
-            }
-        });
-        // camera_position_btn of floater_camera.xml ("Position...")
-        if widgets::icon_button(ui, p, POSITION_ICON, aurora_i18n::tr!("controls-position-tip"), true) {
-            out.actions.push(ControlAction::Position);
+        if mode_button(ui, p, "eye-filled", aurora_i18n::tr!("common-mouselook"), view.mouselook, true, w).clicked() {
+            out.actions.push(ControlAction::Mouselook);
         }
-        // save_preset_btn of floater_camera.xml ("Save as Preset")
-        if widgets::icon_button(ui, p, "device-floppy-filled", aurora_i18n::tr!("controls-shot-save-tip"), true) {
-            naming.start();
-        }
-        if widgets::icon_button(ui, p, "restore", aurora_i18n::tr!("controls-reset-camera"), true) {
-            out.actions.push(ControlAction::ResetCamera);
+        if mode_button(ui, p, "refresh", aurora_i18n::tr!("controls-reset-view"), false, true, w).clicked() {
+            out.actions.push(ControlAction::ResetOrbit);
         }
     });
+    // Camera presets field + Position + Save, floater_camera.xml's
+    // bottom row.
+    let grid = ButtonGrid::with_height(ui.available_width(), control_height(ui));
+    shots_row(ui, p, view, naming, out, &grid);
 }
 
 /// The Legacy Viewer's small camera window (floater_fs_camera_small.xml),
@@ -1744,39 +1612,42 @@ fn small_hold(ui: &mut egui::Ui, p: &Palette, rect: Rect, icon: &str, label: &st
 fn classic_movement(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
     ui.spacing_mut().item_spacing.y = 6.0;
     pad(ui, p, view, out);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for (icon, tip, on, action) in [
-            (
-                "walk",
-                aurora_i18n::tr!("controls-walk"),
-                !view.flying && !view.always_run,
-                ControlAction::Walk,
-            ),
-            (
-                "run",
-                aurora_i18n::tr!("controls-run"),
-                !view.flying && view.always_run,
-                ControlAction::Run,
-            ),
-            ("plane-tilt-filled", aurora_i18n::tr!("common-fly"), view.flying, ControlAction::Fly),
-        ] {
-            if mode_locked(view, &action) {
-                let _ = widgets::icon_button(ui, p, icon, tip, false);
-            } else if widgets::icon_toggle(ui, p, icon, tip, on) {
-                out.actions.push(action);
-            }
+    // Walk / Run / Fly named across the pad (floater_moveview.xml).
+    modes(ui, p, view, out);
+    // Firestorm's panel_stand_stop_flying: Stop flying while flying,
+    // Stand up while seated, named and full width.
+    if view.flying {
+        let w = ui.available_width();
+        if mode_button(
+            ui,
+            p,
+            "plane-departure-filled",
+            aurora_i18n::tr!("ui-bars-stop-flying"),
+            false,
+            true,
+            w,
+        )
+        .clicked()
+        {
+            out.actions.push(ControlAction::Fly);
         }
-        if view.seated
-            && ui
-                .add_enabled_ui(!view.stand_locked, |ui| {
-                    widgets::flat_button(ui, p, aurora_i18n::tr!("common-stand-up")).clicked()
-                })
-                .inner
+    } else if view.seated {
+        let w = ui.available_width();
+        if mode_button(
+            ui,
+            p,
+            "man-filled",
+            aurora_i18n::tr!("common-stand-up"),
+            false,
+            !view.stand_locked,
+            w,
+        )
+        .clicked()
+            && !view.stand_locked
         {
             out.actions.push(ControlAction::StandUp);
         }
-    });
+    }
 }
 
 /// The name of a new camera preset being typed and its save button (the
@@ -2126,16 +1997,6 @@ fn key_tip(keys: &KeyBindings, action: Action) -> String {
     }
 }
 
-/// Keycaps and what they do, one row each (the mockup's list); a row
-/// without a key is left out.
-fn caps_rows(ui: &mut egui::Ui, p: &Palette, rows: &[(Vec<Binding>, &str)]) {
-    let rows: Vec<(Vec<KeyPart>, &str)> = rows
-        .iter()
-        .map(|(bs, label)| (bs.iter().cloned().map(KeyPart::Key).collect(), *label))
-        .collect();
-    key_rows(ui, p, &rows, 10.0);
-}
-
 /// A piece of a key list's row: a key's caps, or words (a mouse gesture,
 /// the slash between two keys).
 enum KeyPart<'a> {
@@ -2158,7 +2019,7 @@ impl Piece {
     }
 }
 
-/// `caps_rows` with words among the keys; what they do starts `gap` after
+/// Key rows with words among the keys; what they do starts `gap` after
 /// the widest keys.
 fn key_rows(ui: &mut egui::Ui, p: &Palette, rows: &[(Vec<KeyPart>, &str)], gap: f32) {
     let font = egui::FontId::proportional(11.0);
@@ -3451,7 +3312,7 @@ mod tests {
     }
 
     #[test]
-    fn camera_labels_hidden_and_text_fits_at_normal_and_double_text_size() {
+    fn camera_labels_shown_and_text_fits_at_normal_and_double_text_size() {
         for scale in [1.0, 2.0] {
             for classic in [false, true] {
                 let ctx = egui::Context::default();
@@ -3494,18 +3355,16 @@ mod tests {
                     frame_output.textures_delta.clear();
                     output = Some(frame_output);
                 }
-                // DREAMZ: the views are a side icon rail and the labels
-                // are hidden (Kela's screenshot), so none of these texts
-                // may be painted; what text remains must not overlap
-                let hidden = [
-                    aurora_i18n::tr!("controls-orbit"),
-                    aurora_i18n::tr!("controls-pan"),
+                // DREAMZ: Firestorm's pads with names showing (Kela: the
+                // unnamed side rail was too confusing), so the view and
+                // action labels must be painted and none may overlap.
+                // Classic opens the camera window alone (no tabs); the
+                // tabbed window names its Camera tab.
+                let shown = [
                     short_view(CameraPreset::Rear),
                     short_view(CameraPreset::Front),
                     short_view(CameraPreset::Side),
                     short_view(CameraPreset::Shoulder),
-                    aurora_i18n::tr!("controls-tab-camera"),
-                    aurora_i18n::tr!("controls-tab-movement"),
                     aurora_i18n::tr!("controls-object-view"),
                     aurora_i18n::tr!("common-mouselook"),
                     aurora_i18n::tr!("controls-shots-none"),
@@ -3517,15 +3376,17 @@ mod tests {
                     .filter_map(|shape| match &shape.shape {
                         egui::Shape::Text(text) => {
                             let label = text.galley.text();
-                            assert!(
-                                !hidden.contains(&label),
-                                "label {label} still painted, scale={scale}, classic={classic}"
-                            );
                             Some((label.to_owned(), Rect::from_min_size(text.pos, text.galley.size())))
                         }
                         _ => None,
                     })
                     .collect();
+                for label in shown {
+                    assert!(
+                        bounds.iter().any(|(painted, _)| painted == label),
+                        "label {label} not painted, scale={scale}, classic={classic}"
+                    );
+                }
                 for (index, (label, rect)) in bounds.iter().enumerate() {
                     assert!(
                         rect.left() >= 0.0 && rect.right() <= 900.0,

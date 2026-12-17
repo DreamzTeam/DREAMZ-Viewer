@@ -3950,6 +3950,12 @@ impl Scene {
         // settings assets the environment waits for (the default day, the
         // environment selector's items)
         for id in world.eep.wanted_settings() {
+            // DREAMZ built-in windlights (Firestorm's set + DREAMZ skies):
+            // converted from the archive, never fetched from the grid
+            if let Some(settings) = crate::world::windlight_presets::settings_for(id) {
+                world.eep.on_settings(id, Some(settings));
+                continue;
+            }
             match self.settings.get(id) {
                 settings::SettingsState::Ready(s) => world.eep.on_settings(id, Some(s)),
                 settings::SettingsState::Failed => world.eep.on_settings(id, None),

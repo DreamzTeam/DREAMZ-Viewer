@@ -75,6 +75,7 @@ pub fn set_all(s: &mut Settings, look: Look) {
     s.classic_hover_tips = !aurora;
     if !aurora {
         s.predict_own_motion = false;
+        s.camera.gta_walking = false;
         s.water_effects.enabled = false;
         s.colored_sky_ambient = false;
     }
@@ -522,6 +523,14 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         (false, tr!("ui-options-aurora-own-motion-server"), false),
                     ],
                 );
+                // DREAMZ GTA-style walking: an option, off by default, not
+                // the main movement (Kela) -- the bulk Aurora look above
+                // never turns it on, only this toggle does
+                cx.toggle(
+                    tr!("ui-options-aurora-gta-walking"),
+                    tr!("ui-options-aurora-gta-walking-help"),
+                    &field!(camera.gta_walking),
+                );
             });
             cx.group(tr!("ui-options-aurora-animations"), |cx| {
                 let help = warned(
@@ -651,7 +660,10 @@ mod tests {
         assert_eq!(s.notifications_style, NotificationsStyle::Aurora);
         assert_eq!(fresh.notifications_style, NotificationsStyle::Aurora);
         assert_eq!(s.world_map_style, fresh.world_map_style);
-        assert!(!s.classic_bars && !fresh.classic_bars, "the islands are the default");
+        assert!(
+            !s.classic_bars && fresh.classic_bars,
+            "DREAMZ .18: classic bars are the simple default; the Aurora button brings islands back"
+        );
         assert!(
             !s.classic_people && !fresh.classic_people,
             "the rows grouped by range are the default"
@@ -664,8 +676,8 @@ mod tests {
         assert!(!s.classic_search && !fresh.classic_search, "the Aurora Search is the default");
         assert!(!s.classic_region_estate && !fresh.classic_region_estate);
         assert!(
-            !s.classic_inventory && !fresh.classic_inventory,
-            "the Aurora inventory is the default"
+            !s.classic_inventory && fresh.classic_inventory,
+            "DREAMZ .18: the classic one-window tree is the simple default"
         );
         assert!(!s.classic_places && !fresh.classic_places, "Aurora's Places is the default");
         assert_eq!(s.destinations_style, DestinationsStyle::Aurora);
@@ -681,7 +693,10 @@ mod tests {
         assert!(!s.build.legacy_window && !fresh.build.legacy_window);
         assert!(!s.classic_pay_window && !fresh.classic_pay_window);
         assert!(!s.legacy_money_tracker && !fresh.legacy_money_tracker);
-        assert!(!s.classic_controls && !fresh.classic_controls);
+        assert!(
+            !s.classic_controls && fresh.classic_controls,
+            "DREAMZ .18: Firestorm's classic Movement/Camera windows are the simple default"
+        );
         assert!(!s.classic_restart_alert && !fresh.classic_restart_alert);
         assert!(!s.classic_chat_lines && !fresh.classic_chat_lines, "the cards are the default");
         assert!(!s.classic_rez_effect && !fresh.classic_rez_effect, "the rez effect is the default");

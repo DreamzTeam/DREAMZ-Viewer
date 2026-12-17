@@ -595,6 +595,9 @@ pub enum Action {
     /// "Snapshot to Disk" (Firestorm Ctrl+`): a photo with the settings of
     /// the photo window, without it.
     PhotoToDisk,
+    /// DREAMZ Record (Ctrl+Shift+R): clear-screen MP4 recording of the
+    /// world alone, start or stop.
+    RecordVideo,
     /// The Phototools window (menu_viewer.xml `phototools_item_call`,
     /// shortcut="alt|P").
     Phototools,
@@ -1038,6 +1041,7 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                 vec![
                     (Action::PhotoWindow, aurora_i18n::tr!("keybinds-photo-window")),
                     (Action::PhotoToDisk, aurora_i18n::tr!("keybinds-photo-to-disk")),
+                    (Action::RecordVideo, aurora_i18n::tr!("keybinds-record-video")),
                     (Action::Phototools, aurora_i18n::tr!("toolbar-command-phototools")),
                 ],
             ),
@@ -1431,8 +1435,11 @@ impl KeyBindings {
             (Action::CamPanRight, [kalt(K::ArrowRight, true, true), None]),
             (Action::CamPanUp, [kalt(K::ArrowUp, true, true), None]),
             (Action::CamPanDown, [kalt(K::ArrowDown, true, true), None]),
-            (Action::CamRollLeft, [k(K::KeyR), None]),
-            (Action::CamRollRight, [k(K::KeyT), None]),
+            // DREAMZ .18: no plain R / T camera roll by default, as in
+            // Firestorm -- plain letters move or type, they do not tilt
+            // the camera. Still bindable in Preferences.
+            (Action::CamRollLeft, [None, None]),
+            (Action::CamRollRight, [None, None]),
             (Action::PovFront, [kalt(K::Digit1, false, false), None]),
             (Action::PovSide, [kalt(K::Digit2, false, false), None]),
             (Action::PovBack, [kalt(K::Digit3, false, false), None]),
@@ -1619,6 +1626,7 @@ impl KeyBindings {
             (Action::RefreshAttachments, [kalt(K::KeyR, false, true), None]),
             (Action::PhotoWindow, [kmod(K::KeyS, true, true), None]),
             (Action::PhotoToDisk, [kmod(K::Backquote, true, false), None]),
+            (Action::RecordVideo, [kmod(K::KeyR, true, true), None]),
             (Action::Phototools, [kalt(K::KeyP, false, false), None]),
             // menu_viewer.xml: World › Environment
             (Action::EnvSunrise, [kmod(K::KeyU, true, true), None]),
@@ -2082,6 +2090,76 @@ impl KeyBindings {
                     binds.swap(0, 1);
                 }
             }
+        }
+    }
+
+    /// DREAMZ .18 (Kela): movement and camera keys back to Firestorm's
+    /// exact table -- WASD and arrows (turn, Shift strafes), E / Page Up
+    /// jump and rise, C / Page Down crouch and descend, Space stops,
+    /// Home / F fly, Ctrl+R always run, M mouselook, Esc resets the
+    /// camera, Alt+arrows orbit and zoom the camera. DREAMZ's Alt+1..7
+    /// view presets stay. A key one of these needs is taken back from
+    /// any other action holding it, so nothing else steals the key.
+    pub fn reset_firestorm_movement(&mut self) {
+        const ACTIONS: [Action; 39] = [
+            Action::Forward,
+            Action::Back,
+            Action::Left,
+            Action::Right,
+            Action::StrafeLeft,
+            Action::StrafeRight,
+            Action::Up,
+            Action::Down,
+            Action::StopMoving,
+            Action::Fly,
+            Action::FlyOverride,
+            Action::AlwaysRun,
+            Action::SitGround,
+            Action::Mouselook,
+            Action::ResetCamera,
+            Action::ResetCameraAngles,
+            Action::FocusSelection,
+            Action::ZoomSelection,
+            Action::Flycam,
+            Action::CameraControls,
+            Action::CamOrbitCw,
+            Action::CamOrbitCcw,
+            Action::CamOrbitOver,
+            Action::CamOrbitUnder,
+            Action::CamZoomIn,
+            Action::CamZoomOut,
+            Action::CamPanLeft,
+            Action::CamPanRight,
+            Action::CamPanUp,
+            Action::CamPanDown,
+            Action::CamRollLeft,
+            Action::CamRollRight,
+            Action::PovFront,
+            Action::PovSide,
+            Action::PovBack,
+            Action::PovShoulder,
+            Action::PovCloseUp,
+            Action::PovFullBody,
+            Action::PovSelfie,
+        ];
+        let defaults = KeyBindings::default();
+        for action in ACTIONS {
+            for binding in defaults.get(action).into_iter().flatten() {
+                for rival in self.rivals(action, &binding) {
+                    if !ACTIONS.contains(&rival) {
+                        for slot in 0..2 {
+                            if self.get(rival)[slot].as_ref() == Some(&binding) {
+                                self.set(rival, slot, None);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for action in ACTIONS {
+            let binds = defaults.get(action);
+            self.set(action, 0, binds[0].clone());
+            self.set(action, 1, binds[1].clone());
         }
     }
 
@@ -2574,12 +2652,52 @@ mod tests {
     }
 
     #[test]
+    fn reset_firestorm_movement_restores_the_firestorm_table() {
+        // DREAMZ .18 (Kela): a profile whose movement keys drifted goes
+        // back to Firestorm's table, and a stolen key is taken back
+        let mut kb = KeyBindings::default();
+        kb.set(Action::Forward, 0, None);
+        kb.set(Action::Forward, 1, None);
+        kb.set(Action::Mouselook, 0, Some(Binding::plain(Input::key(KeyCode::KeyL))));
+        kb.set(Action::CamRollLeft, 0, Some(Binding::plain(Input::key(KeyCode::KeyR))));
+        kb.set(Action::Quit, 0, Some(Binding::plain(Input::key(KeyCode::KeyW))));
+        kb.reset_firestorm_movement();
+        let defaults = KeyBindings::default();
+        for action in [
+            Action::Forward,
+            Action::Back,
+            Action::Left,
+            Action::Right,
+            Action::Up,
+            Action::Down,
+            Action::Fly,
+            Action::Mouselook,
+            Action::ResetCamera,
+            Action::CamOrbitCw,
+            Action::CamZoomIn,
+            Action::CamRollLeft,
+            Action::PovSelfie,
+        ] {
+            assert_eq!(kb.get(action), defaults.get(action), "{action:?} back to Firestorm");
+        }
+        assert_eq!(kb.get(Action::CamRollLeft), [None, None], "no plain R roll");
+        assert!(
+            !kb.get(Action::Quit).contains(&Some(Binding::plain(Input::key(KeyCode::KeyW)))),
+            "W belongs to walking again"
+        );
+    }
+
+    #[test]
     fn camera_roll_defaults_hold_release_and_yield_to_modified_commands() {
-        let kb = KeyBindings::us_places([KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD]);
+        // DREAMZ .18: roll is unbound by default (Firestorm); a key the
+        // user binds to it still holds, releases and yields as before
+        let mut kb = KeyBindings::us_places([KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD]);
         for (action, code, command) in [
             (Action::CamRollLeft, KeyCode::KeyR, Action::Rebake),
             (Action::CamRollRight, KeyCode::KeyT, Action::ShowTransparency),
         ] {
+            assert_eq!(kb.get(action), [None, None], "no plain-letter roll default");
+            kb.set(action, 0, Some(Binding::plain(Input::key(code))));
             let input = Input::key(code);
             assert_eq!(kb.get(action), [Some(Binding::plain(input.clone())), None]);
             assert_eq!(kb.users(&Binding::plain(input.clone())), vec![action], "no other plain-key default");

@@ -21,8 +21,14 @@
 
 //! The card of a direct payment in the conversation with the other resident
 //! (#1198, `world/payments.rs`): who paid how much, ours included, then the
-//! payer's message. The same frame as an inventory offer's (`offer_card.rs`), with
-//! no buttons: there is nothing to answer.
+//! payer's message, Apple Pay / Cash App style (DREAMZ .18): the amount
+//! big, Received or Sent, a check. The same frame as an inventory offer's
+//! (`offer_card.rs`), with no buttons: there is nothing to answer.
+//!
+//! A money request (`world::payments::request_text`, an ordinary IM) is
+//! the same card the other way: the amount big, the note, and a Pay
+//! button that opens the Pay window prefilled -- paying still takes the
+//! tap-to-pay hold there, never one click here.
 //!
 //! The same line with the legacy lines: the Legacy Viewer's sentence
 //! (paid_you_ldollars_gift, you_paid_ldollars_gift,
@@ -30,10 +36,12 @@
 
 use super::invite_card::{card_frame, icon, notice};
 use super::{LineEnv, chat_text_marked};
+use crate::ui::context::{CtxAction, request};
 use crate::ui::fonts::chat_size;
-use crate::world::ChatLine;
+use crate::ui::widgets;
 use crate::world::names::{NameScope, TextScope};
 use crate::world::payments::{self, Payment};
+use crate::world::{ChatKind, ChatLine};
 use egui::RichText;
 
 /// The icon of paying, the same as the Pay menu items'.
@@ -74,6 +82,18 @@ pub(super) fn draw_card(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, p
             icon(ui, env, ICON, p.teal);
             ui.add(egui::Label::new(RichText::new(&title).size(chat_size(ui.ctx(), 13.0)).strong().color(p.ink)).wrap());
         });
+        // Cash App style: the amount big, Received or Sent beside it
+        ui.horizontal(|ui| {
+            let amount = format!("{} {}", aurora_i18n::currency(), payments::amount_label(v.amount));
+            ui.label(RichText::new(amount).size(chat_size(ui.ctx(), 22.0)).strong().color(p.ink));
+            let state = if v.sent {
+                aurora_i18n::tr!("ui-chat-money-sent")
+            } else {
+                aurora_i18n::tr!("ui-chat-money-received")
+            };
+            ui.label(RichText::new(state).size(chat_size(ui.ctx(), 11.5)).strong().color(p.success));
+            icon(ui, env, "circle-check-filled", p.success);
+        });
         if !v.message.is_empty() {
             let world = env.world;
             chat_text_marked(
@@ -89,6 +109,91 @@ pub(super) fn draw_card(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, p
                 false,
                 None,
             );
+        }
+    });
+}
+
+/// The money request a line carries, when it is one of ours or theirs
+/// in a private conversation (never an object's or a group's line).
+pub(super) fn request_of(line: &ChatLine) -> Option<(i32, String)> {
+    if line.kind != ChatKind::Im && !line.kind.is_own() {
+        return None;
+    }
+    payments::parse_request(&line.text)
+}
+
+/// The request card: amount big, note, and (theirs) a Pay button opening
+/// the Pay window prefilled; ours just says it was requested.
+pub(super) fn draw_request_card(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine, indent: f32) {
+    let p = env.p;
+    let Some((amount, note)) = request_of(line) else {
+        notice(ui, env, line);
+        return;
+    };
+    let own = line.kind.is_own();
+    card_frame(ui, env, line, indent, own, |ui, env| {
+        ui.horizontal(|ui| {
+            icon(ui, env, ICON, p.teal);
+            let title = if own {
+                aurora_i18n::tr!("ui-chat-money-requested")
+            } else {
+                aurora_i18n::tr!("ui-chat-money-request")
+            };
+            ui.label(RichText::new(title).size(chat_size(ui.ctx(), 13.0)).strong().color(p.ink));
+        });
+        ui.label(
+            RichText::new(format!("{} {}", aurora_i18n::currency(), payments::amount_label(amount)))
+                .size(chat_size(ui.ctx(), 22.0))
+                .strong()
+                .color(p.ink),
+        );
+        if !note.is_empty() {
+            ui.add(egui::Label::new(RichText::new(&note).size(chat_size(ui.ctx(), 12.5)).color(p.ink)).wrap());
+        }
+        if !own && !line.source.is_nil() {
+            let label = aurora_i18n::tr!(
+                "ui-chat-money-pay-amount",
+                amount = format!("{} {}", aurora_i18n::currency(), payments::amount_label(amount))
+            );
+            if widgets::primary_button_sized(ui, p, &label, egui::Vec2::new(140.0, 28.0)).clicked() {
+                request(
+                    ui.ctx(),
+                    CtxAction::PayRequest {
+                        to: line.source,
+                        amount,
+                        note: note.clone(),
+                    },
+                );
+            }
+        }
+    });
+}
+
+/// The request with the legacy lines: its text, and the Pay button.
+pub(super) fn draw_request_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &ChatLine) {
+    let p = env.p;
+    let Some((amount, note)) = request_of(line) else {
+        notice(ui, env, line);
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        icon(ui, env, ICON, p.teal);
+        ui.label(RichText::new(&line.text).size(chat_size(ui.ctx(), 12.5)).color(p.ink));
+        if !line.kind.is_own() && !line.source.is_nil() {
+            let label = aurora_i18n::tr!(
+                "ui-chat-money-pay-amount",
+                amount = format!("{} {}", aurora_i18n::currency(), payments::amount_label(amount))
+            );
+            if widgets::primary_button_sized(ui, p, &label, egui::Vec2::new(120.0, 24.0)).clicked() {
+                request(
+                    ui.ctx(),
+                    CtxAction::PayRequest {
+                        to: line.source,
+                        amount,
+                        note: note.clone(),
+                    },
+                );
+            }
         }
     });
 }

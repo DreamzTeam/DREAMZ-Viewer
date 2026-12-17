@@ -763,7 +763,18 @@ pub const GLIDE_TIME: f32 = 0.08;
 /// and whose acceleration starts from zero. Returns the new position and
 /// velocity.
 pub fn glide(current: Vec3, velocity: Vec3, target: Vec3, dt: f32) -> (Vec3, Vec3) {
-    let omega = 2.0 / GLIDE_TIME;
+    glide_with(current, velocity, target, dt, GLIDE_TIME)
+}
+
+/// Smoothing time of the GTA-style walking glide (Preferences > Aurora >
+/// Movement, off by default): long enough that a walk or run visibly
+/// eases in over a few tenths of a second, like a third-person game,
+/// instead of reaching full speed in a frame or two.
+pub const GTA_GLIDE_TIME: f32 = 0.2;
+
+/// [`glide`] with a chosen smoothing time (the GTA-style walking glide).
+pub fn glide_with(current: Vec3, velocity: Vec3, target: Vec3, dt: f32, time: f32) -> (Vec3, Vec3) {
+    let omega = 2.0 / time.max(0.01);
     let x = omega * dt.max(0.0);
     let decay = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
     let change = current - target;
@@ -789,6 +800,16 @@ const EASE_RANGE: f32 = 0.5;
 /// speed and hung in the air until the next key). `glided` is the glide's
 /// answer from `current` at `velocity`.
 pub fn ease_out(current: Vec3, velocity: Vec3, glided: (Vec3, Vec3), aim: Vec3, dt: f32) -> (Vec3, Vec3) {
+    ease_out_with(current, velocity, glided, aim, dt, EASE_DECEL)
+}
+
+/// Deceleration of the GTA-style walking stop: gentler than
+/// `EASE_DECEL`, so releasing the key settles to a stand over a few
+/// steps instead of braking on the spot.
+pub const GTA_EASE_DECEL: f32 = 3.5;
+
+/// [`ease_out`] with a chosen deceleration (the GTA-style walking stop).
+pub fn ease_out_with(current: Vec3, velocity: Vec3, glided: (Vec3, Vec3), aim: Vec3, dt: f32, decel: f32) -> (Vec3, Vec3) {
     let ahead = horizontal(aim - current);
     let velocity = horizontal(velocity);
     let before = velocity.length();
@@ -796,7 +817,7 @@ pub fn ease_out(current: Vec3, velocity: Vec3, glided: (Vec3, Vec3), aim: Vec3, 
     if horizontal(glided.1).length() <= before || ahead.dot(velocity) <= 0.0 || distance > EASE_RANGE {
         return glided;
     }
-    let speed = before.min((2.0 * EASE_DECEL * distance).sqrt());
+    let speed = before.min((2.0 * decel.max(0.1) * distance).sqrt());
     let step = speed * dt.max(0.0);
     let (x, y) = if step >= distance {
         (aim.x, aim.y)
@@ -1014,6 +1035,46 @@ mod tests {
             vertical: 0.0,
             nudged: false,
         })
+    }
+
+    /// GTA-style walking (off by default): the drawn avatar accelerates
+    /// into a walk over a few tenths of a second instead of reaching
+    /// full speed at once, and the gentler ease settles a stop without
+    /// ever speeding back up or overshooting the aim.
+    #[test]
+    fn gta_glide_accelerates_smoothly_and_ease_settles_gently() {
+        let (dt, speed) = (1.0 / 60.0, 3.2_f32);
+        let run = |time: f32| {
+            let (mut pos, mut vel) = (Vec3::ZERO, Vec3::ZERO);
+            let mut speeds = Vec::new();
+            for n in 1..=120 {
+                let target = Vec3::X * speed * n as f32 * dt;
+                (pos, vel) = glide_with(pos, vel, target, dt, time);
+                speeds.push(vel.x);
+            }
+            speeds
+        };
+        let gta = run(GTA_GLIDE_TIME);
+        let plain = run(GLIDE_TIME);
+        assert!(gta[2] < 0.5 * speed, "still easing in after 3 frames: {}", gta[2]);
+        assert!(gta[2] < plain[2], "gentler than the plain glide: {} vs {}", gta[2], plain[2]);
+        assert!(
+            gta.windows(2).take(30).all(|w| w[1] >= w[0] - 1e-4),
+            "acceleration is smooth, never a step back"
+        );
+        assert!((gta[119] - speed).abs() < 0.05, "full walk speed once going: {}", gta[119]);
+        // the stop: gentler deceleration, monotonic, lands on the aim
+        let (mut pos, mut vel) = (Vec3::ZERO, Vec3::X * speed);
+        let aim = Vec3::X * 1.2;
+        let mut last = speed;
+        for _ in 0..240 {
+            let glided = glide_with(pos, vel, aim, dt, GTA_GLIDE_TIME);
+            (pos, vel) = ease_out_with(pos, vel, glided, aim, dt, GTA_EASE_DECEL);
+            assert!(vel.x <= last + 1e-4, "never speeds back up: {} after {last}", vel.x);
+            assert!(pos.x <= aim.x + 1e-4, "never overshoots: {}", pos.x);
+            last = vel.x;
+        }
+        assert!(pos.distance(aim) < 0.02, "settles where the simulator stopped: {pos:?}");
     }
 
     #[test]

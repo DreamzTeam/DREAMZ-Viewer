@@ -637,6 +637,13 @@ pub enum CtxAction {
     Pay(Uuid),
     /// Pay a resident (Avatar.Pay, LLAvatarActions::pay).
     PayResident(Uuid),
+    /// Pay a money request from the messages: the Pay window prefilled
+    /// with the amount and note asked for (still confirmed there).
+    PayRequest {
+        to: Uuid,
+        amount: i32,
+        note: String,
+    },
     Buy(Uuid),
     Open(Uuid),
     /// Unlink the linkset (Tools.Unlink).

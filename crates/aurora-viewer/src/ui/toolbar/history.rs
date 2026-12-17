@@ -677,6 +677,7 @@ pub(super) fn carry_live(restored: &mut ToolbarSettings, live: &ToolbarSettings)
     restored.locked = live.locked;
     restored.vr_button_migrated = live.vr_button_migrated;
     restored.director_button_migrated = live.director_button_migrated;
+    restored.radar_button_migrated = live.radar_button_migrated;
     restored.import_bar_filled = live.import_bar_filled;
     restored.import_shortcut_given = live.import_shortcut_given;
     restored.composed = live.composed;

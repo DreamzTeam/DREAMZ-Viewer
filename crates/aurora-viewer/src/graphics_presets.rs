@@ -89,16 +89,26 @@ pub enum Preset {
     /// toggle, and choosing Deluxe again restores the neutral grade.
     /// No Aelo assets or code: the look is DREAMZ's own settings.
     Vivid,
+    /// DREAMZ Realistic HD (.18, Kela's request): super realistic,
+    /// high-definition graphics -- everything at its maximum (320 m,
+    /// LOD 4, ultra shadows/water/mirrors, GTAO Ultra, traced
+    /// shadows/indirect/reflections, SSR, whole scene in the probes)
+    /// rendered at the window's native resolution (render scale 100%,
+    /// SMAA instead of FSR upscaling) with a natural filmic grade, so
+    /// a 4K/8K screen shows true detail. The heaviest level: it is
+    /// her tap, never a default.
+    Realistic,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 6] = [
+    pub const ALL: [Preset; 7] = [
         Preset::Potato,
         Preset::Low,
         Preset::Medium,
         Preset::High,
         Preset::Deluxe,
         Preset::Vivid,
+        Preset::Realistic,
     ];
 
     pub fn label(self) -> &'static str {
@@ -109,6 +119,7 @@ impl Preset {
             Preset::High => aurora_i18n::tr!("ui-options-preset-high"),
             Preset::Deluxe => aurora_i18n::tr!("ui-options-preset-deluxe"),
             Preset::Vivid => aurora_i18n::tr!("ui-options-preset-vivid"),
+            Preset::Realistic => aurora_i18n::tr!("ui-options-preset-realistic"),
         }
     }
 
@@ -121,6 +132,7 @@ impl Preset {
             "high" => Preset::High,
             "deluxe" | "ultra" | "best" | "best-graphics" => Preset::Deluxe,
             "vivid" | "dreamz" | "dreamz-vivid" | "aelo" => Preset::Vivid,
+            "realistic" | "realistic-hd" | "dreamz-realistic" | "hd" | "4k" | "8k" => Preset::Realistic,
             _ => return None,
         })
     }
@@ -130,7 +142,8 @@ impl Preset {
             // featuretable "Low": 64 m, LOD 1.5, 3 full avatars at 35 k,
             // 256 particles, textures at 512 px at most, no shadows, SSAO,
             // water or probe reflections,
-            // no anti-aliasing, anisotropy or sharpening, no HDR and Emissive
+            // FSR Performance upscaling (apply), no anisotropy or
+            // sharpening, no HDR and Emissive
             // (RenderDisableVintageMode 0)
             Preset::Potato => Values {
                 draw_distance: 64.0,
@@ -150,7 +163,7 @@ impl Preset {
                 ssr: false,
                 reflection_probes: 0,
                 probe_count: 8,
-                antialiasing: 0,
+                antialiasing: 7,
                 blend_order: 0,
                 anisotropy: 1,
                 sharpen: 0.0,
@@ -164,7 +177,8 @@ impl Preset {
                 effects: Effects::OFF,
             },
             // "LowMid": 96 m, LOD 2, 5 avatars at 100 k, 2,048 particles,
-            // textures at 1024 px at most, still nothing of the deferred effects nor HDR and Emissive
+            // textures at 1024 px at most, FSR Balanced upscaling
+            // (apply), still nothing of the deferred effects nor HDR and Emissive
             Preset::Low => Values {
                 draw_distance: 96.0,
                 lod_factor: 2.0,
@@ -183,7 +197,7 @@ impl Preset {
                 ssr: false,
                 reflection_probes: 0,
                 probe_count: 32,
-                antialiasing: 0,
+                antialiasing: 7,
                 blend_order: 0,
                 anisotropy: 1,
                 sharpen: 0.0,
@@ -194,7 +208,7 @@ impl Preset {
                 local_light_count: ALL_LIGHTS,
                 effects: Effects::OFF,
             },
-            // "Mid": 128 m, 7 avatars at 200 k, 4,096 particles, FXAA,
+            // "Mid": 128 m, 7 avatars at 200 k, 4,096 particles, FSR Quality,
             // anisotropy, manual reflection probes; no shadows yet; and
             // Aurora's ambient occlusion by GTAO at Low quality
             Preset::Medium => Values {
@@ -215,7 +229,7 @@ impl Preset {
                 ssr: false,
                 reflection_probes: 1,
                 probe_count: 64,
-                antialiasing: 1,
+                antialiasing: 7,
                 blend_order: 4,
                 anisotropy: 8,
                 sharpen: 0.0,
@@ -276,9 +290,28 @@ impl Preset {
             // grade itself is in `apply`
             Preset::Vivid => Values {
                 antialiasing: 7,
-                sharpen: 0.6,
+                sharpen: 0.75,
                 ssr: true,
                 effects: Effects::VIVID,
+                ..deluxe_v45()
+            },
+            // DREAMZ Realistic HD: past Vivid in every value that adds
+            // detail -- farther, finer LOD, more avatars at no
+            // complexity limit, ultra water and mirrors, more
+            // projector shadows -- and SMAA at native resolution
+            // instead of FSR, so nothing is upscaled soft
+            Preset::Realistic => Values {
+                draw_distance: 320.0,
+                lod_factor: 4.0,
+                max_avatars: 32,
+                max_complexity: 0,
+                projector_shadow_limit: 8,
+                water_reflections: 4,
+                mirrors: 4,
+                antialiasing: 6,
+                sharpen: 0.5,
+                ssr: true,
+                effects: Effects::REALISTIC,
                 ..deluxe_v45()
             },
         }
@@ -301,8 +334,14 @@ impl Preset {
         // DREAMZ default (modified 2026-12-15): a strong dedicated card
         // (6 GB+ VRAM, e.g. a gaming laptop) starts on Deluxe (RT), the
         // best-graphics level; the user can lower it in Preferences.
+        // DREAMZ .18 (Kela: people without gaming laptops still get
+        // good quality): an integrated GPU or a small dedicated card
+        // starts on Low with FSR Balanced upscaling, not Medium at
+        // native resolution; continuous autotune then holds 30 fps
+        // and gives quality back in quiet places. A Mac keeps Medium:
+        // its MidHigh table is the Apple-GPU default there.
         let level = if integrated || vram_mb.is_some_and(|v| v < SMALL_VRAM_MB) {
-            Preset::Medium
+            if cfg!(target_os = "macos") { Preset::Medium } else { Preset::Low }
         } else if vram_mb.is_some_and(|v| v >= 6 * 1024) {
             Preset::Deluxe
         } else {
@@ -322,6 +361,7 @@ impl Preset {
             Preset::High => Preset::Medium,
             Preset::Deluxe => Preset::High,
             Preset::Vivid => Preset::Deluxe,
+            Preset::Realistic => Preset::Vivid,
         }
     }
 
@@ -332,7 +372,7 @@ impl Preset {
         Values {
             // Vivid is the one level that turns the Glow on: the glow
             // is part of its look. Every other level keeps the user's.
-            glow: s.glow || self == Preset::Vivid,
+            glow: s.glow || matches!(self, Preset::Vivid | Preset::Realistic),
             ..self.values()
         }
         .write(s);
@@ -340,15 +380,45 @@ impl Preset {
         // toggling between the two looks is exact. Other levels leave
         // the image tuning as the user has it.
         match self {
+            // DREAMZ .18: the modest levels upscale with FSR instead
+            // of drawing every pixel -- Performance on Potato,
+            // Balanced on Low, Quality on Medium -- so a non-gaming
+            // laptop keeps a sharp picture at a fraction of the GPU
+            // cost. RCAS sharpening keeps the upscale crisp.
+            Preset::Potato | Preset::Low | Preset::Medium => {
+                s.fsr_quality = match self {
+                    Preset::Potato => 3,
+                    Preset::Low => 2,
+                    _ => 1,
+                };
+                s.fsr_sharpness = 80;
+            }
             Preset::Vivid => {
-                s.exposure = 1.15;
+                // DREAMZ .18 (Kela: Vivid was "super super high
+                // glow", blurry and too bright): a gentle grade --
+                // a little lift over Deluxe, not a wash -- with
+                // stronger sharpening so FSR stays crisp.
+                s.exposure = 1.05;
                 s.tonemapper = 1;
-                s.tonemap_mix = 0.85;
+                s.tonemap_mix = 0.75;
                 s.colored_sky_ambient = true;
                 s.sun_rays = true;
-                s.sun_rays_strength = 0.5;
+                s.sun_rays_strength = 0.25;
                 s.fsr_quality = 1;
-                s.fsr_sharpness = 80;
+                s.fsr_sharpness = 95;
+            }
+            Preset::Realistic => {
+                // natural filmic grade + native resolution: true
+                // 4K/8K detail, nothing upscaled or auto-scaled down
+                s.exposure = 1.05;
+                s.tonemapper = 1;
+                s.tonemap_mix = 0.8;
+                s.colored_sky_ambient = true;
+                s.sun_rays = true;
+                s.sun_rays_strength = 0.35;
+                s.render_scale_percent = 100;
+                s.render_scale_auto = false;
+                s.probe_range = 512.0;
             }
             Preset::Deluxe => {
                 s.exposure = 1.0;
@@ -372,7 +442,7 @@ impl Preset {
         match self {
             Preset::Potato | Preset::Low => WeatherQuality::Low,
             Preset::Medium => WeatherQuality::Medium,
-            Preset::High | Preset::Deluxe | Preset::Vivid => WeatherQuality::High,
+            Preset::High | Preset::Deluxe | Preset::Vivid | Preset::Realistic => WeatherQuality::High,
         }
     }
 
@@ -383,14 +453,50 @@ impl Preset {
             p.values().as_shown() == current
                 // Vivid's grade is part of the level: moved by hand,
                 // it reads as Custom like any other setting
+                && (!matches!(p, Preset::Potato | Preset::Low | Preset::Medium)
+                    || s.autotune_hold
+                        .as_ref()
+                        .map_or(s.fsr_quality, |h| h.shown_fsr_quality(s))
+                        == match p {
+                            Preset::Potato => 3,
+                            Preset::Low => 2,
+                            _ => 1,
+                        })
                 && (*p != Preset::Vivid
                     || (s.glow
-                        && (s.exposure - 1.15).abs() < 0.01
+                        && (s.exposure - 1.05).abs() < 0.01
                         && s.tonemapper == 1
-                        && (s.tonemap_mix - 0.85).abs() < 0.01
+                        && (s.tonemap_mix - 0.75).abs() < 0.01
                         && s.colored_sky_ambient
                         && s.sun_rays))
+                && (*p != Preset::Realistic
+                    || (s.glow
+                        && (s.exposure - 1.05).abs() < 0.01
+                        && s.tonemapper == 1
+                        && (s.tonemap_mix - 0.8).abs() < 0.01
+                        && s.colored_sky_ambient
+                        && s.sun_rays
+                        && s.render_scale_percent == 100
+                        && !s.render_scale_auto))
         })
+    }
+}
+
+/// DREAMZ .18: a profile still exactly on the Potato, Low or Medium
+/// of before FSR (no anti-aliasing, or FXAA on Medium) moves to that
+/// level of now, so existing non-gaming laptops get the upscaling
+/// without hunting in Preferences. A customized profile is kept.
+pub fn upgrade_low_levels_to_fsr(s: &mut Settings) {
+    let current = Values::read(s).as_shown();
+    for (preset, former_aa) in [(Preset::Potato, 0), (Preset::Low, 0), (Preset::Medium, 1)] {
+        let former = Values {
+            antialiasing: former_aa,
+            ..preset.values()
+        };
+        if former.as_shown() == current {
+            preset.apply(s);
+            return;
+        }
     }
 }
 
@@ -418,6 +524,9 @@ pub(crate) mod mac_mid_high {
             gtao_quality: 2,
             probe_count: 64,
             anisotropy: 2,
+            // the Mac table's FXAA, not Medium's FSR (MetalFX is its
+            // own choice in Preferences)
+            antialiasing: 1,
             ..Preset::Medium.values()
         }
     }
@@ -853,17 +962,28 @@ impl Effects {
     /// and reflections traced -- Aurora's effects all on, for the
     /// bright futuristic look.
     pub const VIVID: Effects = Effects {
+        // DREAMZ .18 toned down (Kela: too bright, blurry glow):
+        // bloom a hint, indirect light at a natural level, firmer
+        // shadow edges -- vivid colour, sharp picture.
         bloom: true,
-        bloom_strength: 0.65,
+        bloom_strength: 0.25,
         contact_shadows: true,
         soft_shadows: true,
-        shadow_softness: 0.35,
+        shadow_softness: 0.2,
         screen_indirect_light: true,
-        screen_indirect_intensity: 2.0,
+        screen_indirect_intensity: 1.0,
         ray_tracing: crate::settings::RayTracingSettings {
             reflections: true,
             ..crate::settings::RayTracingSettings::DELUXE
         },
+    };
+    /// DREAMZ Realistic HD's: Vivid's traced effects with a subtler
+    /// bloom and indirect light, for natural light instead of glow.
+    pub const REALISTIC: Effects = Effects {
+        bloom_strength: 0.2,
+        shadow_softness: 0.3,
+        screen_indirect_intensity: 0.8,
+        ..Effects::VIVID
     };
     /// The former Deluxe's, before Deluxe (RT): the contact shadows and
     /// the screen-space indirect light at its default intensity, nothing
@@ -1282,7 +1402,7 @@ mod tests {
         Preset::Vivid.apply(&mut s);
         assert_eq!(Preset::matching(&s), Some(Preset::Vivid));
         // Aelo-like: bloom, glow, vivid grade, sun rays
-        assert!(s.bloom && s.bloom_strength > 0.5 && s.glow && s.sun_rays && s.colored_sky_ambient);
+        assert!(s.bloom && s.bloom_strength <= 0.3 && s.exposure <= 1.05 && s.glow && s.sun_rays && s.colored_sky_ambient);
         assert!(s.exposure > 1.0 && s.tonemap_mix > crate::settings::TONEMAP_MIX);
         // Aurora engine: GTAO Ultra, RT shadows/indirect/reflections,
         // SSR, soft + contact shadows, FSR for speed, crisp textures
@@ -1301,6 +1421,65 @@ mod tests {
         assert!(!s.bloom && !s.sun_rays && !s.colored_sky_ambient);
         assert_eq!(Preset::from_name("aelo"), Some(Preset::Vivid));
         assert_eq!(Preset::from_name("vivid"), Some(Preset::Vivid));
+    }
+
+    #[test]
+    fn dreamz_realistic_hd_is_everything_maxed_at_native_resolution() {
+        let mut s = Settings {
+            glow: false,
+            render_scale_percent: 67,
+            render_scale_auto: true,
+            ..Settings::default()
+        };
+        Preset::Realistic.apply(&mut s);
+        assert_eq!(Preset::matching(&s), Some(Preset::Realistic));
+        // farther and finer than Vivid, nothing capped or upscaled
+        assert_eq!((s.draw_distance, s.lod_factor), (320.0, 4.0));
+        assert_eq!((s.max_avatars, s.max_complexity, s.max_particles), (32, 0, 8192));
+        assert_eq!((s.shadow_quality, s.water_reflections, s.mirrors), (4, 4, 4));
+        assert_eq!((s.ao_method, s.gtao_quality, s.anisotropy), (1, 3, 16));
+        assert!(s.ray_tracing.enabled && s.ray_tracing.reflections && s.ssr);
+        assert!(s.soft_shadows && s.contact_shadows && s.screen_indirect_light && s.glow);
+        // native resolution, SMAA not FSR: true 4K/8K detail
+        assert_eq!(s.antialiasing, 6);
+        assert_eq!((s.render_scale_percent, s.render_scale_auto), (100, false));
+        assert_eq!(Preset::from_name("realistic"), Some(Preset::Realistic));
+        assert_eq!(Preset::from_name("8k"), Some(Preset::Realistic));
+        // render scale moved by hand: Custom again
+        s.render_scale_percent = 67;
+        assert_eq!(Preset::matching(&s), None);
+    }
+
+    #[test]
+    fn dreamz_modest_levels_upscale_with_fsr_for_non_gaming_laptops() {
+        // DREAMZ .18: Potato/Low/Medium draw fewer pixels and let FSR
+        // rebuild the picture, sharper and faster than native FXAA/none
+        for (preset, quality) in [(Preset::Potato, 3), (Preset::Low, 2), (Preset::Medium, 1)] {
+            let mut s = Settings::default();
+            preset.apply(&mut s);
+            assert_eq!(s.antialiasing, 7, "{preset:?} is FSR");
+            assert_eq!(s.fsr_quality, quality, "{preset:?}");
+            assert_eq!(s.fsr_sharpness, 80);
+            assert_eq!(Preset::matching(&s), Some(preset));
+            // FSR mode moved by hand: Custom
+            s.fsr_quality = 0;
+            assert_eq!(Preset::matching(&s), None);
+        }
+        // a profile still on the old Low (no anti-aliasing) moves once
+        let mut old = Settings::default();
+        Preset::Low.apply(&mut old);
+        old.antialiasing = 0;
+        assert_eq!(Preset::matching(&old), None);
+        super::upgrade_low_levels_to_fsr(&mut old);
+        assert_eq!(Preset::matching(&old), Some(Preset::Low));
+        // a customized profile is kept as it is
+        let mut custom = Settings::default();
+        Preset::Medium.apply(&mut custom);
+        custom.antialiasing = 1;
+        custom.draw_distance = 200.0;
+        super::upgrade_low_levels_to_fsr(&mut custom);
+        assert_eq!(custom.antialiasing, 1);
+        assert_eq!(custom.draw_distance, 200.0);
     }
 
     #[test]
@@ -1610,14 +1789,26 @@ mod tests {
         assert_eq!(Preset::for_machine(false, Some(24 * GB), Some(32 * GB)), Preset::Deluxe);
         assert_eq!(Preset::for_machine(false, Some(2 * GB), Some(16 * GB)), Preset::High);
         // integrated, or a small dedicated card
-        assert_eq!(Preset::for_machine(true, Some(4 * GB), Some(16 * GB)), Preset::Medium);
-        assert_eq!(Preset::for_machine(false, Some(1536), Some(16 * GB)), Preset::Medium);
+        assert_eq!(
+            Preset::for_machine(true, Some(4 * GB), Some(16 * GB)),
+            if cfg!(target_os = "macos") { Preset::Medium } else { Preset::Low }
+        );
+        assert_eq!(
+            Preset::for_machine(false, Some(1536), Some(16 * GB)),
+            if cfg!(target_os = "macos") { Preset::Medium } else { Preset::Low }
+        );
         // less than 8 GB of system memory: one level lower
         assert_eq!(Preset::for_machine(false, Some(8 * GB), Some(7900)), Preset::High);
-        assert_eq!(Preset::for_machine(true, None, Some(4 * GB)), Preset::Low);
+        assert_eq!(
+            Preset::for_machine(true, None, Some(4 * GB)),
+            if cfg!(target_os = "macos") { Preset::Low } else { Preset::Potato }
+        );
         // what could not be read does not lower the level
         assert_eq!(Preset::for_machine(false, None, None), Preset::High);
-        assert_eq!(Preset::for_machine(true, None, None), Preset::Medium);
+        assert_eq!(
+            Preset::for_machine(true, None, None),
+            if cfg!(target_os = "macos") { Preset::Medium } else { Preset::Low }
+        );
     }
 
     #[test]

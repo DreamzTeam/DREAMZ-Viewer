@@ -364,7 +364,6 @@ impl Timing {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flag {
     Pay,
-    Touch,
     Script,
     Physics,
     DropInventory,
@@ -383,7 +382,6 @@ impl Flag {
     pub fn label(self) -> &'static str {
         match self {
             Flag::Pay => aurora_i18n::tr!("hover-tips-flag-pay"),
-            Flag::Touch => aurora_i18n::tr!("hover-tips-flag-touch"),
             Flag::Script => aurora_i18n::tr!("hover-tips-flag-script"),
             Flag::Physics => aurora_i18n::tr!("hover-tips-flag-physics"),
             Flag::DropInventory => aurora_i18n::tr!("hover-tips-flag-drop-inventory"),
@@ -403,7 +401,6 @@ impl Flag {
     fn legacy(self) -> &'static str {
         match self {
             Flag::Pay => aurora_i18n::tr!("hover-tips-legacy-pay"),
-            Flag::Touch => aurora_i18n::tr!("hover-tips-legacy-touch"),
             Flag::Script => aurora_i18n::tr!("hover-tips-legacy-script"),
             Flag::Physics => aurora_i18n::tr!("hover-tips-legacy-physics"),
             Flag::DropInventory => aurora_i18n::tr!("hover-tips-legacy-drop-inventory"),
@@ -423,7 +420,6 @@ impl Flag {
     pub fn icon(self) -> &'static str {
         match self {
             Flag::Pay => "coin-filled",
-            Flag::Touch => "hand-finger",
             Flag::Script => "code",
             Flag::Physics => "ball-bowling-filled",
             Flag::DropInventory => "package-import",
@@ -439,22 +435,18 @@ impl Flag {
 
     /// The card has a button for it: the chip would say it twice.
     pub fn has_action(self) -> bool {
-        matches!(self, Flag::Pay | Flag::Touch)
+        matches!(self, Flag::Pay)
     }
 }
 
 /// What a tip's buttons do.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TipAction {
-    /// Buy the object (its root), pay or touch the prim under the pointer.
+    /// Buy the object (its root) or pay the prim under the pointer.
+    /// Touch/Sit are never hover buttons (Kela, .18): left click and
+    /// the right-click menu do those, Firestorm-style.
     Buy(Uuid),
     Pay(Uuid),
-    Touch(u32),
-    /// Sit on the prim at the hovered world point (DREAMZ quick actions).
-    Sit(Uuid, Vec3),
-    /// DREAMZ: seated on furniture, touch it for its HUD / pose menu.
-    /// Same wire touch as `Touch`, labelled for what it opens.
-    Menu(u32),
     /// The window of the object's prims (the Legacy Viewer's object inspector).
     Inspect(Uuid),
     Profile(Uuid),
@@ -470,9 +462,6 @@ impl TipAction {
         match self {
             TipAction::Buy(_) => aurora_i18n::tr!("hover-tips-buy"),
             TipAction::Pay(_) | TipAction::PayResident(_) => aurora_i18n::tr!("hover-tips-pay"),
-            TipAction::Touch(_) => aurora_i18n::tr!("hover-tips-touch"),
-            TipAction::Sit(..) => aurora_i18n::tr!("hover-tips-sit"),
-            TipAction::Menu(_) => aurora_i18n::tr!("hover-tips-menu"),
             TipAction::Inspect(_) => aurora_i18n::tr!("hover-tips-inspect"),
             TipAction::Profile(_) => aurora_i18n::tr!("hover-tips-profile"),
             TipAction::Im(_) => aurora_i18n::tr!("hover-tips-message"),
@@ -485,9 +474,6 @@ impl TipAction {
         match self {
             TipAction::Buy(_) | TipAction::BuyLand(_) => "shopping-cart-filled",
             TipAction::Pay(_) | TipAction::PayResident(_) => "coin-filled",
-            TipAction::Touch(_) => "hand-finger",
-            TipAction::Sit(..) => "armchair",
-            TipAction::Menu(_) => "adjustments-filled",
             TipAction::Inspect(_) | TipAction::AboutLand(_) => "info-circle-filled",
             TipAction::Profile(_) => "id-filled",
             TipAction::Im(_) => "message-filled",
@@ -523,9 +509,6 @@ pub struct Tip {
     pub flags: Vec<Flag>,
     /// The card's buttons, and its "i".
     pub actions: Vec<TipAction>,
-    /// DREAMZ furniture (sit-pointed): the small Sit / Menu pill is the
-    /// whole hover -- no big bubble/card saying Touch beside it.
-    pub sit_pointed: bool,
     pub inspect: TipAction,
     /// The Legacy Viewer's text (its tooltip, with the "i" for objects and
     /// avatars).
@@ -653,81 +636,6 @@ pub fn written(description: &str) -> &str {
     if text == "(No Description)" { "" } else { text }
 }
 
-/// Words that say an object is sat on: furniture nouns and sit verbs.
-/// Matched as whole words (camelCase split, trailing plural `s` dropped),
-/// so "bed" in "embedded" or "chair" in a creator's name does not count.
-const SIT_WORDS: &[&str] = &[
-    // furniture
-    "sofa",
-    "couch",
-    "chair",
-    "armchair",
-    "bench",
-    "bed",
-    "stool",
-    "ottoman",
-    "recliner",
-    "loveseat",
-    "sectional",
-    "futon",
-    "hammock",
-    "throne",
-    "chaise",
-    "lounger",
-    "daybed",
-    "beanbag",
-    "swing",
-    "rocker",
-    "seat",
-    "seating",
-    // what you do on it
-    "sit",
-    "sitting",
-    "seated",
-    "lie",
-    "lay",
-    "lying",
-    "lounge",
-    "lounging",
-    "relax",
-    "cuddle",
-    "snuggle",
-    "sleep",
-    "nap",
-];
-
-fn sit_words_in(text: &str) -> bool {
-    // split camelCase ("SofaSet" -> "Sofa Set") before tokenising
-    let mut spaced = String::with_capacity(text.len() + 8);
-    let mut prev_lower = false;
-    for c in text.chars() {
-        if c.is_uppercase() && prev_lower {
-            spaced.push(' ');
-        }
-        prev_lower = c.is_lowercase() || c.is_ascii_digit();
-        spaced.push(c);
-    }
-    spaced.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).any(|w| {
-        let w = w.to_ascii_lowercase();
-        let w = w.strip_suffix('s').unwrap_or(&w);
-        SIT_WORDS.contains(&w)
-    })
-}
-
-/// Whether the object's own texts point at sitting: a sit text set by the
-/// script, a sit/furniture word in the name or touch text, or (on a
-/// scripted/touchable object) in the description -- "12 sits, AVsitter"
-/// and the like. A plain click action of Sit is handled by the caller.
-fn sit_pointed_props(p: &ObjectProps, scripted_or_touch: bool) -> bool {
-    if !p.sit_name.trim().is_empty() {
-        return true;
-    }
-    if sit_words_in(&p.name) || sit_words_in(&p.touch_name) {
-        return true;
-    }
-    scripted_or_touch && sit_words_in(&p.description)
-}
-
 fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sources, settings: &HoverTips) -> Option<Tip> {
     let props = s.props.get(&root_id);
     if !settings.all_objects && !interactive(world, idx, props) {
@@ -740,9 +648,7 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
         .parent_of(prim)
         .and_then(|p| world.objects.get(p))
         .map_or(0, |p| p.update_flags);
-    let (local_id, prim_id, region) = (prim.key.local_id, prim.full_id, root_o.key.region);
-    let (prim_click, root_click) = (prim.click_action, root_o.click_action);
-    let prim_region = prim.key.region;
+    let (prim_id, region) = (prim.full_id, root_o.key.region);
     let title = props
         .map(|p| p.name.trim())
         .filter(|n| !n.is_empty())
@@ -774,11 +680,12 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
         .filter(|p| for_sale(p))
         .map(|p| (sale_line(p.sale_price), sale_type(p.sale_type).to_owned()));
     let mut flags = Vec::new();
-    // the Legacy Viewer's order: script, physics, touch, L$, drop, phantom, temporary
+    // DREAMZ: no Touch chip on hover (Kela) -- Firestorm controls instead:
+    // left click does the object's action, right click opens the menu.
+    // Order: script, physics, L$, drop, phantom, temporary
     for (on, f) in [
         (prim_flags & flag::SCRIPTED != 0, Flag::Script),
         (prim_flags & flag::USE_PHYSICS != 0, Flag::Physics),
-        ((prim_flags | parent_flags) & flag::HANDLE_TOUCH != 0, Flag::Touch),
         ((prim_flags | parent_flags) & flag::TAKES_MONEY != 0, Flag::Pay),
         (prim_flags & flag::ALLOW_INVENTORY_DROP != 0, Flag::DropInventory),
         (prim_flags & flag::PHANTOM != 0, Flag::Phantom),
@@ -793,36 +700,14 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
     // refuses it at the hovered point (enable_object_touch,
     // indra/newview/llviewermenu.cpp)
     let may_buy = !world.rlva.has("buy");
-    // DREAMZ quick Sit: one click on the small pill sits, no Touch box and
-    // no script-menu detour. Scripted furniture (AVsitter and friends)
-    // usually reports click action Touch with no sit text, so detection
-    // also reads the name / touch text / description for furniture and sit
-    // words. Once seated, the same small pill reads Menu: one click (or a
-    // plain click on the furniture itself) touches it for its HUD / pose
-    // menu. Furniture never offers a Touch button or Touch chip (Kela:
-    // "it says touch and its a huge box, i dont want that").
-    let scripted_or_touch = (prim_flags | parent_flags | root_flags) & (flag::SCRIPTED | flag::HANDLE_TOUCH) != 0;
-    let sit_pointed = prim_click == crate::interaction::code::SIT
-        || root_click == crate::interaction::code::SIT
-        || props.is_some_and(|p| sit_pointed_props(p, scripted_or_touch));
-    if sit_pointed {
-        flags.retain(|f| *f != Flag::Touch);
-    }
-    // the prim whose script a touch reaches: the hovered one, else the
-    // first of the linkset carrying a touch script (AVsitter often sits
-    // in the root or a pose prim, not the cushion under the pointer)
-    let touch_local = if prim_flags & flag::HANDLE_TOUCH != 0 {
-        Some(local_id)
-    } else {
-        crate::build::family(world, root)
-            .into_iter()
-            .filter_map(|i| world.objects.get(i))
-            .find(|o| o.update_flags & flag::HANDLE_TOUCH != 0)
-            .map(|o| o.key.local_id)
-    };
-    let rlva_touch = world.rlva_can_touch_at(prim_region, local_id, Some(s.point));
-    let touchable = (prim_flags | parent_flags) & flag::HANDLE_TOUCH != 0 && rlva_touch;
-    let menu_touchable = touch_local.is_some() && rlva_touch;
+    // DREAMZ (.18, Kela): hover never says Touch or Sit -- no pill, chip,
+    // card button or legacy word for them. Controls are Firestorm-simple
+    // in the Aurora/DREAMZ style: a plain left click does the object's
+    // own click action (touch its script, sit, buy, pay -- interaction.rs),
+    // the cursor shows the action, and right click opens the styled
+    // pie/list menu with Touch / Sit here / Buy / Pay. The only hover
+    // buttons left are Buy (with price) and Pay, so buying stays one
+    // click with its confirmation and L$ is never paid automatically.
     let mut actions = Vec::new();
     if sale.is_some() && may_buy {
         actions.push(TipAction::Buy(prim_id));
@@ -830,26 +715,6 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
     if (prim_flags | parent_flags | root_flags) & flag::TAKES_MONEY != 0 && may_buy {
         actions.push(TipAction::Pay(prim_id));
     }
-    if sit_pointed && world.agent.is_sitting() {
-        if menu_touchable {
-            actions.push(TipAction::Menu(touch_local.unwrap_or(local_id)));
-        }
-    } else if sit_pointed {
-        actions.push(TipAction::Sit(prim_id, s.point));
-    } else if touchable {
-        actions.push(TipAction::Touch(local_id));
-    }
-    // Sit / Menu first (Buy keeps first place on a for-sale object): the
-    // pill's first button is the one-click answer.
-    let is_for_sale = sale.is_some();
-    actions.sort_by_key(|a| match a {
-        TipAction::Sit(..) | TipAction::Menu(_) if !is_for_sale => 0,
-        TipAction::Buy(_) => 1,
-        TipAction::Pay(_) => 2,
-        TipAction::Sit(..) | TipAction::Menu(_) => 3,
-        TipAction::Touch(_) => 4,
-        _ => 5,
-    });
     let prims = crate::build::family(world, root).len();
     let position = crate::scene::Scene::object_transform(world, root, Instant::now(), 0).map(|xf| xf.0);
     // handleTooltipObject: no position line under @showloc (the distance stays)
@@ -900,7 +765,6 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
         rows,
         flags,
         actions,
-        sit_pointed,
         inspect: TipAction::Inspect(root_id),
         legacy,
     })
@@ -1037,7 +901,6 @@ fn avatar_tip(world: &mut World, idx: usize, id: Uuid, s: &Sources, settings: &H
         rows: vec![(aurora_i18n::tr!("common-distance"), meters(distance))],
         flags: Vec::new(),
         actions,
-        sit_pointed: false,
         inspect: TipAction::Profile(id),
         legacy,
     }
@@ -1144,7 +1007,6 @@ fn land_tip(world: &mut World, p: &ParcelInfo, point: Vec3) -> Tip {
         rows,
         flags,
         actions,
-        sit_pointed: false,
         inspect: TipAction::AboutLand(point),
         legacy,
     }

@@ -20,7 +20,7 @@
 //! Click actions and held touches, following Legacy Viewer LLToolPie / LLToolGrabBase
 //! (indra/newview, originally LGPL 2.1).
 use super::*;
-use crate::interaction::{self, Action, Contents, GrabMotion, Held, Target};
+use crate::interaction::{self, Action, Contents, GrabMotion, Held, PendingSitTouch, Target};
 
 /// A held touch on a surface the GPU alone poses asks for the drawn faces
 /// once per `ASK_EVERY`, `ASK_LEAD` before the next update falls due:
@@ -187,6 +187,23 @@ impl App {
                         target: target.object,
                         offset,
                     });
+                    // DREAMZ (.18, Kela): once the seat lands, touch
+                    // the furniture's script by itself so its HUD /
+                    // pose menu pulls up -- no second click, no hover
+                    // popup. `update_object_hold` fires it.
+                    self.interactions.pending_sit_touch = self
+                        .world
+                        .objects
+                        .index_of_uuid(&target.root)
+                        .and_then(|root_idx| interaction::family_touch_prim(&self.world, root_idx))
+                        .and_then(|i| self.world.objects.get(i))
+                        .map(|o| PendingSitTouch {
+                            root: target.root,
+                            key: o.key,
+                            object: o.full_id,
+                            deadline: now + Duration::from_secs(15),
+                            seated_since: None,
+                        });
                 }
             }
             Action::Buy | Action::Pay => {
@@ -348,7 +365,62 @@ impl App {
         }
     }
 
+    /// DREAMZ (.18): the auto HUD touch queued by a plain-click sit.
+    /// Fires once our avatar is actually seated on that furniture
+    /// (parent chain rooted at it), a beat after landing; dropped
+    /// if the sit never lands or she stands/moves on.
+    fn fire_pending_sit_touch(&mut self) {
+        let Some(pending) = self.interactions.pending_sit_touch.as_mut() else {
+            return;
+        };
+        let now = Instant::now();
+        if now > pending.deadline {
+            self.interactions.pending_sit_touch = None;
+            return;
+        }
+        let seated_root = self
+            .world
+            .objects
+            .index_of_uuid(&self.world.agent_id)
+            .and_then(|me| self.world.objects.get(me))
+            .filter(|me| me.parent_id != 0)
+            .and_then(|me| self.world.objects.parent_of(me))
+            .and_then(|seat| interaction::root(&self.world, seat))
+            .and_then(|(root_idx, _)| self.world.objects.get(root_idx))
+            .map(|o| o.full_id);
+        if seated_root != Some(pending.root) {
+            pending.seated_since = None;
+            return;
+        }
+        let since = *pending.seated_since.get_or_insert(now);
+        if now.duration_since(since) < Duration::from_millis(600) {
+            return;
+        }
+        let pending = self.interactions.pending_sit_touch.take().expect("checked above");
+        let alive = self
+            .world
+            .objects
+            .index_of(&pending.key)
+            .and_then(|i| self.world.objects.get(i))
+            .is_some_and(|o| o.full_id == pending.object);
+        if alive {
+            // a plain touch, like the menu's Touch entry
+            self.send(NetCommand::ObjectGrab {
+                handle: pending.key.region,
+                local_id: pending.key.local_id,
+                offset: Vec3::ZERO,
+                surface: Default::default(),
+            });
+            self.send(NetCommand::ObjectRelease {
+                handle: pending.key.region,
+                local_id: pending.key.local_id,
+                surface: Default::default(),
+            });
+        }
+    }
+
     pub(super) fn update_object_hold(&mut self, renderer: &mut Renderer) {
+        self.fire_pending_sit_touch();
         if self.build.open || !self.left_down {
             if let Some((ticket, _)) = self.interactions.held.as_mut().and_then(|h| h.drawn.take()) {
                 renderer.forget_drawn(ticket);

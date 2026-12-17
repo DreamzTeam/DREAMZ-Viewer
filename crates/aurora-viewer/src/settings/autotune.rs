@@ -33,7 +33,20 @@
 //! AutoTuneRenderFarClipMin (32 m, 32 to 256). Originally LGPL 2.1,
 //! Copyright (C) 2022 Linden Research, Inc.
 //!
-//! As there: off by default; the frame time is the median of the last 50
+//! DREAMZ .18 dynamic resolution (app/autotune.rs): once the
+//! avatars or the draw distance reach their floor and the frames
+//! are still slow, the resolution steps down (an FSR mode coarser,
+//! to Performance at most, or a render-scale step) and back up
+//! when there is room, held apart from the user's values like the
+//! rest, so a non-gaming laptop keeps a sharp FSR picture at a
+//! frame rate it can hold.
+//!
+//! DREAMZ .18: on continuously by default (Kela crashed in a crowded
+//! region and wants no crash problems): a 30 fps floor, avatars past
+//! 64 m as impostors first, then draw distance, both given back when
+//! there is room, so quiet places keep the full Vivid/Deluxe look.
+//! Turning it off in the Performance window afterwards stays. The
+//! frame time is the median of the last 50
 //! frames, without the frame limiter's wait; a 10 % band around the target;
 //! one change at a time, the next one a while after; going back up only
 //! after three times that; the draw distance steps by 10 m (DD_STEP) down to
@@ -137,9 +150,9 @@ pub enum Strategy {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// TargetFPS: the frame rate to reach (15).
+    /// TargetFPS: the frame rate to reach (DREAMZ: 30).
     pub target_fps: u32,
-    /// AutoTuneLock: keeps tuning until it is stopped (off). Without it, it
+    /// AutoTuneLock: keeps tuning until it is stopped (DREAMZ: on). Without it, it
     /// stops on its own once the target is held.
     pub continuous: bool,
     /// KeepAutoTuneLock: "Continuous" starts again at the next login (on).
@@ -147,7 +160,7 @@ pub struct Config {
     /// TuningFPSStrategy (avatars and scene).
     pub strategy: Strategy,
     /// AutoTuneImpostorByDistEnabled: while it runs, avatars farther than
-    /// `impostor_distance` are drawn as impostors (off).
+    /// `impostor_distance` are drawn as impostors (DREAMZ: on).
     pub by_distance: bool,
     /// AutoTuneImpostorFarAwayDistance (64 m, 16 to 256).
     pub impostor_distance: f32,
@@ -159,11 +172,11 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            target_fps: 15,
-            continuous: false,
+            target_fps: 30,
+            continuous: true,
             keep_continuous: true,
             strategy: Strategy::AvatarsAndScene,
-            by_distance: false,
+            by_distance: true,
             impostor_distance: 64.0,
             min_draw_distance: 32.0,
         }
@@ -222,12 +235,107 @@ pub struct Hold {
     /// user (Preferences, the quick settings, a graphics level, Debug
     /// Settings) and is theirs from then on.
     applied: Tuned,
+    /// DREAMZ .18 dynamic resolution: the user's FSR mode and render
+    /// scale, and what the lever last wrote (equal until it steps).
+    user_fsr_quality: u8,
+    user_render_scale: u32,
+    applied_fsr_quality: u8,
+    applied_render_scale: u32,
+}
+
+/// Render-scale steps dynamic resolution walks (percent of the
+/// window; FSR modes walk 0 native AA .. 3 performance instead, and
+/// never to 4 ultra performance: quality stays good).
+const SCALE_STEPS: [u32; 4] = [100, 85, 67, 50];
+
+/// The next render scale below `scale`, if any.
+fn scale_down(scale: u32) -> Option<u32> {
+    SCALE_STEPS.iter().copied().filter(|s| *s < scale).max()
+}
+
+/// The next render scale above `scale`, at most the user's.
+fn scale_up(scale: u32, user: u32) -> Option<u32> {
+    SCALE_STEPS
+        .iter()
+        .copied()
+        .filter(|s| *s > scale && *s <= user)
+        .min()
+        .or((scale < user).then_some(user))
 }
 
 impl Hold {
     pub fn new(s: &Settings) -> Self {
         let now = Tuned::read(s);
-        Self { user: now, applied: now }
+        Self {
+            user: now,
+            applied: now,
+            user_fsr_quality: s.fsr_quality,
+            user_render_scale: s.render_scale_percent,
+            applied_fsr_quality: s.fsr_quality,
+            applied_render_scale: s.render_scale_percent,
+        }
+    }
+
+    /// The user's FSR mode, for the graphics level shown while
+    /// dynamic resolution holds a coarser one.
+    pub fn shown_fsr_quality(&self, s: &Settings) -> u8 {
+        if s.fsr_quality == self.applied_fsr_quality {
+            self.user_fsr_quality
+        } else {
+            s.fsr_quality
+        }
+    }
+
+    /// Whether dynamic resolution currently holds a coarser
+    /// resolution than the user's.
+    pub fn resolution_stepped(&self) -> bool {
+        self.applied_fsr_quality != self.user_fsr_quality || self.applied_render_scale != self.user_render_scale
+    }
+
+    /// One dynamic-resolution step down: an FSR mode coarser (to
+    /// Performance at most) with FSR, else a render-scale step.
+    /// False at the floor, or while another hold has the values.
+    pub fn resolution_step_down(&mut self, s: &mut Settings) -> bool {
+        self.sync(s);
+        if Self::others_hold(s) {
+            return false;
+        }
+        let stepped = if s.antialiasing == 7 {
+            (s.fsr_quality < 3).then(|| s.fsr_quality += 1).is_some()
+        } else if s.render_scale_auto {
+            false
+        } else if let Some(scale) = scale_down(s.render_scale_percent) {
+            s.render_scale_percent = scale;
+            true
+        } else {
+            false
+        };
+        if stepped {
+            self.applied_fsr_quality = s.fsr_quality;
+            self.applied_render_scale = s.render_scale_percent;
+        }
+        stepped
+    }
+
+    /// One dynamic-resolution step back up, never past the user's.
+    pub fn resolution_step_up(&mut self, s: &mut Settings) -> bool {
+        self.sync(s);
+        if Self::others_hold(s) {
+            return false;
+        }
+        let stepped = if s.antialiasing == 7 {
+            (s.fsr_quality > self.user_fsr_quality).then(|| s.fsr_quality -= 1).is_some()
+        } else if let Some(scale) = scale_up(s.render_scale_percent, self.user_render_scale) {
+            s.render_scale_percent = scale;
+            true
+        } else {
+            false
+        };
+        if stepped {
+            self.applied_fsr_quality = s.fsr_quality;
+            self.applied_render_scale = s.render_scale_percent;
+        }
+        stepped
     }
 
     /// Whether another hold of the same values is under way: then the live
@@ -259,6 +367,14 @@ impl Hold {
         if now.max_avatars != self.applied.max_avatars {
             self.user.max_avatars = now.max_avatars;
             self.applied.max_avatars = now.max_avatars;
+        }
+        if s.fsr_quality != self.applied_fsr_quality {
+            self.user_fsr_quality = s.fsr_quality;
+            self.applied_fsr_quality = s.fsr_quality;
+        }
+        if !s.render_scale_auto && s.render_scale_percent != self.applied_render_scale {
+            self.user_render_scale = s.render_scale_percent;
+            self.applied_render_scale = s.render_scale_percent;
         }
     }
 
@@ -298,6 +414,10 @@ impl Hold {
             return;
         }
         s.max_avatars = self.user.max_avatars;
+        s.fsr_quality = self.user_fsr_quality;
+        if !s.render_scale_auto {
+            s.render_scale_percent = self.user_render_scale;
+        }
         match &mut s.draw_stepping {
             Some(steps) => steps.user = self.user.draw_distance,
             None => s.draw_distance = self.user.draw_distance,
@@ -321,6 +441,10 @@ impl Hold {
             }
             h.user.max_avatars = now.max_avatars;
             h.applied.max_avatars = now.max_avatars;
+            h.user_fsr_quality = s.fsr_quality;
+            h.applied_fsr_quality = s.fsr_quality;
+            h.user_render_scale = s.render_scale_percent;
+            h.applied_render_scale = s.render_scale_percent;
         }
     }
 

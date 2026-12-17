@@ -225,9 +225,10 @@ filenames), as do the macOS bundle executable and bundle identifier.
   always visible in phone style (recent people until pins are set, with
   right-click-to-pin hint), big round iMessage bubbles.
 
-- Object view non-blocking (2026-12-16): Object view is one-shot — click to
-  focus/orbit, release and it switches off; Escape or a movement key leaves
-  it; Build/edit tools win over it so objects can still be selected/moved.
+- Object view non-blocking (2026-12-16, revised .18): Object view stays
+  on across focus clicks until toggled off; Escape or a movement key
+  leaves it; Build/edit tools win over it so objects can still be
+  selected/moved. (It was one-shot until .18 -- see below.)
 
 - Nearby chat contained (.12): floating preview defaults to 8 rows / 10 s (settings v56 migrates the former 40/20 defaults once), hard-capped at 35% of screen height, exact repeats collapsed and one sender floods at most 3 preview lines; full text stays in the Nearby panel. Sliders in Preferences > Chat still resize/hide it (0 = off).
   Bubbles are rounder (22px corners, soft tail, more padding); every
@@ -631,7 +632,7 @@ click Back/Front etc., drag panel smaller (168 min) and bigger.
   sofa -- small Sit only, no huge Touch box; sit, click the sofa
   -- HUD/menu opens; hover seated -- small Menu pill.
 
-### .17 DREAMZ Vivid graphics (added before the .17 upload) (Aelo-like + Aurora, toggle)
+### .18 DREAMZ Vivid graphics (Aelo-like + Aurora, toggle)
 Kela asked for graphics like the Aelo viewer, then both: Aelo and
 Aurora graphics, two presets / combined best, with a toggle. Now
 Preferences > Graphics has six levels: Deluxe (RT) is the clean
@@ -649,3 +650,537 @@ greyed out where ray tracing is unavailable. No Aelo assets or
 code -- the look is DREAMZ's own settings. Kela's test: Preferences
 > Graphics, tap DREAMZ Vivid (bright, glowing, sharp, still fast),
 then Deluxe (RT) (clean Aurora), back and forth.
+
+### .18 Never logs anyone off (AFK + auto-reconnect)
+Kela: "i dont want my viewer to log them off." Being away/AFK now
+never quits or logs anyone off, however long: the quit-after-away
+setting is gone from Preferences (a note says being away never logs
+you off), a length saved by an older build is cleared once on load
+(settings v62), and the 3-minute AFK idle only plays the away
+animation/orbit while the session stays logged in (AgentUpdate
+keep-alive 1/s and ping 5 s already ran on the net thread,
+background included). After a lost link or a region restart the
+viewer also reconnects by itself -- back to the same place -- when
+the password is remembered: first try after 10 s, then 20/40/80/
+120 s, five tries, Escape on the login screen cancels; a kick is
+never logged back in. Without a remembered password it cannot
+reconnect alone and the Reconnect button stays. Kela's test: go
+AFK well past 3 minutes (still logged in, away animation only);
+Preferences > Chat shows no quit-after-away; lose the connection
+with Remember password on and watch it reconnect to the same spot.
+
+### .18 Firestorm-simple controls/layout, no Touch/Sit on hover
+Kela: hovering things still showed "touch" and "sit" and she does
+not want that; she wants Firestorm controls with a little Aurora
+style, and "like how simple Firestorm setup is to use, but
+Aelo+Aurora graphics". Now hover never says Touch or Sit anywhere:
+no pill, chip, card button or legacy word (the Touch flag and
+Touch/Sit/Menu hover actions are gone from the model). Controls are
+Firestorm-simple in the Aurora/DREAMZ style: plain left click does
+the object's own click action (touch its script, sit, buy, pay --
+cursor shows the action), right click opens the styled pie menu
+(Touch / Sit here / Buy / Pay...), seated plain click on furniture
+still touches it for its HUD/pose menu. The only hover pill left is
+Buy (with price) / Pay on vendors, confirmation before any L$.
+Simple layout, one-time at settings v63 (fresh profiles too):
+pie menu, full-width classic bars (per-account interface file gets
+a one-time marker so the move sticks once), classic one-window
+inventory tree, labeled toolbar, favorites pinned top in two rows,
+WASD letter keys move, no MMO/world-mouse-walk extras. Kept as she
+likes them: iMessage bubble chat, Closet, small side-rail Controls,
+profiles, and Vivid/Deluxe graphics untouched (Preferences >
+Graphics toggle). Everything can be changed back in Preferences
+afterwards and then stays. Kela's test: hover a sofa/vendor -- no
+Touch/Sit text anywhere; left-click sofa/vendor, right-click for
+the pie menu; bars/inventory look simple and familiar; Vivid vs
+Deluxe still toggles in Preferences > Graphics.
+
+### .18 Teleport toast top right
+Kela: "i also want the teleports to go to the top right." The
+teleport banner (.15/.17) was anchored top centre; it now anchors
+to the top right corner, just under the top bars with a small
+right margin, in both interface styles (one shared banner). All
+.17 behaviour kept: pops for any unanswered offer read or not,
+held while the list is open, folds after 20s shown or its cross,
+messages/groups still only flash the badge. A unit test pins the
+banner rect to the top right. Kela's test: have someone send a
+teleport -- it pops in the top right corner with
+Teleport/Decline, not top centre.
+
+### .18 Favorites bar: fewer landmarks, one row
+Kela: "the favorite bar is showing too many landmarks" --
+reversing .17's more-landmarks move. The bar stays pinned at the
+top, unfolded, but back to ONE row, and the landmark boxes are
+wider again (name cap 104 -> 132 px), so fewer boxes show across
+the top and the rest hide behind the "n more" overflow menu
+(click it for the full list). Existing profiles switch once
+(settings v64); fresh profiles default to one row. Two rows is
+still there as an option -- Preferences > Layout "Favorites bar:
+two rows", or right-click the bar -- and turning it back on
+afterwards stays. Kela's test: the favorites bar is one row at
+the top with fewer landmarks; "n more" opens the rest.
+
+### .18 Firestorm movement/camera setup (exact, Aurora styled)
+Kela: "i need the control to be like how firestorm is, i want the
+same set up as firestorm, this is too complicated for me to move
+and do stuff." One-time at settings v65 (fresh profiles too):
+classic small Movement and Camera control windows (Firestorm's two
+pads, DREAMZ styled) instead of the Aurora side-rail Controls;
+movement/camera keys reset to Firestorm's exact table (WASD and
+arrows turn, Shift strafes, E/Page Up jump and rise, C/Page Down
+crouch and descend, Space stops, Home/F fly, Ctrl+R always run,
+M mouselook, Esc resets camera, Alt+arrows orbit/zoom camera;
+DREAMZ Alt+1..7 views stay; plain R/T camera roll unbound);
+letter keys move, no MMO/world-mouse extras, right-drag no longer
+orbits the camera (right click = pie menu, right held while left
+steers walks forward; "Right-drag orbits the camera" toggle in
+Preferences > Mouse and keyboard brings the Aurora orbit back);
+hold Up to fly / Down to land; rear camera resetting on movement
+and teleport, wheel zoom and mouselook on. Vivid/Deluxe graphics,
+chat, Closet, profiles untouched; everything changeable back in
+Preferences afterwards. Kela's test: W/A/S/D and arrows move and
+turn like Firestorm, Shift+A/D sidesteps, E jumps, F flies,
+Alt-drag on an object zooms/orbits, scroll zooms, M mouselook,
+Esc back behind her, right click pie menu with no camera spin,
+Move/View buttons open the familiar small Firestorm pads.
+
+### .18 Object view never detaches (focus-only clicks)
+Kela: "when i click object view it keeps detaching i want it to
+detach when i click it to detach." Cause: Object view switched
+itself off after the first focus click (one-shot), so the next
+click to zoom closer was a normal touch, and a worn item whose
+script detaches on touch came off; HUD clicks also bypassed
+Object view entirely and touched the HUD. Now Object view stays
+on across focus clicks/drags until she toggles it off, presses
+Escape, moves, or closes Controls, and while it is on every
+world click only focuses the camera -- HUD and name-plate clicks
+take no touch/action either. Detaching happens only from the
+explicit Detach menu entry. Kela's test: Object view on, click a
+worn item again and again to zoom/orbit -- it stays on; right
+click > Detach is the only way it comes off.
+
+### .18 MySpace profile background everywhere (every tab)
+
+Kela: the MySpace theme was "only doing an outline on the profile"
+-- "pink glitter but there's no pink or glitter... I want that
+background to be on every tab". Cause: the wash/own texture painted
+behind the opaque window/cards at low alpha, with only accent bands
+and a frame on top. Now each theme is a real page background: a
+full-window gradient in the theme colour (new per-theme `deep`)
+with its pattern scattered over it (glitter for Pink Glitter,
+petals Blue Roses, diamonds Gold Luxe/Royal King, stars Purple
+Haze, bubbles Mint Fresh, hearts Red Carpet/Crimson Night, stripes
+Carbon Black/Army Olive, grid Midnight Steel/Cyber Blue), painted
+before the header/tabs/cards of every tab, plus the theme tint
+(Light 58/255, Full 104) and the pattern again over the opaque
+cards, and her own texture covering the whole window (not just a
+header band) when "My texture background" is on. Filter Off drops
+only the tint. The edit-card preview shows the same background.
+Test: pick Pink Glitter -- pink gradient + glitter over the whole
+profile, then Picks/Classifieds/First Life/Feed/Notes: same pink
+glitter background on every tab; own texture covers everywhere.
+
+### .18 Simple icon controls: no hover popups, auto HUD (Kela voice)
+
+Kela: "too much going on as far as the controls, I'm having to do
+extra clicks, there's all these different pop ups every time I'm
+hovering. I don't like the pop ups when I'm hovering. I just want
+it to be to where it's like a icon and I can sit down or...
+automatically pull up the HUD when I go to an item for like the
+touch and stuff." One-time settings v66 turns every hover popup
+off for existing profiles (tips bubble/card/readout, avatar/land
+tips, Buy/Pay quick pill; quick pill also off by default for new
+profiles) -- all still opt-in in Preferences > Layout. The cursor
+icon alone says sit/touch/buy/pay and one left click does it:
+standing, a click on an item whose touch script lives in another
+prim of the linkset touches that prim, so its HUD/menu pulls up
+in the same click (worn attachments excluded); a plain-click sit
+queues an auto-touch of the furniture script once the seat lands
+(parent chain rooted at that furniture, 600 ms settle, 15 s
+give-up), so the pose/HUD menu pulls up by itself. Seated click
+still touches for the HUD; right click pie menu unchanged; Buy
+still confirms before any L$. Test: hover sofa/vendor -- no
+popup at all, just the sit/hand/cart cursor icon; one click sits
+and the menu pulls up; one click on a touch item pulls its HUD
+up; seated click reopens it.
+
+### .18 Firestorm control panel (exact pads, names showing)
+
+Kela: "I don't like the control panel thing. It's too confusing...
+I want it more like the Firestorm so if we can get like the control
+panel to look exactly like Firestorm and how that works, that would
+be good." The unnamed icon side rail is gone in both styles: the
+camera pad is Firestorm's floater_camera layout -- labelled view
+buttons across the top (Front/Side/Back/Shoulder, then Close-up/
+Full body/Selfie, Alt+1..7, right-click save/restore), orbit and
+pan joysticks with zoom between, roll, named Object view /
+Mouselook / Return to avatar row, Camera presets + Position + Save
+bottom row. The movement pad is floater_moveview: 4x2 held buttons
+(turn/forward/turn/up, slide/back/slide/down, key caps in corners),
+named Walk/Run/Fly across, Stop flying while flying / Stand up
+while seated full width. Tabbed window tabs read Camera/Movement.
+The v65 move now opens Firestorm's full camera floater, not the
+small camera window (compact/small stays a Preferences choice).
+DREAMZ styling kept. Test: View opens the named camera pad, Move
+opens the named movement pad; hold forward/turn/up buttons; fly
+then Stop flying; sit then Stand up from the pad.
+
+### .18 Easy Photo camera (one-click 4K, DOF, windlight)
+
+Kela: "I just want the camera to be easy to use but really high
+quality, like when it comes to taking pictures." The Photo window
+now opens with Easy Photo at the top (both styles, it is the shared
+settings column): "Easy 4K -- take it now" sets 4K PNG to disk,
+photo quality on, interface/HUDs out, depth of field off, and takes
+the photo in the same click (first time only it sets up and lets
+the one-time photo-quality warning show, never shooting past it).
+Portrait (4:5, depth of field f/2.8 click-to-focus, look at
+camera), Selfie (1:1, f/4, look at camera + turn to camera) and
+Golden hour (portrait setup + sunset windlight) are one-tap chips;
+under them the windlight sky time (Current/Sunrise/Midday/Sunset/
+Midnight) is one tap, greyed when the environment is locked. All
+the detailed sections stay below unchanged. Test: open Photo,
+Easy Photo is first; tap Easy 4K and a 4K photo saves; Portrait
+blurs the background; sky-time chips change the light.
+
+### .18 Clock: SLT, Central and Eastern only
+
+Kela: the top bar time should show SLT, then Central, then Eastern
+-- only those three -- so people know what time it is in their zone.
+The clock now reads e.g. "6:18 AM SLT · 8:18 AM Central · 9:18 AM
+Eastern" in both bar styles (classic and islands), all derived from
+the grid-corrected instant with each zone's own daylight saving
+(America/Chicago, America/New_York; Central is SLT +2 h and Eastern
+SLT +3 h all year). The system-island tooltip and the clock hover
+list the same three. Clicking the clock still switches the zone the
+chat and search times follow (SLT or local); seconds and 12/24-hour
+settings apply to all three. Test: top bar shows the three times
+side by side, Central two hours ahead of SLT, Eastern three; hover
+lists SLT/Central/Eastern.
+
+### .18 No crash in crowded regions (auto quality + GPU recovery)
+
+Kela: crashed last night in a crowded Second Life region, "I don't
+want any problems with crashing" -- it may have been the crowd.
+Continuous autotune is now on by default (fresh profiles, and
+existing profiles once at settings v67): a 30 fps floor, avatars
+past 64 m drawn as impostors first, then avatars in full and draw
+distance lowered a step at a time, all given back when the region
+quiets so quiet places keep the full Vivid/Deluxe look; her own
+values are never overwritten in the settings file. The same move
+turns GPU-loss recovery back on and sizes the texture budget from
+the card again, so a crowd cannot push video memory past budget.
+A GPU device loss now always recovers in place (session and world
+kept): the first loss as it was, the second and every later loss
+within minutes at the safe Potato level with her settings kept
+aside to restore -- a loss no longer closes the viewer on the
+third strike; only a renderer that cannot be made again at all
+does. Turning autotune/recovery off afterwards stays. Test: go
+to the crowded place that crashed -- frames hold near 30, far
+avatars go impostor and draw distance steps down instead of a
+crash, then quality comes back in a quiet region; Performance
+window shows autotune running continuous.
+- Windlights + Realistic HD (.18, Kela: "I like the wind lights from Firestorm. Can we incorporate like all the different wind lights from Aurora and from Firestorm... super realistic... high definition... 8K 4K... extremely real like GTA 6"): Firestorm's whole Windlight set was already built into the executable but only used as a day-import fallback, so none of it was pickable. Now all 768 skies, 58 waters and 18 days are listed (searchable) in the Environment selector and the photo Light list, after her own inventory settings, beside Aurora's Sunrise/Midday/Midday Legacy/Sunset/Midnight and four DREAMZ skies (Realistic Midday, Golden Hour, Blue Hour, Midnight Diamond). Built-ins carry stable synthetic ids and convert from the archive locally -- picking, saving for next login, parcel saves and photo light all work without a grid fetch. New graphics level "DREAMZ Realistic HD" beside Deluxe (RT) and DREAMZ Vivid in Preferences > Graphics: 320 m draw, LOD 4, 32 avatars at no complexity limit, 8192 particles, ultra shadows/water/mirrors, GTAO Ultra, traced shadows/indirect/reflections, SSR, whole scene in probes, 16x anisotropy, 2048 textures, natural filmic grade with subtler bloom -- rendered at native resolution (render scale 100%, auto-scale off, SMAA instead of FSR upscaling) so a 4K/8K screen shows true detail. Heaviest level, her tap, same ray-tracing warning/greying as Deluxe/Vivid; aliases realistic/hd/4k/8k. Test: Environment sky/water/day lists -- search a Firestorm name (e.g. Atmos, Pink, Default), pick a sky, a water and a day, relog and it is still on; photo Light picks one too. Preferences > Graphics > DREAMZ Realistic HD vs Vivid vs Deluxe (RT) in a pretty place.
+- Idle that visibly moves (.18, Kela: "the idol [idle] it doesn't move like how I wanted it to"): the static away pose was playing over the idle stand variants, so the avatar looked frozen, and the camera orbit was easy to miss. With AFK idle on, the away pose no longer plays (the AWAY flag and away autoresponse still say away), stand poses shift every 3.5-7 s -- never the plain stand, never the same pose twice (AO stands still cycle on their own when the AO is on; seated, the camera still moves) -- and the camera does a GTA-style cinematic shot: a full orbit in about eleven seconds with a speed swell, a pitch bob and a slow dolly breathing in and out, all bounded so a long AFK never drifts. Any input stops it as before. Test: leave it 3 minutes standing -- camera circles and dollies, avatar keeps shifting pose; touch a key and it is hers again.
+
+### .18 Customizable skins: tab colours, Firestorm Style + MySpace skins
+
+Kela: tabs should be a different colour, skins like Firestorm's,
+MySpace themes with her own background, really customizable --
+people modify the colour, all skins available. Preferences >
+Appearance > Skin now lists every skin in one place: Signature,
+For Her, For Him, Firestorm Style (Classic Dark, Vintage Grey,
+Starlight, Sunset Glow, Ocean Deep, Forest Night -- familiar
+classic looks as DREAMZ colour presets, no Firestorm assets) and
+MySpace (Pink Glitter, Gold Luxe, Purple Haze, Mint Fresh, Red
+Carpet -- same names/colours as the profile themes, so the viewer
+matches the profile background). Every skin carries its own tab
+colour: the active tab's underline/lit face (and count tabs) wear
+it, different from the accent, previewed as a stripe on the skin
+card. A new Tab color picker beside Accent/Window background/Text
+modifies any skin's tabs; accent/background/text pickers modify
+the rest, live, persisted, readability-guarded. A note points to
+the profile for the MySpace background and own texture on every
+profile tab. Test: Appearance > Skin, tap Classic Dark then Pink
+Glitter -- whole viewer and tab colour change; pick a Tab color
+-- only tabs change; reset all returns to Royal.
+
+### .18 Performance for everyone (non-gaming laptops, FSR, dynamic quality)
+
+Kela: "keep it to where it doesn't run slow... work for people who
+don't have gaming laptops... but they get the good quality
+connection and all that." Potato/Low/Medium now upscale with FSR
+(Performance/Balanced/Quality, RCAS 80) instead of drawing every
+pixel with no/FXAA anti-aliasing, so the picture stays sharp at a
+fraction of the GPU cost; an integrated GPU or small dedicated
+card starts a new profile on Low (Mac keeps its MidHigh Medium),
+and settings v68 moves a profile still exactly on Potato/Low/
+Medium to that level of now (customized profiles kept).
+Continuous autotune (v67, 30 fps floor) gains dynamic resolution
+as its last lever: once avatars or draw distance reach their
+floor and frames are still slow, resolution steps down one FSR
+mode (to Performance at most, never Ultra) or one render-scale
+step (100/85/67/50), held apart from the user's values like the
+other levers -- the saved file and the graphics level shown keep
+the user's, stopping gives them back -- and steps back up when
+the other levers are fully the user's again and there is room.
+Test: on a modest laptop pick Low/Medium -- FSR on, picture
+sharp, smoother than native; in a crowded region watch quality
+ease down (impostors, distance, then resolution) instead of
+slideshow/crash, and come back in a quiet place; Preferences >
+Graphics still shows your level, not Custom, while it eases.
+
+### .18 Vivid toned down + silent memory guard, no memory-full popup
+
+Kela: Vivid was "super super high glow", blurry and too bright,
+and a notification said her memory was too full while using the
+viewer; then: remove the "video memory full, world cannot be
+drawn" popup/protection, keep drawing when clicked to another
+tab, ease silently, never stop. Vivid now: bloom 0.65 -> 0.25,
+exposure 1.15 -> 1.05, tone mix 0.85 -> 0.75, sun rays
+0.5 -> 0.25, screen indirect 2.0 -> 1.0, firmer shadow edges,
+CAS sharpen 0.6 -> 0.75 and FSR sharpening 80 -> 95, so the
+Aelo-like colour stays but the picture is sharp, not washed.
+Settings v69 moves a profile still on the exact former Vivid
+grade to the toned one once (hand-chosen values stay) and turns
+the background pauses off once more. Memory guard: the texture
+target now keeps 768 MB / 25% of the driver budget in reserve
+(was 512 MB / 20%) and pressure eases to 80% of target, so
+textures lower silently before video memory is ever full. The
+"video memory is full" notice and window title are gone, and
+memory no longer pauses the 3D drawing in any window state --
+clicked away to another tab included; quality eases, the world
+keeps drawing. Honest limit: if another program truly takes
+every byte, render targets still cannot be made until room
+frees; the interface stays usable and the world returns on its
+own, with no popup. Test: Preferences > Graphics > DREAMZ Vivid
+-- bright colour, no blur glow; crowded place + click to
+browser/other tab -- world keeps moving, no memory popup/title,
+textures may soften then sharpen again.
+
+### .18 Conversations: Firestorm tabs, iMessage bubbles
+
+Kela: "I hate how you gotta click through the side for the
+conversation part... I like the Firestorm build when it comes to
+conversation where you could just click stuff, it's easier. I love
+how it looks like iMessage." The default DREAMZ style no longer
+uses Aurora's side column/workspace: conversations are Firestorm's
+easy click tabs (Nearby, Contacts, then one tab per conversation,
+unread flashing, right-click menu, drag to reorder/pop out), pinned
+people stand first in the tabs, and the pane keeps the iMessage
+bubbles, delivered/read marks and typing bubble. Aurora/Compact
+workspace styles remain a Preferences choice. Test: open
+Conversations -- tabs to click, no side column to click through;
+click a person, bubbles look iMessage; pin someone (right click)
+and their tab stands first.
+
+### .18 DREAMZ cute fonts + Small/Medium/Large message size
+
+Kela: "more cuter fonts... create some fonts only that will be used
+on my viewer... six different fonts, some cursive, some bold...
+small, medium, large" for messages. Six DREAMZ-exclusive cute fonts
+in Preferences > Appearance > Font, under the classic four: DREAMZ
+Script and DREAMZ Cursive (cursive), DREAMZ Rounded, DREAMZ Bubble,
+DREAMZ Bold and DREAMZ Handwritten -- OFL faces (Dancing Script,
+Great Vibes, Quicksand, Baloo 2, Poppins, Caveat; licenses in
+assets/fonts) bundled under DREAMZ names, applying to messages and
+the whole interface, with the embedded Noto fallback behind them so
+scripts they lack never show as squares. Preferences > Chat gains
+one-tap Small / Medium / Large message size above the existing
+chat text-size slider, which still fine-tunes. Test: Appearance >
+Font, tap each cute font -- messages and menus wear it, preview
+updates; Chat > Message size Small/Medium/Large -- bubbles and
+nearby chat resize at once.
+
+### .18 Money: Apple Pay / Cash App style, black tap-to-pay card
+
+Kela: money requests, purchases and receiving money should look
+like Apple Pay / Cash App -- a cute black card, tap to pay with
+the cool effect, requests in messages with a Pay button. The
+black DREAMZ card (crown, diamond sparkles, electric blue) is
+now the default way to pay a resident, a group, an object/vendor
+and a purchase (Buy original/copy/contents): hold the card on
+the reader until its four lights are on, or tap Pay/Buy and it
+holds for you; letting go early cancels. Settings v70 turns it
+on once for existing profiles and keeps payment confirmations
+on -- nothing ever pays by itself, and the confirmation above
+the threshold still asks. The Pay window has a Pay | Request
+toggle: Request sends an ordinary IM ("💎 Money request ·
+L$500 · note", readable in every viewer) that shows in messages
+as a request card -- amount big, note, Pay button opening the
+Pay window prefilled for the tap-to-pay hold. Received and sent
+payments show in messages Cash App style: amount big, Received
+or Sent with a check, then the note. Honest limits: the Legacy
+(Firestorm) pay window keeps its plain buttons, and a request
+to someone on another viewer arrives as the plain text line.
+Test: Pay someone -- black card, hold to pay, let go early =
+nothing paid; Pay window > Request > amount -- they get the
+card in messages, Pay opens prefilled; buy something -- tap
+the card; receive L$ -- big amount Received card in messages.
+
+### .18 Light / dark mode
+
+Kela: "add light mode and dark mode... if they want it to be dark
+mode or light mode in world." Preferences > Appearance > Skin now
+opens with a Light / dark mode group: Light mode toggle, off by
+default (DREAMZ glossy black dark mode stays). On: the whole
+in-world interface goes light -- ice-white panels/bars/fields, dark
+navy text, DREAMZ electric-blue accents darkened to read on light --
+and applies right away, no restart. Her chosen accent and tab
+colours stay on top of the light surfaces; a chosen dark
+surface/text colour is held while light mode is on so the toggle
+always wins, and comes back when it is turned off. High contrast
+(Accessibility) still replaces both. Test: Preferences >
+Appearance > Skin > Light mode on -- windows, bars, chat and menus
+light with dark readable text; toggle off -- back to black/blue
+dark; pick a pink accent, light mode on -- pink on light.
+
+### .18 Discord-style profile effects (avatar frame + nameplate)
+
+Kela: "kind of how Discord has... your profile like have those
+special effects and stuff and you can make your name look pretty
+cool." On top of the MySpace theme/background/animation: an
+**Avatar frame** decoration worn around the round profile picture
+(Diamond ring, Crown, Roses, Butterflies, Flames, Neon glow,
+Hearts, Stars, or None -- animated in the theme colours, crown
+sits on top, butterflies orbit, flames flicker) and a **Name
+effect** nameplate on the display name (Gradient letters, Glow,
+Neon plate, Rainbow, Outline, or None). Both are picked in the
+own-profile edit card ("Avatar frame:" / "Name effect:" rows,
+live preview strip shows a mini avatar wearing the frame) and
+travel in the same About marker (frame= / namefx=), so every
+DREAMZ user sees them and other viewers just see the marker line.
+Themed profiles wear the diamond ring + gradient name by default,
+so the effect shows at once without re-picking; frame=none /
+namefx=none turns each off and stays off. Reduce animations
+freezes a still lit frame. Test: own profile > Edit -- tap Crown
+frame + Neon plate, preview shows them, Save; reopen profile --
+crown on the picture, name on a glowing plate; tap None/None --
+plain again. Open someone else's themed DREAMZ profile -- their
+frame/name effect show too.
+
+### .18 Record: clear-screen video + pictures, save MP4
+
+Kela: "add a setting directly on Second Life where we can record
+and take pictures, but whenever you record it removes your HUDs
+and all of that, so you have a clear screen to record on, and save
+it to your computer... record videos, it'll detach everything on
+your screen and only show the stuff you're recording." New simple
+Record: toolbar Record button (Customize > Creation if not on her
+bar) or Ctrl+Shift+R starts/stops. While recording the screen is
+clear -- world alone, no bars, windows, name tags or HUDs (hidden,
+not detached: everything comes back on stop; a HUD locked by RLVa
+still shows) -- with one small pill at the top (time + Stop, not in
+the film). The film is always MP4 (H.264, whole view, Director's
+fps/quality/sound choices) saved to Videos > DREAMZ Viewer, with a
+chat notice naming the file and folder when it finishes. It reuses
+the Director's live-film engine, so no Director window or camera
+track is needed and closing the Director no longer stops it.
+Pictures: the photo button already saves without HUDs by default
+(photo HUDs switch off) and without the interface. Honest limits:
+MP4 encoding needs ffmpeg (found on the computer, chosen, or the
+Director Recording section's pack download) -- the viewer ships no
+encoder; pressing Record without it opens the Director with a
+notice instead of silently failing. Chat/windows are unavailable
+while the clear screen records (stop to use them); movement and
+camera keys still work. Test: Ctrl+Shift+R -- screen clears except
+the pill, HUDs gone; move around; Stop -- interface and HUDs back,
+notice names the MP4 in Videos > DREAMZ Viewer; play it -- world
+only, no pill/HUDs.
+
+### .18 Conversations: iPhone phone, Contacts friend list, sounds
+
+Kela: conversations like a phone -- "it'll look like an iPhone...
+show your contacts... click through it and contact people
+directly"; Contacts is the friend list exactly in iPhone Messages
+style; the iMessage sound for conversations, other notifications
+silent, groups behind the badge, conversations and teleports pop
+up visibly. The default DREAMZ style now draws the Conversations
+window as an iPhone (black glass handset, Dynamic Island, status
+bar with SLT time, home indicator): a Messages list first --
+search, pinned people across the top, Nearby, Contacts, every open
+conversation with picture, last message and unread badge, then
+every friend as a contact row -- and tapping a person opens their
+iMessage thread inside the phone with a back chevron to the list.
+Contacts opens the friend list exactly, iPhone-style (online
+first, tap to message). A private conversation pops up visibly
+with the iMessage sound; teleports keep popping at the top right;
+group notices/messages and all other notifications are silent
+behind the flashing badge. Test: open Conversations -- an iPhone
+with your people; tap a friend, bubbles + back chevron; Contacts
+-- friend list, tap to message; a friend IMs you -- pop-up +
+iMessage sound; a group notice -- badge only, no sound/pop-up;
+teleport offer -- top right.
+
+### .18 Read at <time> (honest receipt, no fake read)
+
+Kela: "I like how it tells you when somebody reads the message,
+but is there a way that we can have it to where it says read at
+and the time that they opened up the message?" Under her last
+sent bubble in a private conversation it now says
+"✓✓ Read at 8:42 PM" (the conversation's own clock,
+beside the bubble's time) instead of plain "Read". Honest limit:
+Second Life sends no read receipt, so the time is when they
+first proved they saw it -- they started typing in the
+conversation or replied -- which is the closest true answer to
+when they opened it. Someone who only reads and never types or
+replies stays on "✓ Delivered"; it is never faked. The
+first proof after a message is kept, so typing again later does
+not move the time, and a newer message of hers starts again at
+Delivered until the next typing/reply. Test: send a friend an
+IM -- "✓ Delivered"; they start typing or reply --
+"✓✓ Read at <that time>", and it stays that time;
+send another -- back to Delivered until they type/reply again.
+
+### .18 GTA-style walking (optional toggle, off by default)
+
+Kela: "when there's movement and stuff, is there a way we can make
+it kind of like GTA, like when they're walking" -- then clarified:
+optional Preferences toggle, off by default, not the main movement.
+New toggle Preferences > Aurora > Movement > "GTA-style walking"
+(camera.gta_walking, default off; the bulk Aurora look never turns
+it on, the Legacy look turns it off). Off, movement and camera are
+exactly as before (Firestorm setup). On, ground movement only: the
+avatar answers the key at once (rides on the own-motion prediction)
+but eases into a walk/run over a few tenths of a second (longer
+critically damped glide, own_motion::GTA_GLIDE_TIME) and settles to
+a stand gently on release (gentler ease-out, never overshooting
+where the simulator stops it); the third-person camera trails
+behind the travel (more at a run, capped 0.65 m), looks a little
+ahead of where she is heading (capped 0.55 m), and swings behind a
+turn gradually (relative smoothing floor while moving). Flight and
+seats keep their own motion. Honest limit: only what is drawn
+changes -- the keys/flags sent to the simulator and the speed the
+region moves her are unchanged, so other people see the normal
+walk; the smooth acceleration and camera follow are on her screen.
+Test: Preferences > Aurora > Movement > GTA-style walking on --
+hold W: she eases up to walking speed, camera trails and looks
+ahead; turn with A/D: camera swings behind gradually; release:
+she settles to a stop over a few steps, camera eases back. Toggle
+off -- movement/camera exactly as before. Fly and sit with it on --
+unchanged.
+
+### .18 Radar open + sim join/leave in local chat
+
+Kela: "i want it to have a open for radar, and when people join
+the sim/location it lets you know in local" -- then "who joins
+OR leaves sim". Radar now has its own labeled button on the
+toolbar, right beside People (the default bar; arranged bars get
+it once next to People/Friends, and removing it stays removed;
+it is also in Customize). Tapping Radar opens People on its
+Nearby (radar) tab -- everyone in the sim with distances -- and
+tapping it again closes it. When somebody joins or leaves the
+sim, a line now shows in nearby (local) chat by default, e.g.
+"<name> joined the sim (42.00 m)." / "<name> left the sim.",
+with the name a link to their profile. Existing profiles get
+this turned on once (settings v71, reported to nearby chat, not
+toast pop-ups); the radar options (People > Nearby > Radar
+options > Joining the sim / Leaving the sim, Report to) turn it
+off or move it to notifications, and that choice stays. Honest
+limit: it reports who the radar sweep sees enter/leave the
+region (about once a second), so a very brief visit between
+sweeps, or someone the region has not told us about yet, can be
+missed or a moment late. Test: tap Radar on the toolbar --
+Nearby list opens; have someone teleport in -- local chat says
+they joined the sim with the distance; they teleport out --
+local chat says they left the sim.

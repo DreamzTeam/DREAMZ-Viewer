@@ -889,7 +889,13 @@ fn preview(world: &World, scope: NameScope, line: &crate::world::ChatLine, named
 
 /// What an entry says under its name, by priority: a call, someone typing,
 /// a status that is not online (residents), the last message.
-fn sub_line(p: &Palette, world: &World, id: Uuid, kind: Kind, status: presence::Status) -> (String, Option<(&'static str, Color32)>) {
+pub(super) fn sub_line(
+    p: &Palette,
+    world: &World,
+    id: Uuid,
+    kind: Kind,
+    status: presence::Status,
+) -> (String, Option<(&'static str, Color32)>) {
     if let Some(invite) = world.calls.invite_for(&id) {
         let text = if invite.invite.p2p {
             aurora_i18n::tr!("ui-chat-sub-calls-you")

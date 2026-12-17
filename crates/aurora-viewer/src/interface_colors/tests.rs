@@ -40,6 +40,7 @@ fn colors(p: &Palette) -> Vec<(&'static str, Color32)> {
         ("marks.indigo_light", p.marks.indigo_light),
         ("marks.navy", p.marks.navy),
         ("on_accent", p.on_accent),
+        ("tab", p.tab),
     ]
 }
 
@@ -165,6 +166,7 @@ fn the_skin_bases_give_back_the_skin() {
         accent: some(s.violet),
         surface: some(s.panel),
         text: some(s.ink),
+        tab: some(s.tab),
     };
     let (p, adjusted) = derive(s, &all);
     assert_same(&p, &s);
@@ -221,7 +223,17 @@ fn an_accent_moves_its_family_only() {
     assert!(luminance(p.violet_pale) > luminance(p.violet_light));
     assert!(luminance(p.indigo) < luminance(p.violet));
     for (name, c) in colors(&p) {
-        if !["violet", "indigo", "violet_light", "violet_pale", "indigo_light", "on_accent"].contains(&name) {
+        if ![
+            "violet",
+            "indigo",
+            "violet_light",
+            "violet_pale",
+            "indigo_light",
+            "on_accent",
+            "tab",
+        ]
+        .contains(&name)
+        {
             assert_eq!(
                 c,
                 colors(&s).into_iter().find(|(n, _)| *n == name).map(|(_, c)| c).unwrap_or_default(),
@@ -242,6 +254,7 @@ fn a_tinted_theme_tints_its_surfaces_and_texts() {
             accent: rgba("#EC4899"),
             surface: rgba("#3A2433"),
             text: rgba("#FCE7F3"),
+            ..Default::default()
         },
     );
     assert_eq!(adjusted, Adjusted::default());
@@ -413,4 +426,44 @@ fn chat_colours_move_onto_a_light_background() {
         assert!(contrast(moved, ground) >= TEXT, "{c} → {moved:?}");
     }
     assert_eq!(readable(hex("#5EEAD4"), skin().panel, TEXT), hex("#5EEAD4"));
+}
+
+/// Tabs wear their own colour: a chosen tab colour differs from the
+/// accent and still reads on the panel; unchosen, tabs follow the accent.
+/// Every shipped skin names a tab colour of its own (except the default
+/// Royal, whose tabs are the brand accent).
+#[test]
+fn tabs_have_their_own_colour() {
+    let s = skin();
+    let (p, _) = derive(
+        s,
+        &InterfaceColors {
+            accent: rgba("#0091FF"),
+            tab: rgba("#FF5CB8"),
+            ..Default::default()
+        },
+    );
+    assert_eq!(p.tab, hex("#FF5CB8"));
+    assert_ne!(p.tab, p.violet);
+    assert!(contrast(p.tab, p.panel) >= UI);
+    let (p, _) = derive(
+        s,
+        &InterfaceColors {
+            accent: rgba("#14B8A6"),
+            ..Default::default()
+        },
+    );
+    assert_eq!(p.tab, p.violet, "no tab colour chosen: tabs follow the accent");
+    for theme in DREAMZ_THEMES {
+        if theme.id != "royal" {
+            assert!(theme.colors.tab.is_some(), "{} has no tab colour", theme.name);
+        }
+        let (p, _) = derive(s, &theme.colors);
+        assert!(contrast(p.tab, p.panel) >= UI - 0.05, "{} tab reads", theme.name);
+        assert!(contrast(p.ink, p.panel) >= TEXT - 0.05, "{} text reads", theme.name);
+    }
+    let groups: Vec<&str> = DREAMZ_THEMES.iter().map(|t| t.group).collect();
+    for group in ["Signature", "For Her", "For Him", "Firestorm Style", "MySpace"] {
+        assert!(groups.contains(&group), "skin group {group} is offered");
+    }
 }

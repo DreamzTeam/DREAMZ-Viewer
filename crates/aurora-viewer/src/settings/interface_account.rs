@@ -32,6 +32,12 @@ pub(crate) struct Account {
     /// The bars' base: the Legacy bars, or the Aurora islands.
     #[serde(default)]
     classic_bars: bool,
+    /// DREAMZ .18: this account has had the one-time Firestorm-simple
+    /// layout move (classic bars). Files written before it lack the
+    /// marker, so their account moves to classic bars once at login;
+    /// a later choice of islands is saved with the marker and stays.
+    #[serde(default)]
+    dreamz_simple_layout: bool,
     /// The bug report button follows the bars (`profile::apply`).
     #[serde(default)]
     show_bug_report: bool,
@@ -47,6 +53,7 @@ impl Account {
     fn current(s: &Settings) -> Option<Self> {
         Some(Account {
             classic_bars: s.classic_bars,
+            dreamz_simple_layout: true,
             show_bug_report: s.show_bug_report,
             toolbar: s.toolbar.clone()?,
             selection: s.toolbar_selection.clone(),
@@ -56,7 +63,8 @@ impl Account {
 
     /// The settings hold these very values: nothing to copy nor to write.
     fn held(&self, s: &Settings) -> bool {
-        self.classic_bars == s.classic_bars
+        self.dreamz_simple_layout
+            && self.classic_bars == s.classic_bars
             && self.show_bug_report == s.show_bug_report
             && s.toolbar.as_ref() == Some(&self.toolbar)
             && self.selection == s.toolbar_selection
@@ -64,7 +72,8 @@ impl Account {
     }
 
     fn apply(self, s: &mut Settings) {
-        s.classic_bars = self.classic_bars;
+        // DREAMZ .18 one-time simple-layout move (see the field)
+        s.classic_bars = self.classic_bars || !self.dreamz_simple_layout;
         s.show_bug_report = self.show_bug_report;
         s.toolbar = Some(self.toolbar);
         s.toolbar_selection = self.selection;

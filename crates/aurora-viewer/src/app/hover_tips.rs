@@ -48,8 +48,6 @@ pub(crate) struct HoverTipsState {
 enum Quick {
     /// A pill button was clicked.
     Action(CtxAction),
-    /// The small pill is up for furniture: no big hover bubble beside it.
-    FurniturePill,
     /// No pill (or a pill the bubble may still accompany, e.g. a vendor).
     None,
 }
@@ -76,15 +74,6 @@ impl App {
         if shown && settings.quick_actions && !(settings.enabled && !legacy && settings.form == HoverTipForm::Card) {
             match self.draw_quick_actions(ctx, p, &settings) {
                 Quick::Action(action) => return Some(action),
-                // Kela: hovering furniture showed the small Sit pill AND a
-                // huge box saying Touch. The pill is the whole hover for
-                // furniture (the corner readout may still show).
-                Quick::FurniturePill if legacy || settings.form != HoverTipForm::Readout => {
-                    self.hover_tips.timing.hide();
-                    self.hover_tips.rect = None;
-                    self.hover_tips.last = None;
-                    return None;
-                }
                 _ => {}
             }
         }
@@ -216,8 +205,6 @@ impl App {
         Some(match action {
             TipAction::Buy(id) => CtxAction::Buy(id),
             TipAction::Pay(id) => CtxAction::Pay(id),
-            TipAction::Touch(local_id) | TipAction::Menu(local_id) => CtxAction::Touch(local_id),
-            TipAction::Sit(id, point) => self.sit_action(id, point),
             TipAction::Inspect(id) => CtxAction::Inspect(id),
             TipAction::Profile(id) => CtxAction::Profile(id),
             TipAction::Im(id) => CtxAction::Im(id),
@@ -227,21 +214,12 @@ impl App {
         })
     }
 
-    /// The CtxAction of a quick Sit: the offset a sit at `point` sends.
-    fn sit_action(&self, id: uuid::Uuid, point: Vec3) -> CtxAction {
-        let offset = self
-            .world
-            .objects
-            .index_of_uuid(&id)
-            .and_then(|idx| super::object_actions::object_sit_offset(&self.world, &self.camera, idx, point, None))
-            .unwrap_or(Vec3::ZERO);
-        CtxAction::Sit { target: id, offset }
-    }
-
-    /// DREAMZ quick actions: after a short rest on an interactive object, a
-    /// small pill (Buy L$…, Pay, Touch, Sit) by the pointer. One click on
-    /// Buy opens the usual confirmation — L$ is never paid automatically —
-    /// and a plain click on the object itself still touches its script.
+    /// DREAMZ quick actions: after a short rest on a vendor, a small
+    /// Aurora-styled pill (Buy L$… / Pay only) by the pointer. Hover
+    /// never says Touch or Sit (Kela, .18): Firestorm controls -- a
+    /// plain left click does the object's own action (touch/sit/buy/
+    /// pay), right click opens the styled pie/list menu. One click on
+    /// Buy opens the usual confirmation; L$ is never paid automatically.
     fn draw_quick_actions(&mut self, ctx: &egui::Context, p: &Palette, settings: &crate::settings::HoverTips) -> Quick {
         let Some(pointer) = ctx.input(|i| i.pointer.latest_pos()) else {
             return Quick::None;
@@ -320,14 +298,12 @@ impl App {
         };
         self.hover_tips.quick = Some((subject, point, anchor, Some(drawn.rect), since));
         let Some(action) = drawn.action else {
-            return if tip.sit_pointed { Quick::FurniturePill } else { Quick::None };
+            return Quick::None;
         };
         self.hover_tips.quick = None;
         Quick::Action(match action {
             TipAction::Buy(id) => CtxAction::Buy(id),
             TipAction::Pay(id) => CtxAction::Pay(id),
-            TipAction::Touch(local_id) | TipAction::Menu(local_id) => CtxAction::Touch(local_id),
-            TipAction::Sit(id, at) => self.sit_action(id, at),
             _ => return Quick::None,
         })
     }

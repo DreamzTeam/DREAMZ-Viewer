@@ -1048,10 +1048,7 @@ pub struct App {
     script_dialogs_were: usize,
     /// Last tracker beacon sound (FIRE-16969).
     beacon_sound_at: Option<Instant>,
-    /// Highest notification id already dinged for (DREAMZ notification
-    /// sound); None until the first look, so a login backlog is silent.
-    dreamz_notif_seen: Option<u64>,
-    /// Last notification ding, to coalesce a burst into one soft sound.
+    /// Last iMessage sound, to coalesce a burst into one soft ding.
     dreamz_ding_at: Option<Instant>,
     wind_sound: crate::scene::wind_sound::WindSound,
     /// Rain prototype: the rain's sound (scene/rain_sound.rs).
@@ -1922,6 +1919,17 @@ fn wanted_disable_glass(settings: &Settings) -> bool {
     settings.disable_glass
 }
 
+/// Whether the interface takes the light palette: the preferences', or
+/// in demo mode `AURORA_DEMO_LIGHT` (a capture's, never saved).
+fn wanted_light_mode(settings: &Settings) -> bool {
+    if std::env::var_os("AURORA_DEMO").is_some()
+        && let Some(on) = crate::light_mode::demo_override()
+    {
+        return on;
+    }
+    settings.light_mode
+}
+
 /// The sun's shadows for a launch: `AURORA_SHADOWS=<quality>`, then the
 /// soft shadows scenario, which shows them on at least at High, at the
 /// Preferences' softness. The switch follows the quality, as Preferences
@@ -2338,6 +2346,7 @@ impl App {
         crate::disable_glass::set(wanted_disable_glass(&settings));
         ui::toolbar::set_labels(settings.toolbar_labels);
         crate::interface_colors::set(wanted_interface_colors(&settings));
+        crate::light_mode::set(wanted_light_mode(&settings));
         ui::surface_opacity::set(wanted_opacity(&settings));
         ui::widgets::title_buttons::publish(&wanted_title_buttons(&settings));
         let skin = Skin::load(&egui_ctx, "aurora", text_scale(&settings));
@@ -2632,7 +2641,6 @@ impl App {
             media_filter_prompt: Default::default(),
             script_dialogs_were: 0,
             beacon_sound_at: None,
-            dreamz_notif_seen: None,
             dreamz_ding_at: None,
             wind_sound: Default::default(),
             rain_sound: Default::default(),
@@ -5841,14 +5849,24 @@ impl App {
                 self.begin_right_steer();
                 return;
             }
-            // once it orbits, the drag holds the cursor like the camera's
-            // other drags (LLToolCamera): hidden and locked, so it does not
-            // wander over the screen, and given back where the press began
-            self.hold_drag_cursor(self.right_gesture.start);
+            // DREAMZ .18 (Kela): Firestorm's right button does not orbit
+            // the camera -- a right click opens the pie menu, and holding
+            // it while the left button steers walks forward. The Aurora
+            // right-drag orbit is off unless Preferences turns it on;
+            // the photo free camera still looks around either way.
+            if self.camera.free().is_some() || self.settings.right_drag_orbits {
+                // once it orbits, the drag holds the cursor like the
+                // camera's other drags (LLToolCamera): hidden and locked,
+                // so it does not wander over the screen, and given back
+                // where the press began
+                self.hold_drag_cursor(self.right_gesture.start);
+            }
             match self.camera.free_mut() {
-                // the free camera looks around instead of orbiting
                 Some(free) => free.drag(dx, dy, s),
-                None => self.camera.orbit_drag(dx, dy, s, &mut self.world.agent),
+                None if self.settings.right_drag_orbits => {
+                    self.camera.orbit_drag(dx, dy, s, &mut self.world.agent);
+                }
+                None => {}
             }
         }
     }
@@ -6584,6 +6602,7 @@ impl App {
             Action::RefreshAttachments => self.refresh_attachments(),
             Action::PhotoWindow => self.photo_window_shortcut(),
             Action::PhotoToDisk => self.photo_to_disk(),
+            Action::RecordVideo => self.record_toggle(),
             Action::Phototools => ui::widgets::toggle_floater(&self.egui_ctx, ui::phototools::WINDOW, &mut self.panels.phototools),
             Action::EnvSunrise | Action::EnvMidday | Action::EnvSunset | Action::EnvMidnight | Action::EnvShared => {
                 self.env_shortcut(action)
@@ -6660,7 +6679,8 @@ impl App {
         self.left_down = true;
         self.world_mouse_walk_pending = false;
         self.own_plate_click = None;
-        if self.hud_drag_requested()
+        if !self.object_view
+            && self.hud_drag_requested()
             && self.huds_shown()
             && let Some(idx) = self.scene.hud_move_pick(&self.world, self.cursor_pos)
             && !(self.alt && self.world.hud_move_locked(idx))
@@ -6683,7 +6703,11 @@ impl App {
             && !(self.alt && self.world.hud_move_locked(idx))
         {
             self.media.build_mode = self.build.open;
-            if !self.alt && !self.ctrl && !self.build.open {
+            // DREAMZ: Object view is focus-only -- a click on a HUD while
+            // it is on never touches it (a touch script must not detach
+            // what she only meant to look at). Detach stays the explicit
+            // Detach menu entry.
+            if !self.object_view && !self.alt && !self.ctrl && !self.build.open {
                 // the page gets the held Shift, as on the release and on a
                 // world face (LLToolPie::handleMediaClick passes the mask)
                 let mods = aurora_media::Modifiers {
@@ -7385,13 +7409,13 @@ impl App {
         }
     }
 
-    /// The DREAMZ notification ding: a soft sound for a flashing
-    /// alert, different per kind (message / group / teleport), at
+    /// The DREAMZ iMessage sound: a soft ding for a private
+    /// conversation popping up, at
     /// Kela's volume. Coalesced so a burst dings once, and silent in
     /// do-not-disturb (the caller checks). Assets are the existing
     /// interface sounds (respecting her per-sound choices), forced
     /// past their Firestorm play flags -- the toggle here is hers.
-    fn dreamz_ding(&mut self, kind: u8) {
+    fn dreamz_ding(&mut self) {
         if !self.settings.dreamz_notification_sound {
             return;
         }
@@ -7399,11 +7423,9 @@ impl App {
         if self.dreamz_ding_at.is_some_and(|t| now.duration_since(t).as_secs_f32() < 1.5) {
             return;
         }
-        let sound = match kind {
-            2 => UiSound::Alert,                // teleport: the alert chime
-            1 => UiSound::GroupNotice,          // group notice / invite
-            _ => UiSound::NewIncomingImSession, // private message
-        };
+        // the iMessage sound, for a private conversation only:
+        // groups, teleports and every other notification are silent
+        let sound = UiSound::NewIncomingImSession;
         if let Some(id) = self.settings.audio.ui.resolve(sound, true) {
             self.dreamz_ding_at = Some(now);
             self.scene.sounds.want_kept(id);
@@ -7524,16 +7546,15 @@ impl App {
             self.chat_ui.button_flash.nearby_seen();
         }
         let now = self.egui_ctx.input(|i| i.time);
-        // DREAMZ notification ding waiting to play (0 message, 1 group,
-        // 2 teleport); played once below, after the world borrow ends
-        let mut ding: Option<u8> = None;
+        // DREAMZ iMessage sound waiting to play (private messages
+        // only); played once below, after the world borrow ends
+        let mut ding = false;
         for m in std::mem::take(&mut w.im_messages) {
             let front = in_front && ((self.panels.chat && self.chat_ui.selected == Some(m.session)) || in_sight.contains(&Some(m.session)));
-            if !dnd && self.settings.dreamz_notification_sound && !front {
-                // hear the flashing badge: private and group ding
-                // differently, every message (not only a new session)
-                let kind = if matches!(m.kind, crate::ui_sound::ImKind::Private) { 0 } else { 1 };
-                ding = Some(ding.map_or(kind, |d: u8| d.max(kind)));
+            if !dnd && self.settings.dreamz_notification_sound && !front && matches!(m.kind, crate::ui_sound::ImKind::Private) {
+                // the phone's iMessage sound, every private message;
+                // group messages stay silent behind the badge
+                ding = true;
             } else if !dnd && let Some(s) = ui.im_sound(m, front) {
                 w.ui_sounds.push(s);
             }
@@ -7615,32 +7636,11 @@ impl App {
         for s in std::mem::take(&mut self.world.ui_sounds) {
             self.play_ui_sound(s);
         }
-        // new listed notifications ding too: teleport offers and group
-        // notices/invites (messages already dinged above; script dialogs
-        // show themselves). First look only records the backlog.
-        {
-            let list = &self.world.notifications.list;
-            let newest = list.iter().map(|n| n.id).max();
-            if let Some(seen) = self.dreamz_notif_seen {
-                for n in list.iter().filter(|n| n.id > seen) {
-                    use crate::world::notifications::Kind;
-                    let kind = match n.kind {
-                        Kind::Teleport => Some(2),
-                        Kind::Group => Some(1),
-                        Kind::Alert | Kind::Friendship | Kind::Inventory | Kind::Call => Some(0),
-                        _ => None,
-                    };
-                    if let Some(kind) = kind {
-                        ding = Some(ding.map_or(kind, |d: u8| d.max(kind)));
-                    }
-                }
-            }
-            if newest.is_some() {
-                self.dreamz_notif_seen = newest;
-            }
-        }
-        if !dnd && let Some(kind) = ding {
-            self.dreamz_ding(kind);
+        // listed notifications (groups, teleports, alerts...) never
+        // ding: silent behind the badge, teleports pop at the top
+        // right where they are seen without a sound
+        if !dnd && ding {
+            self.dreamz_ding();
         }
         // others starting to type: a sound at the avatar (LLVOAvatar, SFX)
         let typing: Vec<uuid::Uuid> = std::mem::take(&mut self.world.typing_started);
@@ -10252,12 +10252,14 @@ impl App {
             shift: release.mods.shift,
             command: release.command,
         });
-        // DREAMZ: Object view is one-shot — once the focus click/drag is
-        // released it switches itself off, so the next click touches,
-        // edits and moves things normally again.
-        if self.object_view && !self.alt && self.mouse_mode == MouseMode::FocusOrbit {
-            self.object_view = false;
-        }
+        // DREAMZ: Object view stays on across focus clicks/drags until
+        // she toggles it off, presses Escape, moves, or closes Controls.
+        // It used to switch itself off after the first focus click, so
+        // the next click to zoom closer became a normal touch -- and a
+        // worn item whose script detaches on touch came off when she
+        // only meant to look at it. While Object view is on every world
+        // click only focuses the camera; detaching happens only from
+        // the explicit Detach menu entry.
         if self.mouse_mode == MouseMode::Steer && self.steer_by_right {
             // the right button steers (MMO-style buttons): the left one only
             // walked, its run ends
@@ -12807,14 +12809,8 @@ impl App {
             if self.auto_away && self.settings.autoresponse.afk_idle && !self.camera.mouselook() && self.camera.free().is_none() {
                 self.camera.idle_cinematic(dt, self.last_input.elapsed().as_secs_f32());
             }
-            // QuitAfterSecondsOfAFK: an ordinary quit (unsaved scripts still
-            // ask); asked once per time away
-            if self.world.away_too_long(Instant::now()) {
-                log::info!("quitting: away for longer than the setting");
-                self.world.status.away_since = None;
-                self.exit_prompt.request();
-                self.confirm_exit(ui::exit::Action::Quit);
-            }
+            // DREAMZ: being away/AFK never quits or logs anyone off,
+            // however long it lasts; the session stays logged in.
             self.world.tick_social();
             self.update_gestures();
             for cmd in self.world.take_social_commands() {
@@ -15824,15 +15820,18 @@ impl App {
             let high_contrast = wanted_high_contrast(&self.settings);
             let disable_glass = wanted_disable_glass(&self.settings);
             let interface_colors = wanted_interface_colors(&self.settings);
+            let light_mode = wanted_light_mode(&self.settings);
             if vision != crate::colorblind::current()
                 || high_contrast != crate::high_contrast::current()
                 || disable_glass != crate::disable_glass::current()
                 || interface_colors != crate::interface_colors::current()
+                || light_mode != crate::light_mode::current()
             {
                 crate::colorblind::set(vision);
                 crate::high_contrast::set(high_contrast);
                 crate::disable_glass::set(disable_glass);
                 crate::interface_colors::set(interface_colors);
+                crate::light_mode::set(light_mode);
                 self.palette = self.skin.theme.palette();
                 self.cursors.set_palette(&self.palette);
             }
@@ -19064,6 +19063,7 @@ impl App {
             BarAction::TeleportHistory => self.toggle_teleport_history(),
             BarAction::CreateLandmark => self.open_create_landmark(None),
             BarAction::PhotoToDisk => self.photo_to_disk(),
+            BarAction::RecordToggle => self.record_toggle(),
             BarAction::PhotoWindow => self.photo_window_shortcut(),
             BarAction::PhotoToggle => self.photo_window_toggle(),
             BarAction::PhotoRoll => self.photo_reel_show_newest(),
@@ -21076,6 +21076,18 @@ impl App {
                     a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
                     // (the windows outside the viewer's stay as they are)
                     crate::outside::keep(&ctx, &p, crate::outside::Kept::InterfaceOff);
+                    return a;
+                }
+                // the simple Record films: the world alone on a clear
+                // screen (no bars, windows or HUDs), one small pill to stop
+                if self.director.clear_record && self.director.recording.is_some() {
+                    if self.context_menu.take().is_some() || self.build.menu_selection {
+                        self.build.release_menu_selection(&self.world);
+                        self.flush_build();
+                    }
+                    self.clear_record_ui(&ctx, &p);
+                    a.exit = self.exit_prompt.show(&ctx, &p, self.in_world());
+                    crate::outside::keep(&ctx, &p, crate::outside::Kept::Director);
                     return a;
                 }
                 // the Director's track plays: the world alone, and the
@@ -30566,7 +30578,7 @@ mod tests {
         let now = Instant::now();
         let (front, minimized) = effective_window_state(false, true, false);
         assert!(background.update(now, front, minimized, true));
-        assert!(background.paused());
+        assert!(!background.paused(), "DREAMZ: memory never pauses drawing");
         let (front, minimized) = effective_window_state(false, true, true);
         assert!(!background.update(now + Duration::from_secs(120), front, minimized, true));
         assert!(!background.paused());
@@ -30726,7 +30738,7 @@ mod tests {
         let mut world = crate::world::World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         let mut open = false;
         let jane = uuid::Uuid::from_u128(0x2285);
-        let id = world.notifications.push_message(jane, jane, "Jane Doe", "hello", true);
+        let id = world.notifications.push_message(jane, jane, "Jane Doe", "hello", true, false);
         assert_eq!(open_notification_to_type(&ctx, &mut world, &mut open, id), Some(jane));
         assert!(open, "the Conversations window opens");
         assert!(world.social.focus_im_to_type, "the conversation's field takes the keyboard");

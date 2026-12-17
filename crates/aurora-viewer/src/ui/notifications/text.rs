@@ -353,6 +353,7 @@ mod tests {
                 if in_body { "Demo group" } else { "Jane Doe" },
                 if in_body { "Jane Doe: hello" } else { "hello" },
                 true,
+                in_body,
             );
             list.link_name(notification, "Jane Doe", NameTarget::Avatar(id));
             let pics = HashMap::new();
@@ -381,6 +382,7 @@ mod tests {
                             restart: None,
                             presence_at: Default::default(),
                             classic_bars: false,
+                            no_popups: false,
                             toast_gap: crate::settings::TOAST_GAP,
                         };
                         answer = person_card(ui, &p, &icons, &world, &mut env, &mut wanted, &list.list[0], false);

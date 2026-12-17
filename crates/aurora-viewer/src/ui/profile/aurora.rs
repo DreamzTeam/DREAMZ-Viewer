@@ -536,57 +536,192 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
 /// last, never interactive; animation honours Reduce animations through
 /// the login clock flag (still pretty frame, no repaints, when reduced).
 fn theme_background(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_texture: Option<&egui::TextureHandle>) {
+    // The MySpace page background: a full-window gradient in the
+    // theme colour with its pattern scattered over it, painted
+    // before the header/tabs/cards of EVERY tab (body() runs per
+    // tab), so Picks/Classifieds/First Life/Feed/Notes wear the
+    // same background as the Profile tab. Kela: "pink glitter but
+    // there's no pink or glitter, it's just pink outline... I want
+    // that background to be on every tab".
     let painter = ui.painter().with_clip_rect(rect);
+    let (accent, deep) = (style.theme.accent, style.theme.deep);
+    // diagonal gradient deep -> theme colour (darkened for text)
+    let mid = deep.lerp_to_gamma(accent, 0.45);
+    let mut mesh = egui::Mesh::default();
+    for (pos, col) in [
+        (rect.left_top(), mid),
+        (rect.right_top(), deep),
+        (rect.right_bottom(), deep.lerp_to_gamma(accent, 0.25)),
+        (rect.left_bottom(), deep),
+    ] {
+        mesh.colored_vertex(pos, col);
+    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    painter.add(egui::Shape::mesh(mesh));
     if style.background
         && let Some(tex) = own_texture
     {
-        // cover the window with her own texture, soft and translucent
-        // under the theme wash so text stays readable
-        let [tw, th] = tex.size();
-        let aspect = tw.max(1) as f32 / th.max(1) as f32;
-        let want = rect.width() / rect.height().max(1.0);
-        let uv = if aspect > want {
-            let u = want / aspect;
-            Rect::from_min_max(pos2(0.5 - u / 2.0, 0.0), pos2(0.5 + u / 2.0, 1.0))
-        } else {
-            let v = aspect / want;
-            Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0))
-        };
-        egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), rect.size()))
-            .uv(uv)
-            .tint(Color32::from_rgba_unmultiplied(255, 255, 255, 110))
-            .paint_at(ui, rect);
+        // her own texture covering the WHOLE window (not just a
+        // header band), under a theme veil so text stays readable
+        paint_cover(ui, rect, tex, 175);
+        painter.rect_filled(rect, 0.0, deep.gamma_multiply(0.45));
     }
-    // colour filter intensity: off / light (default) / full
-    let wash = style.theme.wash_color();
-    let alpha = style.wash_alpha();
-    if alpha > 0 {
-        painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(wash.r(), wash.g(), wash.b(), alpha));
+    theme_pattern(&painter, rect, style, 0.85);
+}
+
+/// `tex` covering `rect` (centre-cropped), at `alpha`.
+fn paint_cover(ui: &egui::Ui, rect: Rect, tex: &egui::TextureHandle, alpha: u8) {
+    let [tw, th] = tex.size();
+    let aspect = tw.max(1) as f32 / th.max(1) as f32;
+    let want = rect.width() / rect.height().max(1.0);
+    let uv = if aspect > want {
+        let u = want / aspect;
+        Rect::from_min_max(pos2(0.5 - u / 2.0, 0.0), pos2(0.5 + u / 2.0, 1.0))
+    } else {
+        let v = aspect / want;
+        Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0))
+    };
+    egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), rect.size()))
+        .uv(uv)
+        .tint(Color32::from_rgba_unmultiplied(255, 255, 255, alpha))
+        .paint_at(ui, rect);
+}
+
+/// The theme's pattern scattered over the whole rect: glitter
+/// crosses/dots, petals, diamonds, stars, bubbles, hearts, diagonal
+/// stripes or a grid, in the accent colours. Deterministic lanes,
+/// cheap shapes, no texture. Painted in the background AND (lighter)
+/// in the overlay, so it shows over the opaque cards too.
+fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, strength: f32) {
+    use dreamz::Pattern as P;
+    let (accent, accent2) = (style.theme.accent, style.theme.accent2);
+    match style.theme.pattern {
+        P::Stripes => {
+            let step = 46.0;
+            let mut x = rect.left() - rect.height();
+            while x < rect.right() {
+                painter.line_segment(
+                    [pos2(x, rect.bottom()), pos2(x + rect.height(), rect.top())],
+                    egui::Stroke::new(10.0, accent.gamma_multiply(0.16 * strength)),
+                );
+                x += step;
+            }
+        }
+        P::Grid => {
+            let step = 42.0;
+            let col = accent.gamma_multiply(0.20 * strength);
+            let mut x = rect.left() + step;
+            while x < rect.right() {
+                painter.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], egui::Stroke::new(1.2, col));
+                x += step;
+            }
+            let mut y = rect.top() + step;
+            while y < rect.bottom() {
+                painter.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], egui::Stroke::new(1.2, col));
+                y += step;
+            }
+        }
+        pattern => {
+            let count = match pattern {
+                P::Glitter => 150,
+                P::Stars => 70,
+                P::Bubbles => 46,
+                _ => 56,
+            };
+            for i in 0..count {
+                let c = pos2(rect.left() + lane(i, 11) * rect.width(), rect.top() + lane(i, 12) * rect.height());
+                let col = (if i % 3 == 0 { accent2 } else { accent }).gamma_multiply((0.35 + 0.5 * lane(i, 13)) * strength);
+                match pattern {
+                    P::Glitter => {
+                        let r = 2.5 + lane(i, 14) * 4.5;
+                        painter.line_segment([pos2(c.x - r, c.y), pos2(c.x + r, c.y)], egui::Stroke::new(1.3, col));
+                        painter.line_segment([pos2(c.x, c.y - r), pos2(c.x, c.y + r)], egui::Stroke::new(1.3, col));
+                        painter.circle_filled(c, 1.5, accent2.gamma_multiply(0.9 * strength));
+                    }
+                    P::Diamonds => {
+                        let r = 3.5 + lane(i, 14) * 4.5;
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(c.x, c.y - r),
+                                pos2(c.x + r * 0.75, c.y),
+                                pos2(c.x, c.y + r),
+                                pos2(c.x - r * 0.75, c.y),
+                            ],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    P::Stars => {
+                        let r = 3.0 + lane(i, 14) * 5.0;
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(c.x, c.y - r),
+                                pos2(c.x + r * 0.28, c.y - r * 0.28),
+                                pos2(c.x + r, c.y),
+                                pos2(c.x + r * 0.28, c.y + r * 0.28),
+                                pos2(c.x, c.y + r),
+                                pos2(c.x - r * 0.28, c.y + r * 0.28),
+                                pos2(c.x - r, c.y),
+                                pos2(c.x - r * 0.28, c.y - r * 0.28),
+                            ],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    P::Bubbles => {
+                        let r = 3.0 + lane(i, 14) * 9.0;
+                        painter.circle_stroke(c, r, egui::Stroke::new(1.3, col));
+                        painter.circle_filled(
+                            pos2(c.x - r * 0.35, c.y - r * 0.35),
+                            r * 0.18,
+                            accent2.gamma_multiply(0.8 * strength),
+                        );
+                    }
+                    P::Hearts => {
+                        let r = 3.5 + lane(i, 14) * 4.5;
+                        painter.circle_filled(pos2(c.x - r * 0.5, c.y - r * 0.3), r * 0.55, col);
+                        painter.circle_filled(pos2(c.x + r * 0.5, c.y - r * 0.3), r * 0.55, col);
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![pos2(c.x - r, c.y - r * 0.1), pos2(c.x + r, c.y - r * 0.1), pos2(c.x, c.y + r * 1.1)],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    _ => {
+                        // petals
+                        let r = 4.0 + lane(i, 14) * 5.0;
+                        let a = lane(i, 15) * 6.28;
+                        let (dx, dy) = (a.cos() * r, a.sin() * r * 0.55);
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(c.x - dx, c.y - dy),
+                                pos2(c.x - dy * 0.5, c.y + dx * 0.5),
+                                pos2(c.x + dx, c.y + dy),
+                                pos2(c.x + dy * 0.5, c.y - dx * 0.5),
+                            ],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                }
+            }
+        }
     }
 }
 
 fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_texture: Option<&egui::TextureHandle>) {
-    // The visible design layer. In .16 the wash/background painted
-    // only BEHIND the opaque window/cards at ~10/255, so themes,
-    // script and badge looked broken while the on-top animation
-    // worked. Paint the design here, translucent and mostly at the
-    // edges/header, so it reads as a cute profile without laying a
-    // heavy filter over the text (filter Off still shows frame,
-    // bands, badge and script; Light is the visible default).
+    // The design over the opaque cards/header/tabs, on every tab:
+    // her own texture across the whole window, the theme tint, and
+    // the pattern again (lighter), so the background is everywhere
+    // -- not a pink outline around a plain window. Translucent, so
+    // text stays readable; filter Off drops the tint only.
     let painter = ui.painter().with_clip_rect(rect);
     let (accent, accent2) = (style.theme.accent, style.theme.accent2);
     if style.background
         && let Some(tex) = own_texture
     {
-        // her texture across the header band + a soft foot band
-        for band in [
-            Rect::from_min_max(rect.min, pos2(rect.right(), (rect.top() + 190.0).min(rect.bottom()))),
-            Rect::from_min_max(pos2(rect.left(), (rect.bottom() - 54.0).max(rect.top())), rect.max),
-        ] {
-            egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), band.size()))
-                .tint(Color32::from_rgba_unmultiplied(255, 255, 255, style.background_alpha()))
-                .paint_at(ui, band);
-        }
+        paint_cover(ui, rect, tex, style.background_alpha());
     }
     let wash = style.theme.wash_color();
     if style.wash_alpha() > 0 {
@@ -596,16 +731,16 @@ fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_texture: 
             Color32::from_rgba_unmultiplied(wash.r(), wash.g(), wash.b(), style.wash_alpha()),
         );
     }
-    // accent bands top/bottom + side lines: the design you can see
+    theme_pattern(&painter, rect, style, 0.55);
+    // slim accent frame (the background is the design now)
     for (band, a) in [
-        (Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 10.0)), 0.95),
-        (Rect::from_min_max(pos2(rect.left(), rect.bottom() - 10.0), rect.max), 0.95),
-        (Rect::from_min_max(rect.min, pos2(rect.left() + 5.0, rect.bottom())), 0.8),
-        (Rect::from_min_max(pos2(rect.right() - 5.0, rect.top()), rect.max), 0.8),
+        (Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 6.0)), 0.95),
+        (Rect::from_min_max(pos2(rect.left(), rect.bottom() - 6.0), rect.max), 0.95),
+        (Rect::from_min_max(rect.min, pos2(rect.left() + 4.0, rect.bottom())), 0.8),
+        (Rect::from_min_max(pos2(rect.right() - 4.0, rect.top()), rect.max), 0.8),
     ] {
         painter.rect_filled(band, 0.0, accent.gamma_multiply(a));
     }
-    // corner diamonds
     for c in [
         pos2(rect.left() + 16.0, rect.top() + 16.0),
         pos2(rect.right() - 16.0, rect.top() + 16.0),
@@ -630,12 +765,6 @@ fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_texture: 
         rect.shrink(1.5),
         8.0,
         egui::Stroke::new(3.0, accent.gamma_multiply(glow)),
-        egui::StrokeKind::Inside,
-    );
-    painter.rect_stroke(
-        rect.shrink(6.0),
-        6.0,
-        egui::Stroke::new(1.0, accent2.gamma_multiply(0.7)),
         egui::StrokeKind::Inside,
     );
     dreamz_animation(&painter, rect, style, t);
@@ -944,7 +1073,17 @@ fn photo(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, rect: Rect, ring: f32
     let friend = world.social.friends.get(&id);
     let pic = env.pics.get(&id);
     let status = status_of(world, &id, own, profile, friend);
-    paint_photo(ui, p, rect, ring, pic, &display_name(world, w.scope, &id), status, w.editing);
+    paint_photo(
+        ui,
+        p,
+        rect,
+        ring,
+        pic,
+        &display_name(world, w.scope, &id),
+        status,
+        w.editing,
+        dreamz::parse(&w.about.text).as_ref(),
+    );
     let resp = ui.interact(rect, ui.scope_id().with(("profile-photo", id)), Sense::click());
     if own {
         ui.ctx()
@@ -1046,6 +1185,52 @@ fn photo_drop(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, rect: Rect) -> b
     consume
 }
 
+/// Discord-style nameplate: the display name dressed in the theme
+/// (gradient/rainbow letters, glow, a neon plate behind it, or an
+/// outlined plate), so the name itself looks pretty cool. Plain
+/// resident colour when there is no theme or the effect is None.
+fn nameplate_text(name: &str, font: FontId, style: Option<&dreamz::Style>, plain: Color32) -> egui::WidgetText {
+    use dreamz::NameFx as N;
+    let Some(st) = style else {
+        return RichText::new(name).font(font).color(plain).into();
+    };
+    let (accent, accent2, deep) = (st.theme.accent, st.theme.accent2, st.theme.deep);
+    match st.name_fx {
+        N::None => RichText::new(name).font(font).color(if st.script { accent2 } else { plain }).into(),
+        N::Glow => RichText::new(format!(" {name} "))
+            .font(font)
+            .color(accent2)
+            .background_color(accent.gamma_multiply(0.38))
+            .into(),
+        N::Plate => RichText::new(format!(" {name} "))
+            .font(font)
+            .color(Color32::WHITE)
+            .background_color(accent.gamma_multiply(0.85))
+            .into(),
+        N::Outline => RichText::new(format!(" {name} "))
+            .font(font)
+            .color(accent2)
+            .background_color(deep.gamma_multiply(0.9))
+            .into(),
+        N::Gradient | N::Rainbow => {
+            // letter-by-letter colour run, Discord gradient-name style
+            let chars: Vec<char> = name.chars().collect();
+            let n = chars.len().max(1) as f32;
+            let mut job = egui::text::LayoutJob::default();
+            for (i, ch) in chars.iter().enumerate() {
+                let f = i as f32 / n;
+                let col = if st.name_fx == N::Rainbow {
+                    egui::epaint::Hsva::new(f, 0.75, 1.0, 1.0).into()
+                } else {
+                    accent.lerp_to_gamma(accent2, f)
+                };
+                job.append(&ch.to_string(), 0.0, egui::TextFormat::simple(font.clone(), col));
+            }
+            job.into()
+        }
+    }
+}
+
 /// The name (with a staff member's tag), the names under it, the birth
 /// line and the badges; compact: the username and the age, no birth line.
 fn who_it_is(
@@ -1084,11 +1269,12 @@ fn who_it_is(
         let shown = ui.add(
             widgets::elided_label(
                 ui,
-                RichText::new(&name).font(name_font).color(match &style {
-                    // script name in the theme colour, so the design shows
-                    Some(st) if st.script => st.theme.accent2,
-                    _ => crate::ui::colors::resident_name(world, &id, p.ink),
-                }),
+                nameplate_text(
+                    &name,
+                    name_font,
+                    style.as_ref(),
+                    crate::ui::colors::resident_name(world, &id, p.ink),
+                ),
                 max,
             )
             .sense(Sense::click()),
@@ -1235,6 +1421,152 @@ fn banner_chip(ui: &egui::Ui, p: &Palette, banner: Rect, icon: &str, text: &str)
     widgets::paint_ink_left(ui.painter(), galley, pos2(rect.left() + 24.0, rect.center().y), ink);
 }
 
+/// Discord-style avatar decoration: an animated frame worn around
+/// the round profile picture, in the theme colours. Cheap shapes on
+/// the login clock; Reduce animations freezes a still lit frame.
+fn avatar_frame(ui: &egui::Ui, rect: Rect, style: &dreamz::Style) {
+    use dreamz::Frame as F;
+    if style.frame == F::None {
+        return;
+    }
+    let painter = ui.painter();
+    let (accent, accent2) = (style.theme.accent, style.theme.accent2);
+    let c = rect.center();
+    let r = rect.width() / 2.0;
+    let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
+    let pulse = 0.7 + 0.3 * (t * 2.0).sin();
+    // glowing ring every decoration stands on
+    painter.circle_stroke(c, r + 2.0, egui::Stroke::new(3.0, accent.gamma_multiply(pulse)));
+    painter.circle_stroke(c, r + 5.0, egui::Stroke::new(1.5, accent2.gamma_multiply(0.55 * pulse)));
+    let gem = |painter: &egui::Painter, at: Pos2, rad: f32, col: Color32| {
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(at.x, at.y - rad),
+                pos2(at.x + rad * 0.75, at.y),
+                pos2(at.x, at.y + rad),
+                pos2(at.x - rad * 0.75, at.y),
+            ],
+            col,
+            egui::Stroke::new(1.0, accent2.gamma_multiply(0.9)),
+        ));
+    };
+    let heart = |painter: &egui::Painter, at: Pos2, rad: f32, col: Color32| {
+        painter.circle_filled(pos2(at.x - rad * 0.5, at.y - rad * 0.3), rad * 0.55, col);
+        painter.circle_filled(pos2(at.x + rad * 0.5, at.y - rad * 0.3), rad * 0.55, col);
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(at.x - rad, at.y - rad * 0.1),
+                pos2(at.x + rad, at.y - rad * 0.1),
+                pos2(at.x, at.y + rad * 1.1),
+            ],
+            col,
+            egui::Stroke::NONE,
+        ));
+    };
+    match style.frame {
+        F::None | F::Neon => {}
+        F::Diamonds | F::Stars | F::Hearts | F::Roses => {
+            let n = 12u32;
+            for i in 0..n {
+                let a = i as f32 / n as f32 * std::f32::consts::TAU + t * 0.25;
+                let at = pos2(c.x + a.cos() * (r + 4.0), c.y + a.sin() * (r + 4.0));
+                let tw = 0.6 + 0.4 * (t * 3.0 + i as f32).sin();
+                let col = (if i % 2 == 0 { accent } else { accent2 }).gamma_multiply(tw);
+                let rad = (r * 0.11).clamp(4.0, 9.0);
+                match style.frame {
+                    F::Hearts => heart(painter, at, rad * 0.8, col),
+                    F::Roses => {
+                        for k in 0..5u32 {
+                            let pa = k as f32 / 5.0 * std::f32::consts::TAU + t * 0.4;
+                            painter.circle_filled(pos2(at.x + pa.cos() * rad * 0.55, at.y + pa.sin() * rad * 0.55), rad * 0.5, col);
+                        }
+                        painter.circle_filled(at, rad * 0.35, accent2.gamma_multiply(tw));
+                    }
+                    F::Stars => {
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(at.x, at.y - rad),
+                                pos2(at.x + rad * 0.28, at.y - rad * 0.28),
+                                pos2(at.x + rad, at.y),
+                                pos2(at.x + rad * 0.28, at.y + rad * 0.28),
+                                pos2(at.x, at.y + rad),
+                                pos2(at.x - rad * 0.28, at.y + rad * 0.28),
+                                pos2(at.x - rad, at.y),
+                                pos2(at.x - rad * 0.28, at.y - rad * 0.28),
+                            ],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    _ => gem(painter, at, rad, col),
+                }
+            }
+        }
+        F::Crown => {
+            // a jeweled crown sitting on top of the picture
+            let w = r * 0.95;
+            let base = c.y - r - 2.0;
+            let h = r * 0.42;
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    pos2(c.x - w / 2.0, base),
+                    pos2(c.x - w / 2.0, base - h * 0.55),
+                    pos2(c.x - w * 0.25, base - h * 0.25),
+                    pos2(c.x, base - h),
+                    pos2(c.x + w * 0.25, base - h * 0.25),
+                    pos2(c.x + w / 2.0, base - h * 0.55),
+                    pos2(c.x + w / 2.0, base),
+                ],
+                accent.gamma_multiply(0.95),
+                egui::Stroke::new(1.5, accent2),
+            ));
+            for dx in [-0.32f32, 0.0, 0.32] {
+                gem(painter, pos2(c.x + dx * w, base - h * 0.32), (r * 0.09).clamp(3.5, 8.0), accent2);
+            }
+        }
+        F::Butterflies => {
+            for i in 0..3u32 {
+                let a = t * 0.5 + i as f32 * std::f32::consts::TAU / 3.0;
+                let at = pos2(c.x + a.cos() * (r + 8.0), c.y + a.sin() * (r + 8.0));
+                let flap = 0.35 + 0.65 * (t * 9.0 + i as f32 * 2.0).sin().abs();
+                let (bw, bh) = (11.0 * flap, 8.0);
+                let col = (if i % 2 == 0 { accent } else { accent2 }).gamma_multiply(0.9);
+                for side in [-1.0f32, 1.0] {
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![
+                            at,
+                            pos2(at.x + side * bw, at.y - bh),
+                            pos2(at.x + side * bw * 0.9, at.y + bh * 0.4),
+                            pos2(at.x + side * bw * 0.45, at.y + bh),
+                        ],
+                        col,
+                        egui::Stroke::new(1.0, accent2.gamma_multiply(0.7)),
+                    ));
+                }
+                painter.line_segment([pos2(at.x, at.y - 5.0), pos2(at.x, at.y + 6.0)], egui::Stroke::new(2.0, accent2));
+            }
+        }
+        F::Flames => {
+            let n = 14u32;
+            for i in 0..n {
+                let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                let flick = 0.7 + 0.5 * (t * 6.0 + i as f32 * 1.7).sin().abs();
+                let inner = pos2(c.x + a.cos() * (r + 2.0), c.y + a.sin() * (r + 2.0));
+                let tip = pos2(
+                    c.x + a.cos() * (r + 2.0 + r * 0.22 * flick),
+                    c.y + a.sin() * (r + 2.0 + r * 0.22 * flick),
+                );
+                let side = egui::vec2(-a.sin(), a.cos()) * (r * 0.07);
+                painter.add(egui::Shape::convex_polygon(
+                    vec![inner + side, tip, inner - side],
+                    (if i % 2 == 0 { accent } else { accent2 }).gamma_multiply(0.85),
+                    egui::Stroke::NONE,
+                ));
+            }
+        }
+    }
+}
+
 /// The round picture in its ring, with the status dot at its bottom right
 /// (round like the plates' and the conversations', docs/BRANDING.md).
 #[allow(clippy::too_many_arguments)]
@@ -1247,6 +1579,7 @@ fn paint_photo(
     name: &str,
     status: Status,
     editing: bool,
+    style: Option<&dreamz::Style>,
 ) {
     let painter = ui.painter();
     let r = rect.width() / 2.0;
@@ -1254,6 +1587,10 @@ fn paint_photo(
     widgets::avatar_disc(ui, p, rect.shrink(ring), pic, name, false);
     if editing {
         painter.circle_stroke(rect.center(), r + 1.0, egui::Stroke::new(2.0, p.violet_light));
+    }
+    // Discord-style avatar decoration around the picture
+    if let Some(style) = style {
+        avatar_frame(ui, rect, style);
     }
     // the dot: 24 px with its ring in the large header, 16 in the compact one
     let dot = if rect.width() > 80.0 { 12.0 } else { 8.0 };
@@ -2686,7 +3023,8 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
             ui.add_space(4.0);
             let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 58.0), Sense::hover());
             let painter = ui.painter().with_clip_rect(rect);
-            painter.rect_filled(rect, 8.0, s.theme.accent.gamma_multiply(0.5));
+            painter.rect_filled(rect, 8.0, s.theme.deep.lerp_to_gamma(s.theme.accent, 0.45));
+            theme_pattern(&painter, rect, s, 0.9);
             painter.rect_filled(
                 Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 7.0)),
                 0.0,
@@ -2715,6 +3053,11 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                 galley,
                 s.theme.accent2,
             );
+            // mini avatar wearing the chosen decoration, live
+            let disc = Rect::from_center_size(pos2(rect.right() - 34.0, rect.center().y), Vec2::splat(40.0));
+            painter.circle_filled(disc.center(), 20.0, s.theme.deep);
+            painter.circle_stroke(disc.center(), 20.0, egui::Stroke::new(2.0, s.theme.accent2));
+            avatar_frame(ui, disc, s);
             let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
             dreamz_animation(&painter, rect, s, t);
         }
@@ -2745,6 +3088,8 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                         status: w.dreamz_status.clone().unwrap_or_default(),
                         background: true,
                         filter: 1,
+                        frame: dreamz::Frame::Diamonds,
+                        name_fx: dreamz::NameFx::Gradient,
                     });
                     s.theme = t;
                     next = Some(s);
@@ -2766,6 +3111,8 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                         status: w.dreamz_status.clone().unwrap_or_default(),
                         background: true,
                         filter: 1,
+                        frame: dreamz::Frame::Diamonds,
+                        name_fx: dreamz::NameFx::Gradient,
                     });
                     s.theme = t;
                     next = Some(s);
@@ -2801,6 +3148,8 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                             status: w.dreamz_status.clone().unwrap_or_default(),
                             background: true,
                             filter: 1,
+                            frame: dreamz::Frame::Diamonds,
+                            name_fx: dreamz::NameFx::Gradient,
                         });
                     }
                 }
@@ -2847,6 +3196,28 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                         .clicked()
                     {
                         s.badge = (*id).into();
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Avatar frame:").size(12.5).color(p.muted));
+                for (frame, _id, label) in dreamz::FRAMES {
+                    if ui
+                        .add(egui::Button::new(RichText::new(*label).size(12.0)).selected(s.frame == *frame))
+                        .clicked()
+                    {
+                        s.frame = *frame;
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Name effect:").size(12.5).color(p.muted));
+                for (fx, _id, label) in dreamz::NAME_FX {
+                    if ui
+                        .add(egui::Button::new(RichText::new(*label).size(12.0)).selected(s.name_fx == *fx))
+                        .clicked()
+                    {
+                        s.name_fx = *fx;
                     }
                 }
             });

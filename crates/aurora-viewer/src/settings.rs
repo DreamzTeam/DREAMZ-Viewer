@@ -118,18 +118,20 @@ pub enum RecentEmojisToggle {
 pub enum ChatStyle {
     Aurora,
     Compact,
-    /// DREAMZ phone style: conversation column with pinned people on top
-    /// and iMessage-style bubbles (the default).
+    /// DREAMZ style (the default): Firestorm's easy click tabs for the
+    /// conversations (pinned people first), iMessage-style bubbles in
+    /// the pane -- not Aurora's side column to click through.
     #[default]
     Bubbles,
     Legacy,
 }
 
 impl ChatStyle {
-    /// Aurora's workspace (column, head, members, call stage): the two
-    /// first styles. The others keep the window of tabs.
+    /// Aurora's workspace (side column, head, members, call stage): the
+    /// two first styles. Bubbles and Legacy keep Firestorm's window of
+    /// tabs, one click per conversation.
     pub fn workspace(self) -> bool {
-        matches!(self, ChatStyle::Aurora | ChatStyle::Compact | ChatStyle::Bubbles)
+        matches!(self, ChatStyle::Aurora | ChatStyle::Compact)
     }
 }
 
@@ -548,15 +550,19 @@ pub struct HoverTips {
     /// Seconds the pointer rests before a tip shows (ObjectInspectorTooltipDelay
     /// and AvatarInspectorTooltipDelay, one setting here).
     pub delay: f32,
-    /// DREAMZ quick actions: a small Buy/Pay/Touch/Sit pill on the object
-    /// under the pointer, one click to the buy confirmation (never an
-    /// automatic payment), even while hover tips are off. On by default.
+    /// DREAMZ quick actions: a small Buy/Pay pill on the vendor under
+    /// the pointer, one click to the buy confirmation (never an
+    /// automatic payment), even while hover tips are off. Off by
+    /// default (.18, Kela: no popups when hovering -- the cursor icon
+    /// says sit/touch/buy and one click does it). Touch/Sit never
+    /// appear on hover: Firestorm controls -- left click /
+    /// right-click pie menu. The pill is opt-in in Preferences.
     #[serde(default = "quick_actions_default")]
     pub quick_actions: bool,
 }
 
 fn quick_actions_default() -> bool {
-    true
+    false
 }
 
 /// The longest hover tip delay of the preferences' slider (the Legacy
@@ -573,7 +579,7 @@ impl Default for HoverTips {
             land: false,
             group_titles: true,
             delay: 0.35,
-            quick_actions: true,
+            quick_actions: false,
         }
     }
 }
@@ -901,7 +907,8 @@ pub struct Settings {
     #[serde(skip)]
     pub draw_stepping: Option<draw_stepping::Stepping>,
     /// Autotune, the Performance window's target frame rate
-    /// (settings/autotune.rs; off).
+    /// (settings/autotune.rs; DREAMZ: continuous by default so crowded
+    /// regions lower quality before they can crash the viewer).
     pub autotune: autotune::Config,
     /// The user's draw distance and avatars in full while Autotune holds the
     /// live ones: never saved, they are what is written in their place.
@@ -1047,7 +1054,9 @@ pub struct Settings {
     /// zoom (`ui::bar_scale`). Aurora's own: Firestorm scales its toolbars
     /// with the rest. Version 49 gives it the scale a file had.
     pub bar_scale: f32,
-    /// Firestorm UsePieMenu. Keep Aurora's existing list menu by default.
+    /// Firestorm UsePieMenu. DREAMZ default (.18, Kela): the pie menu,
+    /// Aurora/DREAMZ styled -- Firestorm-simple controls, pretty look.
+    /// Preferences > Layout switches back to the list menu.
     pub use_pie_menu: bool,
     /// Independent arrangements for land, objects, avatars, attachments and HUDs.
     pub world_context_menus: crate::ui::context::Preferences,
@@ -1706,12 +1715,13 @@ pub struct Settings {
     pub profile_rights: bool,
     /// Firestorm's Pay window (floater_pay.xml) instead of `ui/pay.rs`.
     pub classic_pay_window: bool,
-    /// The Aurora Pay window pays with its contactless terminal: the click
-    /// held on a card until its four lights are on, or its Pay button that
+    /// The DREAMZ Pay window pays with its contactless black card: the click
+    /// held on the card until its four lights are on, or its Pay button that
     /// holds it in our place (`ui/pay/terminal.rs`); off, the Pay button
-    /// pays at the click. Aurora's own, under Preferences › Just for fun and
-    /// off by default (the human's choice, 2026-12-09; it was on under
-    /// Preferences › Aurora from 2026-11-28); the Legacy look never shows it.
+    /// pays at the click. On by default in DREAMZ (Kela, 2026-12-17: Apple
+    /// Pay / Cash App style tap to pay), under Preferences › Just for fun;
+    /// the Legacy look never shows it. The hold is the confirmation: letting
+    /// go early pays nothing, and nothing ever pays by itself.
     pub pay_contactless: bool,
     /// The Legacy Viewer's money tracker (floater_fs_money_tracker.xml)
     /// instead of the Aurora look of `ui/money_tracker/aurora.rs`.
@@ -1732,7 +1742,8 @@ pub struct Settings {
     pub favorites_row_folded: bool,
     /// DREAMZ: the pinned favourites bar wraps onto a second row so
     /// more landmarks stay visible instead of hiding behind "n more"
-    /// (on by default; Preferences > Layout turns it off).
+    /// (off by default since .18: Kela found two rows showed too
+    /// many landmarks; Preferences > Layout turns it back on).
     pub favorites_row_two_rows: bool,
     /// What the system island shows.
     pub system_island: SystemIsland,
@@ -1862,6 +1873,10 @@ pub struct Settings {
     /// colours of the interface (`crate::interface_colors`), each the
     /// skin's by default.
     pub interface_colors: crate::interface_colors::InterfaceColors,
+    /// Preferences › Appearance › Skin › Light mode: the whole interface
+    /// on light surfaces with dark text (`crate::light_mode`) instead of
+    /// DREAMZ's glossy black dark mode, off by default.
+    pub light_mode: bool,
     /// Firestorm's camera and movement windows (floater_camera.xml,
     /// floater_moveview.xml) instead of `ui/controls.rs`.
     pub classic_controls: bool,
@@ -1949,6 +1964,10 @@ pub struct Settings {
     /// forward) and the left button held on our avatar orbits the camera,
     /// the other way round from the default. Off by default.
     pub mmo_mouse_buttons: bool,
+    /// Aurora extension: dragging with the right button orbits the camera.
+    /// Off by default, as in Firestorm, where the right button only opens
+    /// the pie menu (and walks forward while the left button steers).
+    pub right_drag_orbits: bool,
     pub arrows_strafe: bool,
     /// The arrow keys (and Page Up / Down, Home) move the avatar while the
     /// chat bar has the keyboard, even with text in it; an empty bar always
@@ -2571,7 +2590,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 61;
+const SETTINGS_VERSION: u32 = 71;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3068,7 +3087,7 @@ impl Default for Settings {
             max_texture_resolution: MAX_TEXTURE_RESOLUTION,
             ui_scale: 1.0,
             bar_scale: 1.0,
-            use_pie_menu: false,
+            use_pie_menu: true,
             world_context_menus: Default::default(),
             particle_filters: Default::default(),
             snap_windows: true,
@@ -3299,14 +3318,14 @@ impl Default for Settings {
             classic_profiles: false,
             profile_rights: true,
             classic_pay_window: false,
-            pay_contactless: false,
+            pay_contactless: true,
             legacy_money_tracker: false,
-            classic_bars: false,
+            classic_bars: true,
             place_bar_stretch: true,
             place_bar_rights_text: false,
             favorites_access: FavoritesAccess::Row,
             favorites_row_folded: false,
-            favorites_row_two_rows: true,
+            favorites_row_two_rows: false,
             system_island: SystemIsland::default(),
             confirm_hide_interface: true,
             show_name_tags: true,
@@ -3347,7 +3366,8 @@ impl Default for Settings {
             high_contrast: false,
             disable_glass: false,
             interface_colors: Default::default(),
-            classic_controls: false,
+            light_mode: false,
+            classic_controls: true,
             compact_controls: false,
             compact_movement_controls: false,
             camera_shots: Vec::new(),
@@ -3372,7 +3392,7 @@ impl Default for Settings {
             classic_about_land: false,
             classic_search: false,
             classic_region_estate: false,
-            classic_inventory: false,
+            classic_inventory: true,
             classic_outfit_gallery: false,
             outfit_portrait: Default::default(),
             classic_places: false,
@@ -3384,6 +3404,7 @@ impl Default for Settings {
             arrows_strafe: false,
             world_mouse_walk: false,
             mmo_mouse_buttons: false,
+            right_drag_orbits: false,
             arrow_keys_always_move: false,
             letter_keys_move: true,
             walk_backwards_without_turning: false,
@@ -4426,6 +4447,178 @@ impl Settings {
             // Preferences stays.
             self.autoresponse.afk_idle_after_minutes = 3;
         }
+        if self.settings_version < 62 {
+            // DREAMZ .18: the viewer never logs anyone off for being
+            // away (Kela). A quit-after-away length saved by an older
+            // build is cleared once, and the setting is gone from
+            // Preferences; AFK idle only plays the away animation.
+            self.autoresponse.quit_after_away_minutes = 0;
+        }
+        if self.settings_version < 63 {
+            // DREAMZ .18 (Kela): "like how simple Firestorm setup is
+            // to use, but Aelo+Aurora graphics" and Firestorm controls
+            // with a little Aurora style. One-time move to the simple
+            // familiar layout, Aurora/DREAMZ styled: pie menu on
+            // right click, full-width classic bars, classic one-window
+            // inventory tree, labeled toolbar, favorites pinned at the
+            // top in two rows, WASD letter keys move. Her DREAMZ pieces
+            // stay: iMessage bubble chat, Closet, small side-rail
+            // Controls, profiles, and the Vivid/Deluxe graphics are
+            // untouched. Every one of these can be changed back in
+            // Preferences afterwards and then stays.
+            self.use_pie_menu = true;
+            self.classic_bars = true;
+            self.classic_inventory = true;
+            self.toolbar_labels = true;
+            self.favorites_access = FavoritesAccess::Row;
+            self.favorites_row_folded = false;
+            self.favorites_row_two_rows = true;
+            self.letter_keys_move = true;
+            self.mmo_mouse_buttons = false;
+            self.world_mouse_walk = false;
+        }
+        if self.settings_version < 64 {
+            // DREAMZ .18 (Kela): "the favorite bar is showing too
+            // many landmarks" -- reversing .17's more-landmarks move.
+            // The bar stays pinned at the top but back to ONE row of
+            // wider boxes, so fewer landmarks show and the rest hide
+            // behind the "n more" overflow menu. Existing profiles
+            // switch once; turning two rows back on in Preferences >
+            // Layout (or the bar's right-click menu) afterwards stays.
+            self.favorites_access = FavoritesAccess::Row;
+            self.favorites_row_folded = false;
+            self.favorites_row_two_rows = false;
+        }
+        if self.settings_version < 65 {
+            // DREAMZ .18 (Kela): "i need the control to be like how
+            // firestorm is, i want the same set up as firestorm, this is
+            // too complicated for me to move and do stuff". One-time move
+            // to Firestorm's exact movement/camera setup, Aurora/DREAMZ
+            // styled: Firestorm's full Movement and Camera control
+            // pads with their names showing (not the small camera
+            // window, not the unnamed side rail -- Kela found both too
+            // confusing), WASD and arrows turn (Shift strafes), letter keys
+            // move instead of starting chat, no MMO/world mouse extras,
+            // no right-drag camera orbit (right click is the pie menu),
+            // hold Up to fly and Down to land, rear camera that resets
+            // on movement and teleport, mouse wheel zoom and mouselook
+            // on. Movement and camera keys go back to Firestorm's table
+            // (keybinds::reset_firestorm_movement). Graphics (Vivid /
+            // Deluxe), chat, Closet and profiles are untouched, and
+            // every choice can be changed back in Preferences afterwards.
+            self.classic_controls = true;
+            self.compact_controls = false;
+            self.letter_keys_move = true;
+            self.arrows_strafe = false;
+            self.invert_mouse = false;
+            self.mmo_mouse_buttons = false;
+            self.world_mouse_walk = false;
+            self.right_drag_orbits = false;
+            self.automatic_fly = true;
+            self.automatic_land = true;
+            self.crouch_toggle = false;
+            self.predict_own_motion = false;
+            self.camera.preset = crate::camera::CameraPreset::Rear;
+            let (offset, focus, scale) = crate::camera::CameraPreset::Rear.values().unwrap_or_default();
+            self.camera.camera_offset = offset;
+            self.camera.focus_offset = focus;
+            self.camera.offset_scale = scale;
+            self.camera.reset_on_movement = true;
+            self.camera.reset_on_teleport = true;
+            self.camera.click_avatar_keeps_camera = false;
+            self.camera.disable_wheel_zoom = false;
+            self.camera.enable_mouselook = true;
+            self.keybinds.reset_firestorm_movement();
+        }
+        if self.settings_version < 66 {
+            // DREAMZ .18 (Kela): "there's all these different pop ups
+            // every time I'm hovering. I don't like the pop ups when
+            // I'm hovering. I just want it to be to where it's like a
+            // icon and I can sit down... automatically pull up the
+            // HUD when I go to an item". One-time: every hover popup
+            // off -- tips bubble/card/readout, avatar/land tips and
+            // the Buy/Pay quick pill. The cursor icon alone says
+            // sit/touch/buy/pay and one click does it (touch pulls
+            // the item's HUD/menu up; sitting auto-touches the
+            // furniture script once seated). Turning any of them
+            // back on in Preferences > Layout afterwards stays.
+            self.hover_tips.enabled = false;
+            self.hover_tips.avatars = false;
+            self.hover_tips.land = false;
+            self.hover_tips.all_objects = false;
+            self.hover_tips.quick_actions = false;
+        }
+        if self.settings_version < 67 {
+            // DREAMZ .18 (Kela): crashed last night in a crowded
+            // region, "I don't want any problems with crashing".
+            // One-time stability move for existing profiles:
+            // continuous autotune on (30 fps floor, impostors past
+            // 64 m, then draw distance; both given back when the
+            // region quiets, so the Vivid/Deluxe look is untouched
+            // in quiet places), GPU-loss recovery on, and the
+            // texture budget sized from the card again so a crowded
+            // region cannot push video memory past its budget.
+            // Turning any of these off afterwards stays.
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            self.autotune.target_fps = self.autotune.target_fps.max(30);
+            self.autotune.by_distance = true;
+            self.gpu_recovery = true;
+            self.texture_budget_auto = true;
+        }
+        if self.settings_version < 68 {
+            // DREAMZ .18 (Kela: works for people who don't have
+            // gaming laptops, still good quality): a profile still
+            // exactly on Potato, Low or Medium moves to that level
+            // of now, which upscales with FSR (Performance/Balanced/
+            // Quality) instead of drawing every pixel natively.
+            // Continuous autotune (v67) plus its dynamic resolution
+            // lever holds the frame rate from there. A customized
+            // profile is kept.
+            crate::graphics_presets::upgrade_low_levels_to_fsr(&mut self);
+        }
+        if self.settings_version < 69 {
+            // DREAMZ .18 (Kela: Vivid "super super high glow",
+            // blurry, too bright; a "memory too full" notice while
+            // using the viewer): a profile still on the former
+            // Vivid grade takes the toned-down one once (values
+            // chosen by hand stay), and the background pauses go
+            // off once more -- clicking to another tab keeps the
+            // world drawing, memory eases silently (texture
+            // pressure), no popup, no stop.
+            if (self.exposure - 1.15).abs() < 0.01 && (self.bloom_strength - 0.65).abs() < 0.01 {
+                self.exposure = 1.05;
+                self.tonemap_mix = 0.75;
+                self.bloom_strength = 0.25;
+                self.screen_indirect_intensity = 1.0;
+                self.sun_rays_strength = 0.25;
+                self.sharpen = 0.75;
+                self.fsr_sharpness = 95;
+            }
+            self.background_gpu_pause = false;
+            self.background_fps_cap = false;
+            self.texture_budget_auto = true;
+        }
+        if self.settings_version < 70 {
+            // DREAMZ .18 (Kela: money like Apple Pay / Cash App, a cute
+            // black card, tap to pay): the contactless card goes on once
+            // for existing profiles; turning it off in Preferences
+            // afterwards stays. Payment confirmations stay on: nothing
+            // ever pays by itself.
+            self.pay_contactless = true;
+            self.confirm_payments = true;
+        }
+        if self.settings_version < 71 {
+            // DREAMZ .18 (Kela: "a open for radar, and when people
+            // join the sim/location it lets you know in local", then
+            // "who joins OR leaves sim"): the radar's sim join/leave
+            // lines go on once for existing profiles, in nearby
+            // (local) chat -- not as toast pop-ups. Turning them off
+            // in the radar options afterwards stays.
+            self.radar.region_enter = true;
+            self.radar.region_leave = true;
+            self.radar.toasts = false;
+        }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13
             // silenced only group notices/invites/messages, so alerts
@@ -4734,6 +4927,7 @@ impl Settings {
         if let Some(toolbar) = &mut self.toolbar {
             changed |= toolbar.migrate_vr_button();
             changed |= toolbar.migrate_director_button();
+            changed |= toolbar.migrate_radar_button();
             changed |= toolbar.migrate_build_icons();
         }
         if !self.legacy_toolbars.is_empty() {
@@ -7083,18 +7277,41 @@ mod tests {
         assert!(!chosen.object_fade);
     }
 
-    /// The contactless terminal is off by default since version 51: an
-    /// earlier file turns it off once, one saved since keeps its choice.
+    /// The DREAMZ black tap-to-pay card is on by default since version 70:
+    /// an earlier file turns it on once, one saved since keeps its choice.
     #[test]
-    fn the_contactless_terminal_goes_off_once() {
+    fn the_tap_to_pay_card_comes_on_once() {
         let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        assert!(!Settings::default().sanitized().pay_contactless);
-        for version in [0, 49, 50] {
-            let former = read(serde_json::json!({ "settings_version": version, "pay_contactless": true }));
-            assert!(!former.pay_contactless, "version {version}");
+        assert!(Settings::default().sanitized().pay_contactless);
+        for version in [0, 51, 69] {
+            let former = read(serde_json::json!({ "settings_version": version, "pay_contactless": false }));
+            assert!(former.pay_contactless, "version {version}");
+            assert!(former.confirm_payments, "version {version}");
         }
-        let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "pay_contactless": true }));
-        assert!(chosen.pay_contactless);
+        let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "pay_contactless": false }));
+        assert!(!chosen.pay_contactless);
+    }
+
+    /// DREAMZ .18: radar sim join/leave lines in local chat come on
+    /// once (version 71); a file saved since keeps its choice.
+    #[test]
+    fn radar_sim_join_leave_comes_on_once() {
+        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
+        let fresh = Settings::default().sanitized();
+        assert!(fresh.radar.region_enter && fresh.radar.region_leave && !fresh.radar.toasts);
+        for version in [0, 70] {
+            let former = read(serde_json::json!({
+                "settings_version": version,
+                "radar": { "region_enter": false, "region_leave": false, "toasts": true }
+            }));
+            assert!(former.radar.region_enter && former.radar.region_leave, "version {version}");
+            assert!(!former.radar.toasts, "local chat, not toasts, version {version}");
+        }
+        let chosen = read(serde_json::json!({
+            "settings_version": SETTINGS_VERSION,
+            "radar": { "region_enter": false, "region_leave": false }
+        }));
+        assert!(!chosen.radar.region_enter && !chosen.radar.region_leave);
     }
 
     /// The bandwidth is the Second Life viewer's 3,000 by default since
@@ -7367,9 +7584,13 @@ mod tests {
     }
 
     #[test]
-    fn context_menu_style_defaults_to_list_and_survives_reload() {
+    fn context_menu_style_defaults_to_pie_and_survives_reload() {
+        // DREAMZ .18: Firestorm-simple pie menu by default (Aurora
+        // styled); a profile from before v63 moves to it once, and a
+        // later Preferences choice (list or pie) survives reload.
         let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
-        assert!(!old.use_pie_menu);
+        assert!(old.sanitized().use_pie_menu);
+        assert!(Settings::default().use_pie_menu);
         for use_pie_menu in [false, true] {
             let original = Settings {
                 use_pie_menu,

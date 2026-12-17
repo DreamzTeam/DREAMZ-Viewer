@@ -14,6 +14,8 @@ pub(super) struct Relogin {
     skip: bool,
     /// Automatic attempts after a "presence" refusal in a row.
     retries: u32,
+    /// Automatic reconnects after lost links in a row.
+    auto_reconnects: u32,
     /// The account of the running session, and its last heartbeat.
     session: Option<((String, String), Instant)>,
 }
@@ -70,6 +72,7 @@ impl App {
             let message = pending.message.clone();
             self.relogin.pending = None;
             self.relogin.retries = 0;
+            self.relogin.auto_reconnects = 0;
             self.login_form.busy = false;
             self.login_form.transition = None;
             self.login_progress = None;
@@ -106,9 +109,45 @@ impl App {
         true
     }
 
+    /// DREAMZ: a lost link (or a region restart) does not leave anyone
+    /// logged off. When the password is remembered, the login starts
+    /// again by itself after a short wait -- back to the same place,
+    /// through the usual "Reconnect" start location -- up to
+    /// `MAX_AUTO_RECONNECTS` times in a row, the wait doubling each
+    /// time. Escape on the login screen cancels it. False when it
+    /// cannot (no remembered password, or the tries are used up): the
+    /// login screen and its Reconnect button stay as they were. A kick
+    /// never reaches here, so nobody is logged back in against the
+    /// grid's word.
+    pub(super) fn auto_reconnect(&mut self, message: &str) -> bool {
+        if self.demo || self.relogin.auto_reconnects >= login_wait::MAX_AUTO_RECONNECTS {
+            return false;
+        }
+        let key = self.login_key();
+        if !self.settings.remember_password {
+            return false;
+        }
+        let Some(stored) = crate::credentials::load(&key.0, &key.1) else {
+            return false;
+        };
+        self.login_form.stored = Some(stored);
+        self.login_form.stored_for = Some(key);
+        let wait = login_wait::reconnect_wait(self.relogin.auto_reconnects);
+        self.relogin.auto_reconnects += 1;
+        log::info!(
+            "link lost: reconnecting by itself, try {} in {} s",
+            self.relogin.auto_reconnects,
+            wait.as_secs()
+        );
+        let message = (!message.trim().is_empty()).then(|| message.to_owned());
+        self.begin_login_wait(Pending::new(Instant::now(), wait, Reason::Reconnect, message));
+        true
+    }
+
     /// LoggedIn: the session is recorded for the next login to this account.
     pub(super) fn session_started(&mut self, session_id: uuid::Uuid) {
         self.relogin.retries = 0;
+        self.relogin.auto_reconnects = 0;
         let key = self.login_key();
         if !self.demo {
             login_wait::started(&key, session_id, crate::credentials::now());

@@ -29,11 +29,12 @@ const DRAWER_FIELDS: [&str; 9] = [
     "floating",
 ];
 const PROFILE_FIELDS: [&str; 7] = ["name", "look", "closes", "vertical", "hides_button", "close_button", "id"];
-const FIELDS: [&str; 27] = [
+const FIELDS: [&str; 28] = [
     "buttons",
     "locked",
     "vr_button_migrated",
     "director_button_migrated",
+    "radar_button_migrated",
     "import_bar_filled",
     "import_shortcut_given",
     "left",
@@ -328,6 +329,7 @@ pub(crate) fn snapshot(settings: &ToolbarSettings, layout: &Layout, islands: boo
     // This is a complete snapshot: discovery must not append a removed control.
     toolbar.vr_button_migrated = true;
     toolbar.director_button_migrated = true;
+    toolbar.radar_button_migrated = true;
     toolbar.import_bar_filled = true;
     toolbar.import_shortcut_given = true;
     for (bar, style) in [
@@ -379,6 +381,7 @@ pub(crate) fn read(text: &str) -> Result<Profile, String> {
     }
     document.toolbar.vr_button_migrated = true;
     document.toolbar.director_button_migrated = true;
+    document.toolbar.radar_button_migrated = true;
     document.toolbar.import_bar_filled = true;
     document.toolbar.import_shortcut_given = true;
     Ok(Profile {

@@ -2423,6 +2423,50 @@ fn director_button_is_added_next_to_the_photo_button_once() {
     assert_eq!(commands(&placed.left), ["director"]);
 }
 
+#[test]
+fn radar_button_is_added_next_to_people_once() {
+    let commands = |bar: &[ToolButton]| bar.iter().map(|b| b.command.clone()).collect::<Vec<_>>();
+    // the default bar already has it, right after People
+    let default = commands(&Layout::default().toolbar);
+    let people = default.iter().position(|c| c == "people").expect("people button");
+    assert_eq!(default[people + 1], "radar");
+    // a bar that follows the skin is left as it is
+    let mut skin = ToolbarSettings::default();
+    assert!(skin.migrate_radar_button());
+    assert!(skin.buttons.is_none());
+    // an arranged bottom bar: after People, once; removal stays
+    let mut settings = ToolbarSettings {
+        buttons: Some(vec![button("conversations"), button("people"), button("inventory")]),
+        ..Default::default()
+    };
+    assert!(settings.migrate_radar_button());
+    let bottom = settings.buttons.as_mut().expect("custom toolbar");
+    assert_eq!(commands(bottom), ["conversations", "people", "radar", "inventory"]);
+    bottom.retain(|b| b.command != "radar");
+    assert!(!settings.migrate_radar_button(), "a removed Radar stays removed");
+    // no People button: at the end of the bottom bar
+    let mut none = ToolbarSettings {
+        buttons: Some(vec![button("inventory")]),
+        ..Default::default()
+    };
+    none.migrate_radar_button();
+    assert_eq!(commands(none.buttons.as_ref().expect("custom toolbar")), ["inventory", "radar"]);
+    // an emptied bottom bar and an already placed Radar are left alone
+    let mut empty = ToolbarSettings {
+        buttons: Some(vec![]),
+        ..Default::default()
+    };
+    empty.migrate_radar_button();
+    assert!(empty.buttons.expect("explicit empty toolbar").is_empty());
+    let mut placed = ToolbarSettings {
+        buttons: Some(vec![button("people")]),
+        left: vec![button("radar")],
+        ..Default::default()
+    };
+    placed.migrate_radar_button();
+    assert_eq!(commands(placed.buttons.as_ref().expect("custom toolbar")), ["people"]);
+}
+
 /// Floating blocks (human request, 2026-11-25): the catalogue's entry makes
 /// one with its button, its buttons follow the one-place rule, it outlives
 /// its button, and only the user's own can be deleted.

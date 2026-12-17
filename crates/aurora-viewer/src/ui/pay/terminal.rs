@@ -9,10 +9,12 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The contactless terminal of the Aurora Pay window (`ui/pay.rs`): where
-//! its Pay button was, a payment card to hold the click on. The card slides
+//! The tap-to-pay terminal of the DREAMZ Pay window (`ui/pay.rs`): where
+//! its Pay button was, a cute black DREAMZ card (crown, diamond, electric
+//! blue) to hold the click on, Apple Pay / Cash App style. The card slides
 //! onto a reader, four lights come on one after the other, and the payment
 //! leaves when the fourth is lit; let go before that and nothing is paid.
+//! Nothing ever pays by itself: the hold is the confirmation.
 //!
 //! Aurora's own (the human's request and mock-up of 2026-11-28), a
 //! deliberate difference from the Legacy Viewer, which pays at a click
@@ -437,6 +439,21 @@ fn paint_card(painter: &egui::Painter, ui: &egui::Ui, p: &Palette, rect: Rect, h
     let edge = if lit { p.violet_light.gamma_multiply(0.6) } else { CARD_EDGE };
     painter.rect_stroke(rect, CARD_RADIUS, Stroke::new(1.0, edge), StrokeKind::Inside);
 
+    // the DREAMZ wordmark and crown, top left of the black card
+    let wordmark = painter.layout_job(sheet::semibold(ui, "DREAMZ", 13.0, CARD_INK));
+    painter.galley(pos2(rect.left() + 14.0, rect.top() + 10.0), wordmark, CARD_INK);
+    icon(
+        painter,
+        "crown",
+        pos2(rect.left() + 14.0 + 62.0, rect.top() + 10.0 + 8.0),
+        16.0,
+        p.violet_light,
+    );
+    // diamond sparkles down the right edge
+    for i in 0..3 {
+        let at = pos2(rect.right() - 16.0, rect.top() + 18.0 + i as f32 * 16.0);
+        painter.circle_filled(at, 2.0, p.violet_light.gamma_multiply(0.85 - i as f32 * 0.25));
+    }
     let chip = Rect::from_min_size(
         pos2(rect.left() + 14.0, rect.top() + (rect.height() * 0.3).round()),
         vec2(26.0, 19.0),

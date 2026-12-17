@@ -119,7 +119,6 @@ fn volume_emphasis_reaches_conversations_toasts_links_emoji_and_search() {
                                 compact: renderer == 1,
                                 times: false,
                                 moderators: None,
-                                receipt: None,
                                 me: &[],
                                 out: &mut out,
                             };

@@ -125,6 +125,7 @@ pub(super) fn category(command: &str) -> Category {
         | "phototools_view"
         | "360capture"
         | "director"
+        | "record"
         | "second_camera"
         | "inventory_dual"
         | "build_focus"

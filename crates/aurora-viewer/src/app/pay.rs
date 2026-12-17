@@ -24,6 +24,14 @@ impl App {
         }
     }
 
+    /// The Pay window prefilled from a money request in the messages.
+    pub(super) fn open_pay_request(&mut self, id: uuid::Uuid, amount: i32, note: String) {
+        if !self.pay_ui.open_prefilled(id, amount, note, &self.world) {
+            self.world
+                .system_notice(aurora_i18n::tr!("rlva-blocked"), crate::world::notice_topics::Topic::Warning);
+        }
+    }
+
     /// The Pay window of a resident or a group, and the payment to an object
     /// in the look chosen (`Settings::classic_pay_window`).
     pub(super) fn show_pay(&mut self, ctx: &egui::Context, p: &Palette, a: &mut UiActions) {
@@ -53,7 +61,20 @@ impl App {
                 .show_object(ctx, p, &mut self.interactions, &self.world, rules)
                 .map(Some);
         } else {
-            let answer = ui::object_actions::show(ctx, p, &mut self.interactions, &self.world);
+            // a purchase in the DREAMZ look taps the same black card;
+            // the Legacy look keeps its plain Buy button
+            let tap = (!classic && rules.contactless).then(|| ui::object_actions::TapPay {
+                holder: self.world.social.display_name_of(&self.world.agent_id),
+                reduce_motion: rules.reduce_motion,
+            });
+            let answer = ui::object_actions::show(
+                ctx,
+                p,
+                &mut self.interactions,
+                &self.world,
+                tap.as_ref(),
+                &mut self.pay_ui.buy_terminal,
+            );
             // PayConfirmation before a payment to an object (LLFloaterPay::onGive)
             match answer {
                 Some(Some(amount)) if ui::pay::needs_confirmation(confirm, threshold, amount, self.world.balance, false) => {
@@ -76,6 +97,13 @@ impl App {
         for action in self.pay_ui.show(ctx, p, &self.world, pics, rules) {
             match action {
                 PayAction::Send(cmd) => self.send(*cmd),
+                PayAction::Request { to, amount, note } => {
+                    // an ordinary IM, readable in every viewer; DREAMZ
+                    // draws it as a request card with a Pay button
+                    let text = crate::world::payments::request_text(amount, &note);
+                    self.world.own_im(to, &text);
+                    self.send(NetCommand::SendIm { to, message: text });
+                }
                 PayAction::BuyCurrency(missing) => {
                     self.open_buy_currency();
                     self.buy_currency_ui.set_amount(missing);

@@ -193,6 +193,34 @@ pub fn amount_label(amount: i32) -> String {
     aurora_i18n::integer(i64::from(amount.max(0)))
 }
 
+/// A money request as it travels in an ordinary IM (DREAMZ .18, Kela:
+/// Apple Pay / Cash App style requests in messages). Plain readable text:
+/// every viewer shows the same line, and DREAMZ draws it as a request card
+/// with a Pay button (`ui/chat/payment_card.rs`). Nothing is hidden in it
+/// and paying still takes the Pay window's own confirmation.
+pub fn request_text(amount: i32, note: &str) -> String {
+    let note = note.trim();
+    if note.is_empty() {
+        format!("💎 Money request · L${}", amount_label(amount))
+    } else {
+        format!("💎 Money request · L${} · {note}", amount_label(amount))
+    }
+}
+
+/// The amount and note of a money-request line, when the line is one.
+pub fn parse_request(text: &str) -> Option<(i32, String)> {
+    let rest = text
+        .trim()
+        .strip_prefix("💎 Money request · L$")
+        .or_else(|| text.trim().strip_prefix("Money request · L$"))?;
+    let (digits, note) = match rest.split_once('·') {
+        Some((digits, note)) => (digits.trim(), note.trim().to_owned()),
+        None => (rest.trim(), String::new()),
+    };
+    let amount: i32 = digits.replace(',', "").parse().ok()?;
+    (amount > 0).then_some((amount, note))
+}
+
 /// The card's title: "Jane paid you L$75", or "You paid Jane L$75" for ours.
 pub fn title(name: String, sent: bool, amount: i32) -> String {
     if sent {
@@ -629,6 +657,19 @@ mod tests {
 
     fn for_item(item: &str) -> String {
         aurora_i18n::tr!("world-payments-for-item", item = item.to_owned())
+    }
+
+    #[test]
+    fn a_money_request_round_trips_as_plain_text() {
+        assert_eq!(
+            parse_request(&request_text(1500, "for the set")),
+            Some((1500, "for the set".into()))
+        );
+        assert_eq!(parse_request(&request_text(75, "")), Some((75, String::new())));
+        assert_eq!(parse_request("Money request · L$1,000 · rent"), Some((1000, "rent".into())));
+        assert_eq!(parse_request("can you send L$500?"), None);
+        assert_eq!(parse_request("💎 Money request · L$0"), None);
+        assert_eq!(parse_request("💎 Money request · L$abc"), None);
     }
 
     #[test]

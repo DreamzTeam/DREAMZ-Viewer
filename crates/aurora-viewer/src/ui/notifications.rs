@@ -1112,8 +1112,10 @@ fn script_button(ui: &mut egui::Ui, p: &Palette, emoji: &mut super::emoji::Emoji
     response
 }
 
-/// DREAMZ (.15, fixed .17): teleport invitations pop up small at
-/// the top centre of the screen, with Teleport / Decline on the
+/// DREAMZ (.15, fixed .17, top right .18): teleport invitations
+/// pop up small at the top right corner of the screen (Kela:
+/// "i also want the teleports to go to the top right"), with
+/// Teleport / Decline on the
 /// banner, instead of waiting unseen behind the badge -- Kela
 /// asked for teleports at the top while messages and group notices
 /// stay in their own section behind the alert button's flashing
@@ -1199,7 +1201,8 @@ pub(super) fn teleport_banner(
         nui.teleport_banner_rect = None;
         return Vec::new();
     }
-    // just under the top bars, centred: small, never the whole screen
+    // just under the top bars, in the top right corner: small,
+    // never the whole screen, never top centre/left
     let screen = ctx.content_rect();
     let top = nui
         .bell
@@ -1218,7 +1221,7 @@ pub(super) fn teleport_banner(
     let banner_area = egui::Area::new(egui::Id::unique("dreamz_teleport_banner"))
         .fade_in(false)
         .order(egui::Order::Foreground)
-        .anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, top - screen.top()))
+        .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-12.0, top - screen.top()))
         .show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = env.toast_gap;
             for id in shown {
@@ -1656,7 +1659,12 @@ mod tests {
             frame(&mut list, &mut nui);
             let popped: Vec<u64> = nui.teleport_banners.iter().map(|(id, _)| *id).collect();
             assert_eq!(popped, vec![lure, request], "both offers pop at the top, the message does not");
-            assert!(nui.teleport_banner_rect.is_some(), "the banner is drawn");
+            frame(&mut list, &mut nui);
+            let rect = nui.teleport_banner_rect.expect("the banner is drawn");
+            assert!(
+                rect.right() > 1200.0 && rect.top() < 100.0,
+                "the banner sits in the top right corner, not top centre/left: {rect:?}"
+            );
             assert!(nui.toasts.is_empty() && nui.center.peek.is_empty(), "never doubled as a toast/card");
             // crossed away / answered: never re-pops
             nui.teleport_done.extend([lure, request]);
@@ -2806,8 +2814,8 @@ mod tests {
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();
         let friend = list.push_presence(JANE, "Jane Doe is online.", true);
-        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
-        let toast_only = list.push_message(JOHN, JOHN, "John Doe", "hi", false);
+        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true, false);
+        let toast_only = list.push_message(JOHN, JOHN, "John Doe", "hi", false, false);
         update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         assert_eq!(
             nui.toasts.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
@@ -2837,12 +2845,13 @@ mod tests {
             scripts_in_view: false,
             open: false,
             under_bell: false,
+            no_popups: false,
         };
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();
         const JOHN: Uuid = Uuid::from_u128(3);
-        list.push_message(JANE, JANE, "Jane Doe", "one", true);
-        list.push_message(JOHN, JOHN, "John Doe", "two", true);
+        list.push_message(JANE, JANE, "Jane Doe", "one", true, false);
+        list.push_message(JOHN, JOHN, "John Doe", "two", true, false);
         update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         update(&list, &mut nui.center, moment(0.0), 30.0);
         assert_eq!(nui.toasts.len(), 2);
@@ -2850,7 +2859,7 @@ mod tests {
         // logout, then login: a new list, numbered from the start again
         let mut list = Notifications::default();
         nui.session_ended();
-        let first = list.push_message(JANE, JANE, "Jane Doe", "again", true);
+        let first = list.push_message(JANE, JANE, "Jane Doe", "again", true, false);
         update_toasts(&mut list, &mut nui, 1.0, 30.0, TOAST_TIP, false, false, false);
         update(&list, &mut nui.center, moment(1.0), 30.0);
         assert_eq!(nui.toasts.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![first]);
@@ -2877,7 +2886,7 @@ mod tests {
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();
         list.push_presence(JANE, "Jane Doe is online.", true);
-        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
+        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true, false);
         update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, true, false, false);
         assert!(nui.toasts.is_empty());
         assert_eq!(list.list.iter().map(|n| n.id).collect::<Vec<_>>(), vec![message]);
@@ -2889,10 +2898,10 @@ mod tests {
     fn do_not_disturb_toasts_only_script_menus() {
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();
-        let early = list.push_message(JANE, JANE, "Jane Doe", "before", true);
+        let early = list.push_message(JANE, JANE, "Jane Doe", "before", true, false);
         update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         assert_eq!(nui.toasts.iter().map(|t| t.0).collect::<Vec<_>>(), vec![early]);
-        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
+        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true, false);
         let menu = list.push(
             Kind::Script,
             "Fountain",
@@ -2965,7 +2974,7 @@ mod tests {
         let mut nui = NotifUi::default();
         let windows = super::super::notification_center::tests::scripted_windows(&mut list);
         let info = list.push(Kind::Info, "Lune paid you L$50", "", Data::None);
-        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true);
+        let message = list.push_message(JANE, JANE, "Jane Doe", "hello", true, false);
         update_toasts(&mut list, &mut nui, 0.0, 30.0, TOAST_TIP, false, false, false);
         // mouselook: the scripted windows only, the newest three, the
         // fourth behind (no "+ 1 more" link there)

@@ -26,9 +26,13 @@
 //! window open until the server answers and says what was sent; Firestorm's
 //! (`Settings::classic_pay_window`) closes at once, as floater_pay.xml does.
 //!
-//! With `Settings::pay_contactless` (Preferences › Just for fun, off by
-//! default) the Aurora look pays with its contactless terminal instead of
-//! its Pay button: `terminal.rs`.
+//! With `Settings::pay_contactless` (Preferences › Just for fun, on by
+//! default in DREAMZ) the look pays with its cute black tap-to-pay card
+//! instead of a plain Pay button: `terminal.rs`. The hold is the
+//! confirmation; nothing ever pays by itself. A resident can also be
+//! *asked* instead: the Pay | Request toggle sends a money request to
+//! their messages, where it shows as a card with a Pay button that opens
+//! this window prefilled (`world::payments::request_text`).
 
 use super::widgets::{self, ActionKind, DialogButton, Floater, Modal};
 use crate::interaction::{Action, Interactions};
@@ -40,7 +44,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
-mod terminal;
+pub(crate) mod terminal;
 
 /// PAY_BUTTON_DEFAULT_0..3 (lllslconstants.h).
 pub const QUICK_AMOUNTS: [i32; 4] = [1, 5, 10, 20];
@@ -125,6 +129,9 @@ struct Receipt {
 pub struct Payee {
     pub id: Uuid,
     pub group: bool,
+    /// Asking instead of paying (DREAMZ .18): the request goes to their
+    /// messages with a Pay button; nothing is paid until they confirm.
+    request: bool,
     amount: String,
     message: String,
     stage: Stage,
@@ -135,6 +142,13 @@ pub struct Payee {
 #[derive(Debug)]
 pub enum PayAction {
     Send(Box<NetCommand>),
+    /// A money request to a resident, as an ordinary IM they can pay from
+    /// their messages (`world::payments::request_text`).
+    Request {
+        to: Uuid,
+        amount: i32,
+        note: String,
+    },
     /// LLBuyCurrencyHTML::openCurrencyFloater for the L$ missing.
     BuyCurrency(i32),
     Profile(Uuid),
@@ -157,6 +171,9 @@ pub struct PayUi {
     /// resident's or the group's, and the object's.
     terminal: terminal::Terminal,
     object_terminal: terminal::Terminal,
+    /// The tap-to-pay card of a purchase (Buy original/copy/contents),
+    /// drawn by `ui/object_actions.rs` in the DREAMZ look.
+    pub buy_terminal: terminal::Terminal,
     /// The object's window `object_terminal` belongs to: its object and
     /// when it opened.
     object_window: Option<(Uuid, Instant)>,
@@ -220,6 +237,7 @@ impl PayUi {
         self.payee = Some(Payee {
             id,
             group,
+            request: false,
             amount: if self.last_amount > 0 {
                 self.last_amount.to_string()
             } else {
@@ -229,6 +247,20 @@ impl PayUi {
             stage: Stage::Edit,
             focus: true,
         });
+    }
+
+    /// The Pay window for a money request from the messages: the amount
+    /// and note they asked for, ready for the tap-to-pay card. Paying
+    /// still takes the hold (and the confirmation above the threshold).
+    pub fn open_prefilled(&mut self, id: Uuid, amount: i32, note: String, world: &World) -> bool {
+        if !self.open_if_allowed(id, false, world) {
+            return false;
+        }
+        if let Some(payee) = self.payee.as_mut() {
+            payee.amount = amount.to_string();
+            payee.message = note;
+        }
+        true
     }
 
     /// Close a resident/group payment not sent yet when RLVa's live
@@ -398,6 +430,7 @@ impl PayUi {
         let mut open = true;
         let mut pay = None;
         let mut give = None;
+        let mut request = None;
         let mut close = false;
         let mut again = false;
         let (name, sub) = Self::payee_name(world, payee);
@@ -433,6 +466,25 @@ impl PayUi {
                     });
                 }
             });
+            // Pay | Request (a resident only): asking sends a money
+            // request to their messages, Apple Pay / Cash App style
+            if !payee.group && matches!(payee.stage, Stage::Edit) {
+                ui.columns(2, |cols| {
+                    for (col, (asking, label)) in cols
+                        .iter_mut()
+                        .zip([(false, aurora_i18n::tr!("common-pay")), (true, aurora_i18n::tr!("ui-pay-request"))])
+                    {
+                        let kind = if payee.request == asking {
+                            ActionKind::Primary
+                        } else {
+                            ActionKind::Flat
+                        };
+                        if widgets::action_button(col, p, "", label, kind, Vec2::new(col.available_width(), 28.0)).clicked() {
+                            payee.request = asking;
+                        }
+                    }
+                });
+            }
             // (with the terminal the window keeps its fields, and the
             // terminal says where the payment is)
             match payee.stage.clone() {
@@ -493,6 +545,30 @@ impl PayUi {
                     truncate_bytes(&mut payee.message, MESSAGE_BYTES);
                 }
             });
+            if payee.request {
+                band(ui, p.violet_light, |ui| {
+                    ui.add(egui::Label::new(RichText::new(aurora_i18n::tr!("ui-pay-request-help")).size(11.5).color(p.muted)).wrap());
+                });
+                let label = amount.map_or_else(
+                    || aurora_i18n::tr!("ui-pay-request").to_owned(),
+                    |a| aurora_i18n::tr!("ui-pay-request-amount", amount = money(a)).to_owned(),
+                );
+                match widgets::dialog_buttons(
+                    ui,
+                    p,
+                    &[
+                        button("", aurora_i18n::tr!("common-cancel"), ActionKind::Flat, true),
+                        button("coin-filled", &label, ActionKind::Primary, amount.is_some()),
+                    ],
+                    BUTTON_H,
+                ) {
+                    Some(0) => close = true,
+                    Some(_) => request = amount,
+                    None if enter => request = amount,
+                    None => {}
+                }
+                return;
+            }
             let after = amount.zip(world.balance).map(|(a, b)| b - a).filter(|_| !locked);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(aurora_i18n::tr!("ui-pay-balance")).size(12.0).color(p.muted));
@@ -698,6 +774,16 @@ impl PayUi {
         }
         if let Some(amount) = give {
             self.give(amount, world, actions);
+        }
+        if let Some(amount) = request
+            && let Some(payee) = self.payee.as_ref()
+        {
+            actions.push(PayAction::Request {
+                to: payee.id,
+                amount,
+                note: payee.message.trim().to_owned(),
+            });
+            close = true;
         }
         if !open || close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) && ctx.memory(|m| m.focused().is_none()) {
             self.payee = None;
@@ -1654,7 +1740,7 @@ mod tests {
                 {
                     let mut draw = |ui: &mut egui::Ui| {
                         let answer = if classic {
-                            super::super::object_actions::show(ui.ctx(), &p, &mut state, &world)
+                            super::super::object_actions::show(ui.ctx(), &p, &mut state, &world, None, &mut terminal::Terminal::default())
                         } else {
                             pay.show_object(ui.ctx(), &p, &mut state, &world, rules(false)).map(Some)
                         };
@@ -1745,7 +1831,7 @@ mod tests {
                 {
                     let mut draw = |ui: &mut egui::Ui| {
                         let answer = if classic {
-                            super::super::object_actions::show(ui.ctx(), &p, &mut state, &world)
+                            super::super::object_actions::show(ui.ctx(), &p, &mut state, &world, None, &mut terminal::Terminal::default())
                         } else {
                             pay.show_object(ui.ctx(), &p, &mut state, &world, rules(false)).map(Some)
                         };
