@@ -61,7 +61,13 @@ SetupIconFile=..\..\assets\branding\dreamz.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 ; DREAMZ look: crown/diamond lounge art down the side, emblem top right.
-WizardStyle=modern
+; Forced dark (Inno 6.6+): the modern LIGHT style kept overriding the
+; white fonts set in [Code], so setup text stayed black on the black
+; pages (.13 contrast fix did not take). Dark style makes every page's
+; native text white; StyleControl below still tints headings/labels.
+WizardStyle=modern dark
+WizardBackColor=#03050A
+WizardImageBackColor=#03050A
 WizardImageFile=wizard-image.bmp,wizard-image@2x.bmp
 WizardSmallImageFile=wizard-small.bmp,wizard-small@2x.bmp
 WizardImageStretch=yes
@@ -238,6 +244,24 @@ begin
   // ready, installing, finished) in one pass.
   StyleControl(WizardForm);
   // Headings keep the electric-blue accent on top of the white base.
+  WizardForm.PageNameLabel.Font.Color := DreamzAccent;
+  WizardForm.PageDescriptionLabel.Font.Color := DreamzSilver;
+  WizardForm.WelcomeLabel1.Font.Color := DreamzAccent;
+  WizardForm.WelcomeLabel2.Font.Color := DreamzSilver;
+  WizardForm.FinishedHeadingLabel.Font.Color := DreamzAccent;
+  WizardForm.FinishedLabel.Font.Color := DreamzSilver;
+end;
+
+// Some controls are created (or restyled by the wizard style) only when
+// their page first shows, after InitializeWizard ran -- that is how
+// black text survived on later pages. Re-apply on every page change so
+// EVERY page (licence, info, folder, tasks, ready, installing,
+// finished) ends up white-on-black, headings blue/silver.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  WizardForm.Color := DreamzBg;
+  WizardForm.Font.Color := DreamzText;
+  StyleControl(WizardForm);
   WizardForm.PageNameLabel.Font.Color := DreamzAccent;
   WizardForm.PageDescriptionLabel.Font.Color := DreamzSilver;
   WizardForm.WelcomeLabel1.Font.Color := DreamzAccent;

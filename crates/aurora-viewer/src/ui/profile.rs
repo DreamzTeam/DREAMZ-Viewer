@@ -1019,6 +1019,12 @@ impl ProfileUi {
                 PictureSlot::Pick(_) | PictureSlot::Classified(_) => aurora_i18n::tr!("ui-profile-aurora-snapshot"),
             };
             self.picker.open(title, current);
+            // her own texture, her way: inventory search/pictures plus
+            // the Local tab's Add/Upload from this computer. A local
+            // file itself cannot be saved as a profile texture, so it
+            // must be uploaded first, then picked from inventory.
+            self.picker.allow_local = true;
+            self.picker.local_upload_only = true;
             self.picker_slot = Some(slot);
         }
         if let Some(asset) = self.picker.show_live(ctx, p, world, images) {

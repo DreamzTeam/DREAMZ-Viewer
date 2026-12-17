@@ -1518,6 +1518,13 @@ pub struct Settings {
     /// Notices badges). Only script dialogs, text boxes and
     /// permission questions still show. Off restores popups.
     pub dreamz_no_popups: bool,
+    /// DREAMZ notification ding (on by default, soft): a short sound
+    /// when a message, group notice/invite or teleport offer lands
+    /// behind the flashing badge, so Kela can hear it arrive without
+    /// a popup. Different sounds per kind; volume below.
+    pub dreamz_notification_sound: bool,
+    /// Volume of the notification ding, 0..1 (soft by default).
+    pub dreamz_notification_volume: f32,
     /// The message toasts also stay under the bell until their conversation
     /// is read. Off: the toast only, as the Legacy Viewer's notification
     /// well never lists IMs (#752).
@@ -3227,6 +3234,8 @@ impl Default for Settings {
             toast_im: true,
             toast_group_im: false,
             dreamz_no_popups: true,
+            dreamz_notification_sound: true,
+            dreamz_notification_volume: 0.35,
             ims_in_notification_center: false,
             im_toast_seconds: 30.0,
             tip_toast_seconds: 10.0,

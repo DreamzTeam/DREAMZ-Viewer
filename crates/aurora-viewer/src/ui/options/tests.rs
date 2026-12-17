@@ -387,6 +387,8 @@ const BEFORE: &[&str] = &[
     "friends_online_in_chat",
     "presence_position",
     "dreamz_no_popups",
+    "dreamz_notification_sound",
+    "dreamz_notification_volume",
     "toast_im",
     "toast_group_im",
     "ims_in_notification_center",

@@ -1098,6 +1098,46 @@ fn notifications(cx: &mut Cx) {
             tr!("ui-options-no-popups-hint"),
             &field!(dreamz_no_popups),
         );
+        // DREAMZ notification ding: hear the flashing badge
+        cx.toggle(
+            tr!("ui-options-notification-sound"),
+            tr!("ui-options-notification-sound-hint"),
+            &field!(dreamz_notification_sound),
+        );
+        let sound_on = cx.s.dreamz_notification_sound;
+        cx.subs(!sound_on, |cx| {
+            cx.slider(
+                tr!("ui-options-notification-volume"),
+                tr!("ui-options-notification-volume-hint"),
+                &field!(dreamz_notification_volume),
+                0.0..=1.0,
+                "",
+            );
+            let p = cx.p;
+            cx.row(
+                tr!("ui-options-notification-test"),
+                tr!("ui-options-notification-test-hint"),
+                &fields!(dreamz_notification_volume),
+                |ui, s| {
+                    // the same three sounds the alerts play, at her volume
+                    for (label, sound) in [
+                        (
+                            tr!("ui-options-notification-test-message"),
+                            crate::ui_sound::UiSound::NewIncomingImSession,
+                        ),
+                        (tr!("ui-options-notification-test-group"), crate::ui_sound::UiSound::GroupNotice),
+                        (tr!("ui-options-notification-test-teleport"), crate::ui_sound::UiSound::Alert),
+                    ] {
+                        if crate::ui::widgets::flat_button(ui, &p, label).clicked()
+                            && let Some(id) = s.audio.ui.resolve(sound, true)
+                        {
+                            crate::ui::sound_cues::preview_gain(ui.ctx(), id, s.dreamz_notification_volume);
+                        }
+                    }
+                    false
+                },
+            );
+        });
         cx.toggle(tr!("ui-options-toast-im"), tr!("ui-options-toast-im-hint"), &field!(toast_im));
         cx.toggle(tr!("ui-options-toast-group-im"), "", &field!(toast_group_im));
         // only what toasts can stay under the bell

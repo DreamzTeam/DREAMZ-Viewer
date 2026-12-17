@@ -215,6 +215,13 @@ pub(super) struct Style {
     pub badge: String,
     /// Marquee status line (MySpace mood), spaces restored.
     pub status: String,
+    /// Colour-filter intensity over the profile: 0 off, 1 light
+    /// (default), 2 full. The wash lays BEHIND the cards/text.
+    pub filter: u8,
+    /// The resident's own profile texture as the themed background
+    /// (their standard profile picture, chosen with the texture
+    /// picker; no asset id travels in the marker).
+    pub background: bool,
 }
 
 const MARKER: &str = "[dreamz-profile";
@@ -231,6 +238,8 @@ pub(super) fn parse(about: &str) -> Option<Style> {
         script: true,
         badge: "none".into(),
         status: String::new(),
+        background: false,
+        filter: 1,
     };
     let mut themed = false;
     for pair in rest[..end].split_whitespace() {
@@ -252,6 +261,14 @@ pub(super) fn parse(about: &str) -> Option<Style> {
             "script" => style.script = value != "0",
             "badge" if badge_glyph(value).is_some() => style.badge = value.into(),
             "status" => style.status = value.replace('_', " ").chars().take(48).collect(),
+            "bg" => style.background = value != "0",
+            "filter" => {
+                style.filter = match value {
+                    "off" | "0" => 0,
+                    "full" | "2" => 2,
+                    _ => 1,
+                }
+            }
             _ => {}
         }
     }
@@ -292,11 +309,13 @@ pub(super) fn apply(about: &str, style: Option<&Style>) -> String {
         .filter(|c| !matches!(c, '[' | ']' | '='))
         .collect();
     let marker = format!(
-        "{MARKER} theme={} anim={} script={} badge={} status={status}]",
+        "{MARKER} theme={} anim={} script={} badge={} bg={} filter={} status={status}]",
         style.theme.id,
         style.animation.id(),
         u8::from(style.script),
         style.badge,
+        u8::from(style.background),
+        ["off", "light", "full"][usize::from(style.filter.min(2))],
     );
     if base.trim().is_empty() {
         marker
@@ -317,6 +336,8 @@ mod tests {
             script: false,
             badge: "crown".into(),
             status: "Luxury Ink forever".into(),
+            background: true,
+            filter: 0,
         };
         let about = apply("Hello world", Some(&style));
         assert!(about.starts_with("Hello world"));
@@ -331,6 +352,12 @@ mod tests {
         );
         assert_eq!(parsed.badge, "crown");
         assert_eq!(parsed.status, "Luxury Ink forever");
+        assert!(parsed.background);
+        // markers written before bg= parse with the background off
+        assert!(!parse("[dreamz-profile theme=blue-roses]").unwrap().background);
+        assert_eq!(parsed.filter, 0);
+        // markers written before filter= default to light, never full
+        assert_eq!(parse("[dreamz-profile theme=blue-roses]").unwrap().filter, 1);
         assert_eq!(strip(&about), "Hello world");
         // re-applying replaces, never stacks markers
         let again = apply(&about, Some(&style));

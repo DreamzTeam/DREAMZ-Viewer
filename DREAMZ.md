@@ -451,3 +451,37 @@ filenames), as do the macOS bundle executable and bundle identifier.
   search like its x. Already there and kept: arrow keys (Right opens,
   Left closes/goes to parent), type-ahead letters, Home/End/Page
   keys, Recent/Worn/Favorites tabs, drag-onto-tab/folder navigation.
+- Profile texture + font Xs + filter + setup white text (.16): Kela
+  could not pick her own profile texture, script profile names turned
+  her letters into Xs, the colour filter laid wrong over the profile,
+  and setup text was still black despite the .13 contrast fix.
+  (1) "Pick my texture" button in the DREAMZ profile theme card (and
+  clicking her own picture in edit mode) opens the texture picker:
+  inventory search/pictures plus the Local tab's Add/Upload from her
+  computer. A local file must be Uploaded first, then picked from
+  inventory -- it is never saved straight as a profile texture. The
+  chosen texture is her standard profile picture/banner and, with
+  "My texture background" on, the themed profile background (no asset
+  id in the marker). (2) The script font family now falls back through
+  the whole proportional chain (chosen face, embedded Noto, decorative
+  faces, system faces, icons) instead of only main+decorative, so
+  cute-unicode names/statuses draw instead of X boxes. (3) Colour
+  filter intensity Off/Light/Full in the theme card, Light by
+  default (old markers too); texture+wash now paint behind the
+  cards/text instead of over them. (4) Installer: WizardStyle=modern
+  dark + WizardBackColor (Inno 6.6+; workflow now upgrades Inno so a
+  preinstalled older one cannot win) because the modern light style
+  kept overriding the white fonts, plus StyleControl re-applied on
+  every page change for lazily created controls. Every setup page
+  should now be white text on black; Kela's install screenshot is
+  the verdict.
+- Notification sound (.16): Kela's alerts flash behind the badge with
+  no popups, and she wants to hear them arrive. "Notification sound
+  (hear the flashing badge)" in Preferences > Chat, on by default at
+  a soft volume, with a volume slider and Message / Group / Teleport
+  test buttons. Each kind dings differently (private message, group
+  notice/invite/message, teleport offer; other listed alerts use the
+  message ding), every message out of sight dings (not only a new
+  conversation), bursts coalesce into one ding, a login backlog stays
+  silent, and do-not-disturb silences it. Turning it off restores the
+  old interface-sound behaviour for messages.

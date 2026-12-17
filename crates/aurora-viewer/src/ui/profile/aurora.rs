@@ -434,6 +434,16 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
     }
     let compact = ui.available_width() < COMPACT_W;
     let full_rect = ui.max_rect();
+    // her texture + colour filter BEHIND everything (it used to lay
+    // over the text); frame/animation stay on top, light
+    if let Some(style) = &dreamz::parse(&w.about.text) {
+        let own_texture = profile
+            .map(|pr| pr.sl_image)
+            .filter(|i| !i.is_nil())
+            .and_then(|i| env.banners.get(&i))
+            .or_else(|| env.pics.get(&w.id));
+        theme_background(ui, full_rect, style, own_texture);
+    }
     // DREAMZ profile theme declared in the About marker (own edits preview live)
     let style = dreamz::parse(&w.about.text);
     // the gaps between the header and the tabs are the mock-up's
@@ -510,7 +520,14 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
         unsaved_bar(&mut bottom, env, w, closing);
     }
     if let Some(style) = &style {
-        theme_overlay(ui, full_rect, style);
+        // the resident's own profile texture (banner blur first, then
+        // the picture itself) as the themed background when they chose it
+        let own_texture = profile
+            .map(|pr| pr.sl_image)
+            .filter(|i| !i.is_nil())
+            .and_then(|i| env.banners.get(&i))
+            .or_else(|| env.pics.get(&w.id));
+        theme_overlay(ui, full_rect, style, own_texture);
     }
 }
 
@@ -518,9 +535,42 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
 /// frame and twinkling sparkles over the whole profile window. Painted
 /// last, never interactive; animation honours Reduce animations through
 /// the login clock flag (still pretty frame, no repaints, when reduced).
-fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style) {
+fn theme_background(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_texture: Option<&egui::TextureHandle>) {
     let painter = ui.painter().with_clip_rect(rect);
-    painter.rect_filled(rect, 0.0, style.theme.wash_color());
+    if style.background
+        && let Some(tex) = own_texture
+    {
+        // cover the window with her own texture, soft and translucent
+        // under the theme wash so text stays readable
+        let [tw, th] = tex.size();
+        let aspect = tw.max(1) as f32 / th.max(1) as f32;
+        let want = rect.width() / rect.height().max(1.0);
+        let uv = if aspect > want {
+            let u = want / aspect;
+            Rect::from_min_max(pos2(0.5 - u / 2.0, 0.0), pos2(0.5 + u / 2.0, 1.0))
+        } else {
+            let v = aspect / want;
+            Rect::from_min_max(pos2(0.0, 0.5 - v / 2.0), pos2(1.0, 0.5 + v / 2.0))
+        };
+        egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), rect.size()))
+            .uv(uv)
+            .tint(Color32::from_rgba_unmultiplied(255, 255, 255, 110))
+            .paint_at(ui, rect);
+    }
+    // colour filter intensity: off / light (default) / full
+    let wash = style.theme.wash_color();
+    let alpha = match style.filter {
+        0 => 0,
+        2 => wash.a(),
+        _ => wash.a() / 3,
+    };
+    if alpha > 0 {
+        painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(wash.r(), wash.g(), wash.b(), alpha));
+    }
+}
+
+fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, _own_texture: Option<&egui::TextureHandle>) {
+    let painter = ui.painter().with_clip_rect(rect);
     let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
     let glow = 0.65 + 0.35 * (t * 1.4).sin();
     let frame = style.theme.accent.gamma_multiply(glow);
@@ -838,8 +888,21 @@ fn photo(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, rect: Rect, ring: f32
             .data_mut(|d| d.insert_temp(egui::Id::unique(("aurora-profile-photo", id)), rect));
     }
     let dropped = own && profile.is_some() && photo_drop(ui, env, w, rect);
-    if pic.is_some() && !w.editing && !dropped && resp.on_hover_text(aurora_i18n::tr!("ui-profile-aurora-big-photo")).clicked() {
+    if pic.is_some()
+        && !w.editing
+        && !dropped
+        && resp
+            .clone()
+            .on_hover_text(aurora_i18n::tr!("ui-profile-aurora-big-photo"))
+            .clicked()
+    {
         w.open_photo(PictureSlot::SecondLife, profile.map_or(Uuid::nil(), |pr| pr.sl_image));
+    }
+    // in edit mode clicking her own picture picks a texture straight
+    // away (inventory search/pictures, local Add/Upload in the picker);
+    // the camera menu below keeps Choose/Remove too
+    if own && w.editing && !dropped && resp.on_hover_text("Pick my texture").clicked() {
+        *env.pick_picture = Some((PictureSlot::SecondLife, profile.map_or(Uuid::nil(), |pr| pr.sl_image)));
     }
     if w.editing {
         camera_button(ui, env, rect, profile);
@@ -2569,6 +2632,8 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                         script: true,
                         badge: "crown".into(),
                         status: w.dreamz_status.clone().unwrap_or_default(),
+                        background: true,
+                        filter: 1,
                     });
                     s.theme = t;
                     next = Some(s);
@@ -2588,11 +2653,52 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                         script: true,
                         badge: "crown".into(),
                         status: w.dreamz_status.clone().unwrap_or_default(),
+                        background: true,
+                        filter: 1,
                     });
                     s.theme = t;
                     next = Some(s);
                 }
             }
+        });
+        // her own texture: the profile picture/banner, picked from
+        // inventory (search + pictures) or added/uploaded from this
+        // computer in the picker; it becomes the themed background
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add(egui::Button::new(RichText::new("🖼 Pick my texture").size(12.5)))
+                .on_hover_text(
+                    "Choose your profile texture from your inventory, or add/upload one from this computer. It shows as your picture, banner and themed background.",
+                )
+                .clicked()
+            {
+                let image = env
+                    .world
+                    .profiles
+                    .get(&w.id)
+                    .map_or(Uuid::nil(), |pr| pr.sl_image);
+                *env.pick_picture = Some((PictureSlot::SecondLife, image));
+                match next.as_mut() {
+                    Some(s) => s.background = true,
+                    None => {
+                        next = Some(dreamz::Style {
+                            theme: &dreamz::THEMES[0],
+                            animation: dreamz::Animation::Sparkles,
+                            script: true,
+                            badge: "crown".into(),
+                            status: w.dreamz_status.clone().unwrap_or_default(),
+                            background: true,
+                            filter: 1,
+                        });
+                    }
+                }
+            }
+            ui.label(
+                RichText::new("Your own texture for your picture and profile background.")
+                    .size(12.0)
+                    .color(p.muted),
+            );
         });
         if let Some(s) = next.as_mut() {
             ui.add_space(4.0);
@@ -2609,6 +2715,18 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
             });
             ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut s.script, "Script name");
+                ui.checkbox(&mut s.background, "My texture background");
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Colour filter:").size(12.5).color(p.muted));
+                for (value, label) in [(0u8, "Off"), (1, "Light"), (2, "Full")] {
+                    if ui
+                        .add(egui::Button::new(RichText::new(label).size(12.0)).selected(s.filter == value))
+                        .clicked()
+                    {
+                        s.filter = value;
+                    }
+                }
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("Badge:").size(12.5).color(p.muted));

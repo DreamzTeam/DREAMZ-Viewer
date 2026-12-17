@@ -87,11 +87,16 @@ fn previews_id() -> Id {
 
 /// Plays the asset `id` whatever the settings (preview button, force_sound).
 pub fn preview(ctx: &Context, id: uuid::Uuid) {
-    ctx.data_mut(|d| d.get_temp_mut_or_default::<Vec<uuid::Uuid>>(previews_id()).push(id));
+    preview_gain(ctx, id, 1.0);
 }
 
-pub fn take_previews(ctx: &Context) -> Vec<uuid::Uuid> {
-    ctx.data_mut(|d| std::mem::take(d.get_temp_mut_or_default::<Vec<uuid::Uuid>>(previews_id())))
+/// Preview at a chosen gain (the notification ding's test buttons).
+pub fn preview_gain(ctx: &Context, id: uuid::Uuid, gain: f32) {
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Vec<(uuid::Uuid, f32)>>(previews_id()).push((id, gain)));
+}
+
+pub fn take_previews(ctx: &Context) -> Vec<(uuid::Uuid, f32)> {
+    ctx.data_mut(|d| std::mem::take(d.get_temp_mut_or_default::<Vec<(uuid::Uuid, f32)>>(previews_id())))
 }
 
 /// A floater is shown this frame (its open / close sounds).

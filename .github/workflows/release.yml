@@ -127,7 +127,9 @@ jobs:
           $v = $env:TAG
           $dir = "DREAMZ-Viewer-$v-windows-x64"
           $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          # WizardStyle=modern dark needs Inno 6.6+; a preinstalled older
+          # Inno on the runner must not silently win
+          if (Test-Path $iscc) { choco upgrade innosetup -y --no-progress } else { choco install innosetup -y --no-progress }
           if (-not (Test-Path $iscc)) { throw 'Inno Setup not available' }
           $version = $v.TrimStart('v')
           & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\$dir" "/DOutputDir=$PWD" "/DOutputBase=$dir-setup" packaging\windows\DREAMZ-Viewer.iss

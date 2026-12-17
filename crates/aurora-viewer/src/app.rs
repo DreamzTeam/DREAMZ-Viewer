@@ -1048,6 +1048,11 @@ pub struct App {
     script_dialogs_were: usize,
     /// Last tracker beacon sound (FIRE-16969).
     beacon_sound_at: Option<Instant>,
+    /// Highest notification id already dinged for (DREAMZ notification
+    /// sound); None until the first look, so a login backlog is silent.
+    dreamz_notif_seen: Option<u64>,
+    /// Last notification ding, to coalesce a burst into one soft sound.
+    dreamz_ding_at: Option<Instant>,
     wind_sound: crate::scene::wind_sound::WindSound,
     /// Rain prototype: the rain's sound (scene/rain_sound.rs).
     rain_sound: crate::scene::rain_sound::RainSound,
@@ -2627,6 +2632,8 @@ impl App {
             media_filter_prompt: Default::default(),
             script_dialogs_were: 0,
             beacon_sound_at: None,
+            dreamz_notif_seen: None,
+            dreamz_ding_at: None,
             wind_sound: Default::default(),
             rain_sound: Default::default(),
             rain_sound_dt: Instant::now(),
@@ -7378,6 +7385,34 @@ impl App {
         }
     }
 
+    /// The DREAMZ notification ding: a soft sound for a flashing
+    /// alert, different per kind (message / group / teleport), at
+    /// Kela's volume. Coalesced so a burst dings once, and silent in
+    /// do-not-disturb (the caller checks). Assets are the existing
+    /// interface sounds (respecting her per-sound choices), forced
+    /// past their Firestorm play flags -- the toggle here is hers.
+    fn dreamz_ding(&mut self, kind: u8) {
+        if !self.settings.dreamz_notification_sound {
+            return;
+        }
+        let now = Instant::now();
+        if self.dreamz_ding_at.is_some_and(|t| now.duration_since(t).as_secs_f32() < 1.5) {
+            return;
+        }
+        let sound = match kind {
+            2 => UiSound::Alert,                // teleport: the alert chime
+            1 => UiSound::GroupNotice,          // group notice / invite
+            _ => UiSound::NewIncomingImSession, // private message
+        };
+        if let Some(id) = self.settings.audio.ui.resolve(sound, true) {
+            self.dreamz_ding_at = Some(now);
+            self.scene.sounds.want_kept(id);
+            self.scene
+                .sounds
+                .play_ui_gain(self.audio_engine.as_ref(), id, self.settings.dreamz_notification_volume);
+        }
+    }
+
     /// Aurora's notification center (Preferences › Aurora › Notifications),
     /// or Firestorm's toasts; AURORA_DEMO_NOTIFS=legacy shows the latter for
     /// the session without saving it.
@@ -7489,9 +7524,17 @@ impl App {
             self.chat_ui.button_flash.nearby_seen();
         }
         let now = self.egui_ctx.input(|i| i.time);
+        // DREAMZ notification ding waiting to play (0 message, 1 group,
+        // 2 teleport); played once below, after the world borrow ends
+        let mut ding: Option<u8> = None;
         for m in std::mem::take(&mut w.im_messages) {
             let front = in_front && ((self.panels.chat && self.chat_ui.selected == Some(m.session)) || in_sight.contains(&Some(m.session)));
-            if !dnd && let Some(s) = ui.im_sound(m, front) {
+            if !dnd && self.settings.dreamz_notification_sound && !front {
+                // hear the flashing badge: private and group ding
+                // differently, every message (not only a new session)
+                let kind = if matches!(m.kind, crate::ui_sound::ImKind::Private) { 0 } else { 1 };
+                ding = Some(ding.map_or(kind, |d: u8| d.max(kind)));
+            } else if !dnd && let Some(s) = ui.im_sound(m, front) {
                 w.ui_sounds.push(s);
             }
             // closed: the button flashes; minimized: the window's bar
@@ -7571,6 +7614,33 @@ impl App {
         }
         for s in std::mem::take(&mut self.world.ui_sounds) {
             self.play_ui_sound(s);
+        }
+        // new listed notifications ding too: teleport offers and group
+        // notices/invites (messages already dinged above; script dialogs
+        // show themselves). First look only records the backlog.
+        {
+            let list = &self.world.notifications.list;
+            let newest = list.iter().map(|n| n.id).max();
+            if let Some(seen) = self.dreamz_notif_seen {
+                for n in list.iter().filter(|n| n.id > seen) {
+                    use crate::world::notifications::Kind;
+                    let kind = match n.kind {
+                        Kind::Teleport => Some(2),
+                        Kind::Group => Some(1),
+                        Kind::Alert | Kind::Friendship | Kind::Inventory | Kind::Call => Some(0),
+                        _ => None,
+                    };
+                    if let Some(kind) = kind {
+                        ding = Some(ding.map_or(kind, |d: u8| d.max(kind)));
+                    }
+                }
+            }
+            if newest.is_some() {
+                self.dreamz_notif_seen = newest;
+            }
+        }
+        if !dnd && let Some(kind) = ding {
+            self.dreamz_ding(kind);
         }
         // others starting to type: a sound at the avatar (LLVOAvatar, SFX)
         let typing: Vec<uuid::Uuid> = std::mem::take(&mut self.world.typing_started);
@@ -15462,8 +15532,8 @@ impl App {
         if self.in_world() {
             self.world.ui_sounds.extend(cues);
             // preview buttons of the sound preferences (force_sound)
-            for id in previews {
-                self.scene.sounds.play_ui(self.audio_engine.as_ref(), id);
+            for (id, gain) in previews {
+                self.scene.sounds.play_ui_gain(self.audio_engine.as_ref(), id, gain);
             }
         }
         self.ui_parts

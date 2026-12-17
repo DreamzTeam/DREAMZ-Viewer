@@ -172,6 +172,13 @@ pub struct TexturePicker {
     extra_buttons: bool,
     /// Only callers with a client-only application path expose local assets.
     pub(crate) allow_local: bool,
+    /// Local files are shown only so they can be Added/Uploaded (the
+    /// profile picture): a local asset itself is never previewed or
+    /// confirmed, since what it would be saved into needs an uploaded
+    /// texture. After Upload it is in inventory and can be picked there.
+    pub(crate) local_upload_only: bool,
+    /// The highlighted row is a local file.
+    selected_is_local: bool,
     /// Rights an inventory item needs here. LLTextureCtrl's immediate filter
     /// hides the others; they stay listed here, greyed out (`row_locked`),
     /// and are never highlighted nor confirmed.
@@ -352,6 +359,8 @@ impl TexturePicker {
         self.allow_none = false;
         self.extra_buttons = false;
         self.allow_local = false;
+        self.local_upload_only = false;
+        self.selected_is_local = false;
         self.required_permissions = 0;
         self.drop_permissions = 0;
         self.owned_target = true;
@@ -492,7 +501,8 @@ impl TexturePicker {
     /// greys out (`row_locked`), whatever selected it: Firestorm's
     /// list cannot select it, and Select takes the list's selection.
     fn can_confirm(&self, inv: &Inventory, agent: Uuid) -> bool {
-        self.selected.is_some()
+        !(self.local_upload_only && self.selected_is_local)
+            && self.selected.is_some()
             && !self.tentative
             && !self.uuid_error
             && !self.confirm_blocked(inv, agent)
@@ -532,6 +542,7 @@ impl TexturePicker {
         self.uuid_error = false;
         self.selected = Some(asset);
         self.selected_item = item;
+        self.selected_is_local = false;
         self.preview = preview.then_some(asset);
         self.material_model = None;
         self.tentative = false;
@@ -549,11 +560,12 @@ impl TexturePicker {
         self.tentative = false;
         self.selected = Some(asset);
         self.selected_item = (!local).then_some(id);
+        self.selected_is_local = local;
         self.uuid_text = asset.to_string();
         self.uuid_from_user = false;
         self.uuid_lookup = None;
         self.uuid_error = false;
-        let previewable = local || Self::previewable_with(self.owned_target, inv, agent, id);
+        let previewable = (local && !self.local_upload_only) || Self::previewable_with(self.owned_target, inv, agent, id);
         self.preview = previewable.then_some(asset);
         // FSPanelFace::onTextureSelectionChanged /
         // onPbrSelectionChanged: LivePreviewUnavailable(PBR)
@@ -1288,6 +1300,7 @@ impl TexturePicker {
                 self.pick_row(ctx, &world.inventory, world.agent_id, local, id, asset);
             }
             if confirmed
+                && !(self.local_upload_only && self.selected_is_local)
                 && !self.tentative
                 && !Self::confirm_blocked_with(owned_target, self.selected_item, &world.inventory, world.agent_id)
             {

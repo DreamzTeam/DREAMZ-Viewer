@@ -764,11 +764,21 @@ fn definitions(mut primary: egui::FontData, system: &[fallback::SystemFace]) -> 
     // (likewise after the system faces: the script draws the wordmark only)
     defs.font_data
         .insert(SCRIPT.into(), Arc::new(egui::FontData::from_static(great_vibes())));
-    // Great Vibes first, then the text/decorative chain: a cute-unicode
-    // name or status in script style falls back instead of X boxes.
-    let mut script_family = vec![SCRIPT.into(), MAIN.into()];
-    script_family.extend(DECORATIVE.iter().map(|(name, _)| (*name).into()));
-    script_family.push(ICON_FALLBACK.into());
+    // Great Vibes first, then the WHOLE proportional chain (chosen face,
+    // embedded Noto, decorative faces, system faces, icons): a profile
+    // name or status written in cute unicode (\u{1d4a6}cript, double-struck,
+    // circled, small caps...) must fall back to a face that has the letter
+    // instead of drawing X boxes. The script family used to name only the
+    // main and decorative faces, so letters only a system face (or the
+    // embedded Noto) carries came out as Xs in script profile names.
+    let mut script_family = vec![SCRIPT.into()];
+    if let Some(chain) = defs.families.get(&egui::FontFamily::Proportional) {
+        for name in chain {
+            if !script_family.contains(name) {
+                script_family.push(name.clone());
+            }
+        }
+    }
     defs.families.insert(egui::FontFamily::Name(SCRIPT.into()), script_family);
     defs
 }
@@ -1169,6 +1179,17 @@ mod tests {
     }
 
     #[test]
+    fn script_profile_names_draw_cute_unicode_without_x_boxes() {
+        // Kela: script profile name turned her letters into Xs. The
+        // script family must draw everything proportional can (embedded
+        // faces alone here: math script, double-struck, circled, small
+        // caps, fullwidth, hearts/stars).
+        let script = egui::FontFamily::Name(SCRIPT.into());
+        let text = "𝓚𝓮𝓵𝔃 𝕂𝕖𝕝𝕫 ⓚⓔⓛⓩ ᴋᴇʟᴢ Ｋｅｌｚ ✦♡♛★ KelzDream 123";
+        assert_eq!(squares(noto(&[]), script, text), "");
+    }
+
+    #[test]
     fn system_text_faces_precede_the_icon_font_in_every_family() {
         let system = fallback::wait();
         let (without, with) = (noto(&[]), noto(system));
@@ -1176,7 +1197,10 @@ mod tests {
         let pictograms = egui::FontFamily::Name(GAME_CONTROL.into());
         assert_eq!(with.families[&pictograms], [GAME_CONTROL.to_owned()]);
         let script = egui::FontFamily::Name(SCRIPT.into());
-        assert_eq!(with.families[&script], [SCRIPT.to_owned()]);
+        // the script family is Great Vibes over the whole proportional
+        // chain, so cute-unicode profile names never draw X boxes
+        assert_eq!(with.families[&script][0], SCRIPT.to_owned());
+        assert_eq!(&with.families[&script][1..], &with.families[&egui::FontFamily::Proportional][..]);
         for (family, fonts) in with
             .families
             .iter()
