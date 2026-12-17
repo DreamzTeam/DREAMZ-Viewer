@@ -791,6 +791,7 @@ impl App {
                 Some(crate::graphics_presets::Preset::Medium) => "medium",
                 Some(crate::graphics_presets::Preset::High) => "high",
                 Some(crate::graphics_presets::Preset::Deluxe) => "deluxe",
+                Some(crate::graphics_presets::Preset::Vivid) => "vivid",
                 None => "custom",
             },
             vram_used_mb: video.map(|v| v.usage >> 20),

@@ -125,6 +125,28 @@ pub(super) const THEMES: &[Theme] = &[
     },
 ];
 
+impl Style {
+    /// Visible wash strength. Light is the default and must actually
+    /// read as a design (the .16 light wash was ~10/255 behind opaque
+    /// cards, so only the animation showed); Full is stronger but
+    /// still translucent enough to read text through.
+    pub fn wash_alpha(&self) -> u8 {
+        match self.filter {
+            0 => 0,
+            2 => 56,
+            _ => 26,
+        }
+    }
+    /// Own-texture background strength in the visible design layer.
+    pub fn background_alpha(&self) -> u8 {
+        match self.filter {
+            0 => 36,
+            2 => 96,
+            _ => 64,
+        }
+    }
+}
+
 impl Theme {
     pub fn wash_color(&self) -> Color32 {
         let (r, g, b, a) = self.wash;
@@ -244,9 +266,11 @@ pub(super) fn parse(about: &str) -> Option<Style> {
     let mut themed = false;
     for pair in rest[..end].split_whitespace() {
         let Some((key, value)) = pair.split_once('=') else { continue };
-        match key {
+        let key = key.trim().to_ascii_lowercase();
+        let value = value.trim().trim_matches(|c| matches!(c, '"' | '\'' | ','));
+        match key.as_str() {
             "theme" => {
-                if let Some(t) = theme(value) {
+                if let Some(t) = theme(&value.to_ascii_lowercase().replace('_', "-")) {
                     style.theme = t;
                     themed = true;
                 }
@@ -254,12 +278,12 @@ pub(super) fn parse(about: &str) -> Option<Style> {
             // legacy markers: sparkles=0 meant no animation
             "sparkles" if value == "0" => style.animation = Animation::None,
             "anim" => {
-                if let Some(a) = Animation::from_id(value) {
+                if let Some(a) = Animation::from_id(&value.to_ascii_lowercase()) {
                     style.animation = a;
                 }
             }
             "script" => style.script = value != "0",
-            "badge" if badge_glyph(value).is_some() => style.badge = value.into(),
+            "badge" if badge_glyph(&value.to_ascii_lowercase()).is_some() => style.badge = value.to_ascii_lowercase(),
             "status" => style.status = value.replace('_', " ").chars().take(48).collect(),
             "bg" => style.background = value != "0",
             "filter" => {
@@ -375,6 +399,15 @@ mod tests {
     #[test]
     fn unknown_theme_is_no_theme() {
         assert!(parse("[dreamz-profile theme=nope]").is_none());
+        // hand-edited / older markers still read (case, underscores)
+        let s = parse("[dreamz-profile THEME=Pink_Glitter Badge=CROWN]").unwrap();
+        assert_eq!(s.theme.id, "pink-glitter");
+        assert_eq!(s.badge, "crown");
+        // Light (the default) is a visible design, not ~10/255
+        assert!(s.wash_alpha() >= 24 && s.background_alpha() >= 60);
+        let mut off = s.clone();
+        off.filter = 0;
+        assert_eq!(off.wash_alpha(), 0);
         assert!(parse("plain about").is_none());
     }
 }

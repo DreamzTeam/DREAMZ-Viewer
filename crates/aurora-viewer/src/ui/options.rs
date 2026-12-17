@@ -1373,10 +1373,14 @@ fn preset_choice(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, rt: aurora_re
     use crate::graphics_presets::Preset;
     let current = Preset::matching(s);
     let options: Vec<(&str, bool)> = Preset::ALL.iter().map(|l| (l.label(), true)).collect();
-    // Deluxe (RT) traces: out of reach where the Ray tracing tab is greyed
-    // (a card without ray queries, a run set up for VR), with its reason
+    // Deluxe (RT) and DREAMZ Vivid trace: out of reach where the Ray
+    // tracing tab is greyed (a card without ray queries, a run set up
+    // for VR), with its reason
     let traced = deluxe_rt_blocked(rt);
-    let disabled: Vec<Option<&str>> = Preset::ALL.iter().map(|l| traced.filter(|_| *l == Preset::Deluxe)).collect();
+    let disabled: Vec<Option<&str>> = Preset::ALL
+        .iter()
+        .map(|l| traced.filter(|_| matches!(l, Preset::Deluxe | Preset::Vivid)))
+        .collect();
     let mut selected = current.and_then(|c| Preset::ALL.iter().position(|l| *l == c)).unwrap_or(usize::MAX);
     let changed = super::widgets::segmented_with_disabled(ui, p, &mut selected, &options, &disabled);
     if current.is_none() && !changed {
@@ -1385,8 +1389,9 @@ fn preset_choice(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, rt: aurora_re
     let warning = egui::Id::unique("options_deluxe_rt_warning");
     match Preset::ALL.get(selected) {
         // the first time, a warning before anything changes
-        Some(Preset::Deluxe) if changed && !s.deluxe_rt_warned => {
-            ui.data_mut(|d| d.insert_temp(warning, true));
+        Some(level @ (Preset::Deluxe | Preset::Vivid)) if changed && !s.deluxe_rt_warned => {
+            let level = *level;
+            ui.data_mut(|d| d.insert_temp(warning, level));
             false
         }
         Some(level) if changed => {
@@ -1416,9 +1421,9 @@ fn deluxe_rt_blocked(rt: aurora_render::RayTracingSupport) -> Option<&'static st
 fn deluxe_rt_warning(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, id: egui::Id) -> bool {
     use super::widgets::{ActionKind, action_button, primary_button_sized};
     use aurora_i18n::tr;
-    if !ui.data(|d| d.get_temp::<bool>(id).unwrap_or(false)) {
+    let Some(level) = ui.data(|d| d.get_temp::<crate::graphics_presets::Preset>(id)) else {
         return false;
-    }
+    };
     let mut chosen = false;
     let mut closed = false;
     let modal = super::widgets::Modal::new(egui::Id::unique("options_deluxe_rt_warning_modal")).show(ui.ctx(), |ui| {
@@ -1447,10 +1452,10 @@ fn deluxe_rt_warning(ui: &mut egui::Ui, p: &Palette, s: &mut Settings, id: egui:
     });
     if chosen {
         s.deluxe_rt_warned = true;
-        crate::graphics_presets::Preset::Deluxe.apply(s);
+        level.apply(s);
     }
     if chosen || closed || modal.should_close() {
-        ui.data_mut(|d| d.remove::<bool>(id));
+        ui.data_mut(|d| d.remove::<crate::graphics_presets::Preset>(id));
     }
     chosen
 }

@@ -42,18 +42,29 @@ pub const CLASSIC_MOVEMENT: &str = "movement_controls";
 /// fs_camera_floater_small, its own window with its own place, as there).
 pub const CLASSIC_CAMERA_SMALL: &str = "camera_controls_small";
 
-const WIDTH: f32 = 300.0;
+const WIDTH: f32 = 256.0;
 /// DREAMZ: the controls panel is resizable by its edges and corners
-/// (Kela: stuck at one size was frustrating); its height follows its
-/// content, the view chips wrap, the joysticks grow with the width, and
-/// the chosen width persists with the window layout.
-const MIN_WIDTH: f32 = 252.0;
+/// (Kela: stuck at one size was frustrating, then still too big and
+/// would not get smaller); its height follows its content, the view
+/// chips wrap, the joysticks and movement pad shrink with the width,
+/// and the chosen width persists with the window layout. The least
+/// width is about the Classic small camera window's (165), so the
+/// panel can go properly small instead of stopping at 252.
+const MIN_WIDTH: f32 = 168.0;
 const MAX_WIDTH: f32 = 640.0;
 /// The body's width inside the window's margins (`widgets::Floater`).
 #[cfg(test)]
 const INNER: f32 = WIDTH - 24.0;
-/// The minimized window's body: the joysticks and the zoom.
-const COMPACT_WIDTH: f32 = 2.0 * STICK + ZOOM_W + 3.0 * 12.0;
+/// The compact (minimized) window's body at its default width: the
+/// joysticks and the zoom at about the Classic small camera window's
+/// size. Its edges resize it too (`compact_resizable`), between
+/// `MIN_WIDTH` and `MAX_WIDTH`, and that width persists.
+const COMPACT_WIDTH: f32 = MIN_WIDTH - 22.0;
+/// DREAMZ side rail: the camera views as a vertical strip of icons on
+/// the panel's side (Kela's screenshot: the labelled chips and text
+/// made Controls big), names on hover only.
+const RAIL_W: f32 = 32.0;
+const RAIL_BUTTON: f32 = 28.0;
 const STICK: f32 = 88.0;
 const KNOB: f32 = 30.0;
 /// A joystick pulled less than this (of its reach) does nothing
@@ -295,29 +306,13 @@ pub struct Output {
 /// The Legacy Viewer's camera panel uses icon-only preset cells
 /// (skins/default/xui/en/floater_camera.xml). Aurora also names them:
 /// measure those labels instead of assuming the default font still fits.
-fn controls_width(ctx: &egui::Context, view: &View, classic: bool) -> f32 {
-    let text = |label: &str, font: FontId| ctx.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER).size().x);
-    let regular = |label: &str, size| text(label, FontId::proportional(size));
-    let button_height = (ctx.fonts_mut(|f| f.row_height(&FontId::proportional(12.5))) + 8.0).max(BUTTON_H);
-    let shot = [
-        aurora_i18n::tr!("controls-shots-none"),
-        aurora_i18n::tr!("controls-shots"),
-        aurora_i18n::tr!("controls-use-preset"),
-    ]
-    .into_iter()
-    .map(|label| regular(label, 12.5))
-    .fold(0.0_f32, f32::max)
-        + 46.0
-        // the Position and save squares
-        + 2.0 * (button_height + ROW_GAP);
-    let tabs = if classic {
-        0.0
-    } else {
-        2.0 * tab_min_width(ctx, view.free.is_some()) + ROW_GAP
-    };
-    (if classic { 250.0_f32 } else { WIDTH }).max(tabs + 24.0).max(shot + 24.0)
+fn controls_width(_ctx: &egui::Context, _view: &View, classic: bool) -> f32 {
+    // DREAMZ: icon-only tabs, views and actions, so no label sets the
+    // opening width any more; the edges still resize it either way
+    if classic { 220.0 } else { WIDTH }
 }
 
+#[cfg(test)]
 fn tab_min_width(ctx: &egui::Context, free: bool) -> f32 {
     let camera = if free {
         aurora_i18n::tr!("controls-free-title")
@@ -410,7 +405,7 @@ impl ControlsUi {
                     size,
                 )
                 .width_only()
-                .size_limits(Vec2::new(220.0, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
+                .size_limits(Vec2::new(MIN_WIDTH, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
                 .show(ctx, p, movement, |ui| classic_movement(ui, p, view, &mut out));
             }
             self.was = (*camera, *movement);
@@ -474,7 +469,8 @@ impl ControlsUi {
             )
             .width_only()
             .size_limits(Vec2::new(MIN_WIDTH, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
-            .compact_when_minimized(COMPACT_WIDTH + 20.0)
+            .compact_when_minimized(COMPACT_WIDTH + 22.0)
+            .compact_resizable()
             .show(ctx, p, &mut open, |ui| {
                 // minimized: the camera's joysticks, zoom and roll (the
                 // mockup's compact window), the movement pad, or the free
@@ -486,7 +482,7 @@ impl ControlsUi {
                         // movement window, the pad and walk / run / fly
                         (None, Tab::Movement) => classic_movement(ui, p, view, &mut out),
                         (None, Tab::Camera) => {
-                            sticks(ui, p, view, &mut out, COMPACT_WIDTH);
+                            sticks(ui, p, view, &mut out, ui.available_width());
                             roll_controls(ui, p, view, &mut out);
                         }
                     }
@@ -524,17 +520,10 @@ impl ControlsUi {
 
     fn body(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
         ui.spacing_mut().item_spacing.y = BODY_GAP;
-        let width = ui.available_width();
-        let tab_min = tab_min_width(ui.ctx(), view.free.is_some());
-        let tab_width = if width >= 2.0 * tab_min + ROW_GAP {
-            (width - ROW_GAP) / 2.0
-        } else {
-            width
-        };
-        // Two equal tabs, stacked if the screen cannot fit both labels;
-        // the free camera takes the first and greys the other.
+        // DREAMZ: icon-only tabs (names on hover), so the panel stays
+        // small; the free camera takes the first and greys the other.
         let free = view.free.is_some();
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(ROW_GAP);
             for (tab, icon, label) in [
                 (Tab::Camera, "video-filled", aurora_i18n::tr!("controls-tab-camera")),
@@ -547,7 +536,9 @@ impl ControlsUi {
                 };
                 let enabled = !free || tab == Tab::Camera;
                 let why = aurora_i18n::tr!("controls-free-movement-off");
-                if widgets::pill_tab_wide(ui, p, icon, label, self.tab == tab, tab_width, enabled, why).clicked() {
+                let resp = widgets::pill_tab_wide(ui, p, icon, "", self.tab == tab, 52.0, enabled, why);
+                let resp = if enabled { resp.on_hover_text(label) } else { resp };
+                if resp.clicked() {
                     self.tab = tab;
                 }
             }
@@ -560,93 +551,57 @@ impl ControlsUi {
     }
 
     fn camera_tab(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
+        // DREAMZ: the views live in an icon rail down the side, the
+        // sticks and icon actions beside it, no labels or text block
+        // (Kela's screenshot: labelled chips + Alt-key text made the
+        // panel big). Names and Alt keys are on hover.
         let width = ui.available_width();
-        sticks(ui, p, view, out, width);
-        roll_controls(ui, p, view, out);
-        // the four views of Preferences › Camera, in one click
-        // DREAMZ POV presets: Front, Side, Back, Shoulder, Close-up,
-        // Full body, Selfie (Alt+1..Alt+7)
-        let presets = [
-            (CameraPreset::Front, "user-circle"),
-            (CameraPreset::Side, "user-square"),
-            (CameraPreset::Rear, "user"),
-            (CameraPreset::Shoulder, "user-scan"),
-            (CameraPreset::CloseUp, "zoom-in-filled"),
-            (CameraPreset::FullBody, "star-filled"),
-            (CameraPreset::Selfie, "camera-filled"),
-        ];
-        let widest = presets
-            .iter()
-            .map(|(preset, _)| {
-                ui.painter()
-                    .layout_no_wrap(short_view(*preset).to_owned(), FontId::proportional(11.0), p.ink)
-                    .size()
-                    .x
-                    + 16.0
-            })
-            .fold(0.0_f32, f32::max);
-        let columns = ((width + ROW_GAP) / (widest + ROW_GAP)).floor().clamp(1.0, 4.0) as usize;
-        let chip_width = (width - ROW_GAP * (columns - 1) as f32) / columns as f32;
-        for row in presets.chunks(columns) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = ROW_GAP;
-                for &(preset, icon) in row {
-                    let chip = view_chip(ui, p, icon, short_view(preset), view.preset == preset, chip_width);
-                    view_menu(&chip, p, view, preset, out);
-                    if chip.on_hover_text(view_tip(preset)).clicked() {
-                        out.actions.push(ControlAction::Preset(preset));
+        let main_w = (width - RAIL_W - ROW_GAP).max(96.0);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = ROW_GAP;
+            ui.vertical(|ui| {
+                ui.set_width(main_w);
+                ui.spacing_mut().item_spacing.y = BODY_GAP;
+                sticks(ui, p, view, out, main_w);
+                roll_controls(ui, p, view, out);
+                let height = control_height(ui);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = ROW_GAP;
+                    let object = widgets::action_button(
+                        ui,
+                        p,
+                        "box",
+                        "",
+                        if view.object_view {
+                            widgets::ActionKind::Primary
+                        } else {
+                            widgets::ActionKind::Flat
+                        },
+                        Vec2::splat(height),
+                    )
+                    .on_hover_text(aurora_i18n::tr!("controls-object-view-tip"));
+                    if object.clicked() {
+                        out.actions.push(ControlAction::ObjectView);
                     }
-                }
+                    let look_tip = match pad_binding(view.keys, Action::Mouselook) {
+                        Some(b) => format!("{} ({})", aurora_i18n::tr!("common-mouselook"), b.label()),
+                        None => aurora_i18n::tr!("common-mouselook").to_owned(),
+                    };
+                    if widgets::action_button(ui, p, "eye-filled", "", widgets::ActionKind::Flat, Vec2::splat(height))
+                        .on_hover_text(look_tip)
+                        .clicked()
+                    {
+                        out.actions.push(ControlAction::Mouselook);
+                    }
+                    if square_button(ui, p, "restore", aurora_i18n::tr!("controls-reset-camera")) {
+                        out.actions.push(ControlAction::ResetCamera);
+                    }
+                });
+                let grid = ButtonGrid::with_height(main_w, height);
+                self.shots(ui, p, view, out, &grid);
             });
-        }
-        ui.label(egui::RichText::new(aurora_i18n::tr!("controls-pov-keys")).size(10.0).color(p.muted));
-        // Equal action buttons wrap before their text would collide. The
-        // saved positions below still fill the row up to its square button.
-        let height = control_height(ui);
-        let grid = ButtonGrid::with_height(width, height);
-        let key = pad_binding(view.keys, Action::Mouselook);
-        let button_min = widgets::action_button_keyed_content(ui, "box", aurora_i18n::tr!("controls-object-view"), None).max(
-            widgets::action_button_keyed_content(ui, "eye-filled", aurora_i18n::tr!("common-mouselook"), key.as_ref()),
-        ) + 12.0;
-        let button_width = grid.button.max(button_min).min(width);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(ROW_GAP);
-            let object = widgets::action_button(
-                ui,
-                p,
-                "box",
-                aurora_i18n::tr!("controls-object-view"),
-                if view.object_view {
-                    widgets::ActionKind::Primary
-                } else {
-                    widgets::ActionKind::Flat
-                },
-                Vec2::new(button_width, height),
-            )
-            .on_hover_text(aurora_i18n::tr!("controls-object-view-tip"));
-            if object.clicked() {
-                out.actions.push(ControlAction::ObjectView);
-            }
-            let mouselook = widgets::action_button_keyed(
-                ui,
-                p,
-                "eye-filled",
-                aurora_i18n::tr!("common-mouselook"),
-                widgets::ActionKind::Flat,
-                Vec2::new(button_width, height),
-                true,
-                pad_binding(view.keys, Action::Mouselook).as_ref(),
-            );
-            if mouselook.clicked() {
-                out.actions.push(ControlAction::Mouselook);
-            }
-            if square_button(ui, p, "restore", aurora_i18n::tr!("controls-reset-camera")) {
-                out.actions.push(ControlAction::ResetCamera);
-            }
+            view_rail(ui, p, view, out);
         });
-        // no list of the Alt-camera's keys below: they move the camera
-        // without this window (#1035), and floater_camera.xml has none
-        self.shots(ui, p, view, out, &grid);
     }
 
     /// The saved camera positions (Firestorm's camera presets): a field,
@@ -666,17 +621,11 @@ impl ControlsUi {
                 aurora_i18n::tr!("controls-shots")
             };
             let height = control_height(ui);
-            let field_width = grid.field - height - ROW_GAP;
-            let field = widgets::action_button(
-                ui,
-                p,
-                "bookmark-filled",
-                text,
-                widgets::ActionKind::Flat,
-                Vec2::new(field_width, height),
-            );
+            // DREAMZ: icon only, its name on hover (hide the text)
+            let field =
+                widgets::action_button(ui, p, "bookmark-filled", "", widgets::ActionKind::Flat, Vec2::splat(height)).on_hover_text(text);
             egui::Popup::menu(&field).show(|ui| {
-                ui.set_min_width(field_width);
+                ui.set_min_width(180.0);
                 for (i, shot) in view.shots.iter().enumerate() {
                     ui.horizontal(|ui| {
                         // the row takes the menu's width less the delete
@@ -965,8 +914,8 @@ fn roll_controls(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) 
             ] {
                 if direction > 0.0 {
                     let degrees = (view.roll.to_degrees() + 180.0).rem_euclid(360.0) - 180.0;
-                    let angle = format!("{}°", aurora_i18n::number(f64::from(degrees), 1));
-                    let text = aurora_i18n::tr!("controls-roll-angle", angle = angle.as_str());
+                    // DREAMZ: just the angle, no "Roll" word
+                    let text = format!("{}°", aurora_i18n::number(f64::from(degrees), 1));
                     if widgets::action_button(
                         ui,
                         p,
@@ -1010,12 +959,51 @@ fn roll_held(ui: &egui::Ui, response: &egui::Response, direction: f32, out: &mut
     }
 }
 
+/// The DREAMZ POV presets in rail order (Alt+1..Alt+7).
+const VIEW_PRESETS: [(CameraPreset, &str); 7] = [
+    (CameraPreset::Front, "user-circle"),
+    (CameraPreset::Side, "user-square"),
+    (CameraPreset::Rear, "user"),
+    (CameraPreset::Shoulder, "user-scan"),
+    (CameraPreset::CloseUp, "zoom-in-filled"),
+    (CameraPreset::FullBody, "star-filled"),
+    (CameraPreset::Selfie, "camera-filled"),
+];
+
+/// DREAMZ: the camera views as a compact icon rail down the panel's
+/// side -- Front, Side, Back, Shoulder, Close-up, Full body, Selfie --
+/// no text, each named with its Alt key on hover, right-click still
+/// saves/restores the view.
+fn view_rail(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
+    ui.vertical(|ui| {
+        ui.set_width(RAIL_W);
+        ui.spacing_mut().item_spacing.y = 3.0;
+        for (n, (preset, icon)) in VIEW_PRESETS.into_iter().enumerate() {
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(RAIL_W, RAIL_BUTTON), Sense::hover());
+            let button = Rect::from_center_size(rect.center(), Vec2::splat(RAIL_BUTTON));
+            let tip = format!("{} (Alt+{})", short_view(preset), n + 1);
+            let resp = small_button(ui, p, button, icon, &tip, view.preset == preset);
+            view_menu(&resp, p, view, preset, out);
+            if resp.clicked() {
+                out.actions.push(ControlAction::Preset(preset));
+            }
+        }
+    });
+}
+
+/// A joystick's size in a row `width` wide: it grows and shrinks with
+/// the panel (DREAMZ), down to a small-but-grabbable 36 at the panel's
+/// least width, the gaps around the sticks tightening with it.
+fn stick_size(width: f32) -> f32 {
+    let gap = if width < 210.0 { 6.0 } else { 12.0 };
+    ((width - ZOOM_W - 4.0 * gap) / 2.0).clamp(36.0, 140.0)
+}
+
 /// The orbit and pan joysticks, with zoom between them.
 fn sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, width: f32) {
     // (drawn in place, then the row is taken: the slider's own ui must not
     // move the parent's cursor)
-    // DREAMZ: the joysticks grow and shrink with the panel's width
-    let stick = ((width - ZOOM_W - 4.0 * 12.0) / 2.0).clamp(60.0, 140.0);
+    let stick = stick_size(width);
     let row = Rect::from_min_size(ui.cursor().min, Vec2::new(width, stick));
     let at = SticksRow::sized(row, stick, ZOOM_W);
     let orbit = joystick(ui, p, at.orbit, "rotate-360", aurora_i18n::tr!("controls-orbit-tip"));
@@ -1047,18 +1035,14 @@ fn sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, width: 
     if slider.changed() {
         out.actions.push(ControlAction::Zoom(zoom));
     }
-    let captions = stick_captions(
-        ui,
-        p,
-        &at,
-        row.bottom(),
-        [aurora_i18n::tr!("controls-orbit"), aurora_i18n::tr!("controls-pan")],
-    );
-    ui.allocate_rect(Rect::from_min_size(row.min, Vec2::new(width, stick + captions)), Sense::hover());
+    // DREAMZ: no Orbit/Pan captions under the sticks (hide the text);
+    // their tooltips name them
+    ui.allocate_rect(Rect::from_min_size(row.min, Vec2::new(width, stick)), Sense::hover());
 }
 
 /// Captions stay in their own joystick's column and reserve their actual
 /// height, including wrapped lines with large fonts or long translations.
+#[cfg(test)]
 fn stick_captions(ui: &egui::Ui, p: &Palette, at: &SticksRow, top: f32, names: [&str; 2]) -> f32 {
     let mut height = CAPTION_H;
     // Each caption also owns the gaps on both sides of its joystick:
@@ -1095,6 +1079,10 @@ fn free_tab(ui: &mut egui::Ui, p: &Palette, view: &View, free: FreeView, out: &m
         })
     };
     ui.spacing_mut().item_spacing.y = ROW_GAP;
+    // the key list needs its room; a small panel leaves it out (DREAMZ)
+    if ui.available_width() < 190.0 {
+        return;
+    }
     key_rows(
         ui,
         p,
@@ -1134,19 +1122,16 @@ fn banner(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
     let back = aurora_i18n::tr!("controls-free-back");
     let button_w = widgets::action_button_keyed_content(ui, "user-filled", back, key.as_ref()) + 2.0 * BANNER_BUTTON_PAD;
     let width = ui.available_width();
-    let wrap = Banner::text_width(width, button_w);
+    // at a small panel width the banner keeps its title and way back;
+    // the explanatory line would squeeze both out (DREAMZ)
+    let wrap = Banner::text_width(width, button_w).max(44.0);
     let title = ui.painter().layout(
         aurora_i18n::tr!("controls-free-title").to_owned(),
         FontId::new(12.5, crate::ui::fonts::semibold(ui.ctx())),
         p.ink,
         wrap,
     );
-    let sub = ui.painter().layout(
-        aurora_i18n::tr!("controls-free-stays").to_owned(),
-        FontId::proportional(11.0),
-        p.muted,
-        wrap,
-    );
+    let sub = ui.painter().layout(String::new(), FontId::proportional(11.0), p.muted, wrap);
     let at = Banner::new(ui.cursor().min, width, button_w, title.size().y + sub.size().y);
     let (rect, _) = ui.allocate_exact_size(at.rect.size(), Sense::hover());
     let radius = ui.visuals().window_corner_radius;
@@ -1184,13 +1169,19 @@ fn back_button(ui: &mut egui::Ui, p: &Palette, key: Option<&Binding>, width: f32
 /// The move and look joysticks on the camera tab's line, up and down
 /// between them (with their keys unless minimized).
 fn free_sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, width: f32, full: bool) {
-    let row = Rect::from_min_size(ui.cursor().min, Vec2::new(width, STICK));
-    let at = SticksRow::new(row);
+    // DREAMZ: shrink with the panel like the camera tab's sticks; the
+    // up/down column between them keeps its buttons and keys, so the
+    // block is as tall as the taller of the sticks and that column
+    let stick = stick_size(width);
+    let row = Rect::from_min_size(ui.cursor().min, Vec2::new(width, stick));
+    let at = SticksRow::sized(row, stick, ZOOM_W);
     out.free_move = past_dead_zone(joystick(ui, p, at.orbit, "arrows-move", aurora_i18n::tr!("controls-free-move-tip")).dir);
     out.free_look = past_dead_zone(joystick(ui, p, at.pan, "eye-filled", aurora_i18n::tr!("controls-free-look-tip")).dir);
-    // the column on the middle of the joysticks with their names
-    let block = Rect::from_min_size(row.min, Vec2::new(width, STICK + CAPTION_H));
-    let column = FreeColumn::new(egui::pos2(at.zoom.center().x, block.center().y), full.then_some(keycap::HEIGHT));
+    // the column on the middle of the joysticks with their names; at a
+    // small width its key caps go, or the column would outgrow the sticks
+    let block = Rect::from_min_size(row.min, Vec2::new(width, stick + CAPTION_H));
+    let keys = (full && stick >= 70.0).then_some(keycap::HEIGHT);
+    let column = FreeColumn::new(egui::pos2(at.zoom.center().x, block.center().y), keys);
     for (rect, icon, action, tip) in [
         (column.up, "chevrons-up", Action::Up, aurora_i18n::tr!("controls-free-up")),
         (column.down, "chevrons-down", Action::Down, aurora_i18n::tr!("controls-free-down")),
@@ -1212,13 +1203,7 @@ fn free_sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, wi
             }
         }
     }
-    let walk = if full {
-        aurora_i18n::tr!("controls-free-move")
-    } else {
-        aurora_i18n::tr!("controls-free-move-short")
-    };
-    let captions = stick_captions(ui, p, &at, row.bottom(), [walk, aurora_i18n::tr!("controls-free-look")]);
-    ui.allocate_rect(Rect::from_min_size(block.min, Vec2::new(width, STICK + captions)), Sense::hover());
+    ui.allocate_rect(Rect::from_min_size(block.min, Vec2::new(width, stick + ROW_GAP)), Sense::hover());
 }
 
 /// The free camera's speed: its name, a slider and the value typed or shown.
@@ -1282,13 +1267,14 @@ fn collisions_row(ui: &mut egui::Ui, p: &Palette, free: FreeView, out: &mut Outp
 /// Minimized during the free camera (the mockup's compact state): the two
 /// joysticks, up and down, the speed and the way back.
 fn free_compact(ui: &mut egui::Ui, p: &Palette, view: &View, free: FreeView, out: &mut Output) {
-    ui.set_width(COMPACT_WIDTH);
+    // the compact window's chosen width (its edges resize it, DREAMZ)
+    let width = ui.available_width();
     ui.spacing_mut().item_spacing.y = BODY_GAP;
-    free_sticks(ui, p, view, out, COMPACT_WIDTH, false);
+    free_sticks(ui, p, view, out, width, false);
     let key = pad_binding(view.keys, Action::ResetCamera);
     let back = aurora_i18n::tr!("controls-free-back");
-    let button_w = widgets::action_button_keyed_content(ui, "user-filled", back, key.as_ref()) + 2.0 * BUTTON_PAD;
-    let (row, _) = ui.allocate_exact_size(Vec2::new(COMPACT_WIDTH, BUTTON_H), Sense::hover());
+    let button_w = (widgets::action_button_keyed_content(ui, "user-filled", back, key.as_ref()) + 2.0 * BUTTON_PAD).min(width);
+    let (row, _) = ui.allocate_exact_size(Vec2::new(width, BUTTON_H), Sense::hover());
     ui.painter().text(
         egui::pos2(row.left(), row.center().y),
         egui::Align2::LEFT_CENTER,
@@ -1309,19 +1295,20 @@ fn movement_tab(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
     // Stop flying and Stand up stay in place, greyed when they do not apply
     // (panel_stand_stop_flying shows them only then), so the window keeps
     // its layout
+    // DREAMZ: icon only, names on hover (hide the text)
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = ROW_GAP;
-        let w = (ui.available_width() - ROW_GAP) / 2.0;
         let stop = widgets::action_button_keyed(
             ui,
             p,
             "plane-departure-filled",
-            aurora_i18n::tr!("ui-bars-stop-flying"),
+            "",
             widgets::ActionKind::Flat,
-            Vec2::new(w, BUTTON_H),
+            Vec2::splat(BUTTON_H),
             view.flying,
             pad_binding(view.keys, Action::Fly).as_ref(),
-        );
+        )
+        .on_hover_text(aurora_i18n::tr!("ui-bars-stop-flying"));
         if stop.clicked() && view.flying {
             out.actions.push(ControlAction::Fly);
         }
@@ -1329,15 +1316,19 @@ fn movement_tab(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
             ui,
             p,
             "man-filled",
-            aurora_i18n::tr!("common-stand-up"),
+            "",
             widgets::ActionKind::Flat,
-            Vec2::new(w, BUTTON_H),
+            Vec2::splat(BUTTON_H),
             view.seated && !view.stand_locked,
-        );
+        )
+        .on_hover_text(aurora_i18n::tr!("common-stand-up"));
         if stand.clicked() && view.seated && !view.stand_locked {
             out.actions.push(ControlAction::StandUp);
         }
     });
+    if ui.available_width() < 190.0 {
+        return;
+    }
     let first = |a: Action| view.keys.get(a)[0].clone();
     caps_rows(
         ui,
@@ -1372,7 +1363,12 @@ fn pad(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
             ("chevrons-down", Action::Down, "controls-down"),
         ],
     ];
-    let width = 4.0 * PAD_BUTTON + 3.0 * 4.0 + 12.0;
+    // DREAMZ: the pad shrinks with the panel (its fixed 184 kept the
+    // movement tab big); the up/down column's extra room tightens too
+    let avail = ui.available_width();
+    let extra = if avail < 210.0 { 6.0 } else { 12.0 };
+    let button = ((avail - 3.0 * 4.0 - extra) / 4.0).clamp(26.0, PAD_BUTTON);
+    let width = 4.0 * button + 3.0 * 4.0 + extra;
     let drag_id = ui.scope_id().with("movement-pad-press");
     for row in rows {
         ui.horizontal(|ui| {
@@ -1380,14 +1376,14 @@ fn pad(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
             ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
             for (n, (icon, action, tip)) in row.into_iter().enumerate() {
                 if n == 3 {
-                    ui.add_space(12.0);
+                    ui.add_space(extra);
                 }
                 let binding = pad_binding(view.keys, action);
                 let tip = match &binding {
                     Some(b) => format!("{} ({})", tr_key(tip), b.label()),
                     None => tr_key(tip).to_owned(),
                 };
-                if pad_button(ui, p, icon, &tip, binding.as_ref(), drag_id) {
+                if pad_button(ui, p, icon, &tip, binding.as_ref(), drag_id, button) {
                     out.held.push(action);
                 }
             }
@@ -1438,18 +1434,13 @@ fn classic_camera(ui: &mut egui::Ui, p: &Palette, view: &View, naming: &mut Shot
     ui.spacing_mut().item_spacing.y = 6.0;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(3.0, ROW_GAP);
-        for preset in [
-            CameraPreset::Front,
-            CameraPreset::Side,
-            CameraPreset::Rear,
-            CameraPreset::Shoulder,
-            CameraPreset::CloseUp,
-            CameraPreset::FullBody,
-            CameraPreset::Selfie,
-        ] {
-            let button = widgets::flat_button(ui, p, short_view(preset));
+        // DREAMZ: view icons only, names on hover (hide the text)
+        for (n, (preset, icon)) in VIEW_PRESETS.into_iter().enumerate() {
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(RAIL_BUTTON), Sense::hover());
+            let tip = format!("{} (Alt+{})", short_view(preset), n + 1);
+            let button = small_button(ui, p, rect, icon, &tip, view.preset == preset);
             view_menu(&button, p, view, preset, out);
-            if button.on_hover_text(view_tip(preset)).clicked() {
+            if button.clicked() {
                 out.actions.push(ControlAction::Preset(preset));
             }
         }
@@ -1474,17 +1465,24 @@ fn classic_camera(ui: &mut egui::Ui, p: &Palette, view: &View, naming: &mut Shot
             }
             return;
         }
-        egui::ComboBox::from_id_salt("camera_shots_classic")
-            // room for the Position, save and reset buttons after it
-            .width(ui.available_width() - 76.0 - ICON_BUTTON_W - 4.0)
-            .selected_text(aurora_i18n::tr!("controls-use-preset"))
-            .show_ui(ui, |ui| {
-                for (i, shot) in view.shots.iter().enumerate() {
-                    if ui.selectable_label(false, &shot.name).clicked() {
-                        out.actions.push(ControlAction::UseShot(i));
-                    }
+        // DREAMZ: icon only, its name on hover (hide the text)
+        let presets = widgets::action_button(
+            ui,
+            p,
+            "bookmark-filled",
+            "",
+            widgets::ActionKind::Flat,
+            Vec2::splat(control_height(ui)),
+        )
+        .on_hover_text(aurora_i18n::tr!("controls-use-preset"));
+        egui::Popup::menu(&presets).show(|ui| {
+            ui.set_min_width(180.0);
+            for (i, shot) in view.shots.iter().enumerate() {
+                if ui.selectable_label(false, &shot.name).clicked() {
+                    out.actions.push(ControlAction::UseShot(i));
                 }
-            });
+            }
+        });
         // camera_position_btn of floater_camera.xml ("Position...")
         if widgets::icon_button(ui, p, POSITION_ICON, aurora_i18n::tr!("controls-position-tip"), true) {
             out.actions.push(ControlAction::Position);
@@ -2005,8 +2003,8 @@ fn square_button(ui: &mut egui::Ui, p: &Palette, icon: &str, tip: &str) -> bool 
 
 /// One of the movement buttons: its icon, its key in the corner, lit while
 /// held.
-fn pad_button(ui: &mut egui::Ui, p: &Palette, icon: &str, tip: &str, binding: Option<&Binding>, drag_id: egui::Id) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(PAD_BUTTON), Sense::click_and_drag());
+fn pad_button(ui: &mut egui::Ui, p: &Palette, icon: &str, tip: &str, binding: Option<&Binding>, drag_id: egui::Id, size: f32) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
     // Continue only a primary press observed on this pad in consecutive frames.
     // A hidden pad may miss a release; a fresh press must start on a visible button.
     let frame = ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT);
@@ -2034,8 +2032,8 @@ fn pad_button(ui: &mut egui::Ui, p: &Palette, icon: &str, tip: &str, binding: Op
     paint_icon(
         ui,
         icon,
-        rect.center() - Vec2::new(0.0, 3.0),
-        18.0,
+        rect.center() - Vec2::new(0.0, 3.0 * size / PAD_BUTTON),
+        18.0 * size / PAD_BUTTON,
         if held { p.on_accent } else { p.ink },
     );
     if let Some(b) = binding {
@@ -2044,7 +2042,7 @@ fn pad_button(ui: &mut egui::Ui, p: &Palette, icon: &str, tip: &str, binding: Op
         let caps = keycap::caps(ui, &plain, fill);
         let w = keycap::row_width(&caps);
         let pos = egui::pos2(rect.right() - 3.0 - w, rect.bottom() - 3.0 - keycap::HEIGHT / 2.0);
-        if w < PAD_BUTTON - 6.0 {
+        if size >= 34.0 && w < size - 6.0 {
             keycap::paint_row(ui, p, &caps, pos, fill);
             if b.shift {
                 paint_icon(ui, "arrow-big-up-filled", pos - Vec2::new(7.0, 0.0), 11.0, p.violet_light);
@@ -2082,35 +2080,15 @@ fn mode_button(ui: &mut egui::Ui, p: &Palette, icon: &str, label: &str, on: bool
         .painter()
         .layout_no_wrap(label.to_owned(), egui::FontId::proportional(12.0), color);
     let total = 16.0 + 5.0 + galley.size().x;
+    if total + 6.0 > width {
+        // too narrow for icon and name: the icon alone, named on hover
+        paint_icon(ui, icon, rect.center(), 15.0, color);
+        return resp.on_hover_text(label);
+    }
     let left = rect.center().x - total / 2.0;
     paint_icon(ui, icon, egui::pos2(left + 8.0, rect.center().y), 15.0, color);
     let at = crate::ui::widgets::row_text_origin(ui.painter(), &galley, left + 21.0, rect.center().y);
     ui.painter().galley(at, galley, color);
-    resp
-}
-
-/// A view's chip, its icon over its name: lit while it is the one in use.
-fn view_chip(ui: &mut egui::Ui, p: &Palette, icon: &str, label: &str, on: bool, width: f32) -> egui::Response {
-    let ink = if on { p.ink } else { p.muted };
-    let galley = ui
-        .painter()
-        .layout(label.to_owned(), FontId::proportional(11.0), ink, (width - 8.0).max(1.0));
-    let height = (17.0 + ROW_GAP + galley.size().y + 8.0).max(42.0);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
-    let fill = match (on, resp.hovered()) {
-        (true, _) => p.violet.gamma_multiply(0.35),
-        (false, true) => p.raised.gamma_multiply(1.3),
-        (false, false) => p.raised,
-    };
-    let radius = ui.visuals().widgets.inactive.corner_radius;
-    ui.painter().rect_filled(rect, radius, fill);
-    if on {
-        ui.painter()
-            .rect_stroke(rect, radius, egui::Stroke::new(1.0, p.violet_light), egui::StrokeKind::Inside);
-    }
-    paint_icon(ui, icon, egui::pos2(rect.center().x, rect.top() + 4.0 + 8.5), 17.0, p.ink);
-    let pos = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.bottom() - 4.0 - galley.size().y);
-    ui.painter().galley(pos, galley, ink);
     resp
 }
 
@@ -2438,11 +2416,11 @@ mod tests {
                     ui.vertical(|ui| {
                         ui.horizontal(|ui| {
                             rects[0] = Rect::from_min_size(ui.cursor().min, Vec2::splat(PAD_BUTTON));
-                            held[0] = pad_button(ui, &p, "arrow-up", "", None, drag_id);
+                            held[0] = pad_button(ui, &p, "arrow-up", "", None, drag_id, PAD_BUTTON);
                         });
                         ui.horizontal(|ui| {
                             rects[1] = Rect::from_min_size(ui.cursor().min, Vec2::splat(PAD_BUTTON));
-                            held[1] = pad_button(ui, &p, "rotate-2", "", None, drag_id);
+                            held[1] = pad_button(ui, &p, "rotate-2", "", None, drag_id, PAD_BUTTON);
                         });
                     });
                     if let Some(rect) = cover {
@@ -3455,8 +3433,25 @@ mod tests {
         assert!(close(g.square_left + BUTTON_H, INNER));
     }
 
+    /// DREAMZ: the panel goes properly small (Kela: big, would not get
+    /// smaller): at its least width the sticks are about the Classic
+    /// small camera window's and still fit their row, and the compact
+    /// body is that same small width.
     #[test]
-    fn camera_labels_fit_at_normal_and_double_text_size() {
+    fn the_panel_shrinks_to_a_small_size() {
+        assert!(MIN_WIDTH <= 170.0, "{MIN_WIDTH}");
+        assert!(COMPACT_WIDTH + 22.0 <= 170.0, "{COMPACT_WIDTH}");
+        let body = MIN_WIDTH - 22.0;
+        let stick = stick_size(body);
+        assert!((44.0..=54.0).contains(&stick), "{stick}");
+        assert!(2.0 * stick + ZOOM_W <= body, "{stick} in {body}");
+        // and it still grows with a wide panel, capped
+        assert!(stick_size(320.0) > stick);
+        assert_eq!(stick_size(900.0), 140.0);
+    }
+
+    #[test]
+    fn camera_labels_hidden_and_text_fits_at_normal_and_double_text_size() {
         for scale in [1.0, 2.0] {
             for classic in [false, true] {
                 let ctx = egui::Context::default();
@@ -3499,37 +3494,36 @@ mod tests {
                     frame_output.textures_delta.clear();
                     output = Some(frame_output);
                 }
-                let mut labels = vec![
+                // DREAMZ: the views are a side icon rail and the labels
+                // are hidden (Kela's screenshot), so none of these texts
+                // may be painted; what text remains must not overlap
+                let hidden = [
                     aurora_i18n::tr!("controls-orbit"),
                     aurora_i18n::tr!("controls-pan"),
                     short_view(CameraPreset::Rear),
                     short_view(CameraPreset::Front),
                     short_view(CameraPreset::Side),
                     short_view(CameraPreset::Shoulder),
+                    aurora_i18n::tr!("controls-tab-camera"),
+                    aurora_i18n::tr!("controls-tab-movement"),
+                    aurora_i18n::tr!("controls-object-view"),
+                    aurora_i18n::tr!("common-mouselook"),
+                    aurora_i18n::tr!("controls-shots-none"),
                 ];
-                if !classic {
-                    labels.extend([
-                        aurora_i18n::tr!("controls-tab-camera"),
-                        aurora_i18n::tr!("controls-tab-movement"),
-                        aurora_i18n::tr!("controls-object-view"),
-                        aurora_i18n::tr!("common-mouselook"),
-                        aurora_i18n::tr!("controls-shots-none"),
-                    ]);
-                }
                 let output = output.unwrap();
-                let bounds: Vec<_> = labels
+                let bounds: Vec<_> = output
+                    .shapes
                     .iter()
-                    .map(|label| {
-                        output
-                            .shapes
-                            .iter()
-                            .find_map(|shape| match &shape.shape {
-                                egui::Shape::Text(text) if text.galley.text() == *label => {
-                                    Some((*label, Rect::from_min_size(text.pos, text.galley.size())))
-                                }
-                                _ => None,
-                            })
-                            .unwrap_or_else(|| panic!("missing {label}, scale={scale}, classic={classic}"))
+                    .filter_map(|shape| match &shape.shape {
+                        egui::Shape::Text(text) => {
+                            let label = text.galley.text();
+                            assert!(
+                                !hidden.contains(&label),
+                                "label {label} still painted, scale={scale}, classic={classic}"
+                            );
+                            Some((label.to_owned(), Rect::from_min_size(text.pos, text.galley.size())))
+                        }
+                        _ => None,
                     })
                     .collect();
                 for (index, (label, rect)) in bounds.iter().enumerate() {

@@ -288,8 +288,8 @@ pub struct BuildSettings {
     /// RenderHighlightSelections.
     pub show_highlight: bool,
     /// DREAMZ creator highlight: right-clicking an attachment/object clearly
-    /// outlines it (with its name in the menu facts) so detach/edit targets
-    /// are obvious; while a move/rotate/stretch drag is under way the
+    /// outlines and tints it -- highlight only, no item name shown -- so
+    /// detach/edit targets are obvious; while a move/rotate/stretch drag is under way the
     /// selection outline hides so the item itself is the focus, and returns
     /// on release. On by default.
     pub creator_highlight: bool,

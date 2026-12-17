@@ -44,6 +44,16 @@ pub(crate) struct HoverTipsState {
     quick: Option<(Subject, Vec3, egui::Pos2, Option<egui::Rect>, Instant)>,
 }
 
+/// What the DREAMZ quick pill did this frame.
+enum Quick {
+    /// A pill button was clicked.
+    Action(CtxAction),
+    /// The small pill is up for furniture: no big hover bubble beside it.
+    FurniturePill,
+    /// No pill (or a pill the bubble may still accompany, e.g. a vendor).
+    None,
+}
+
 impl App {
     /// The tips are on: the saved settings (the main switch, or avatars
     /// alone), or the demo's scenario.
@@ -63,12 +73,20 @@ impl App {
             .unwrap_or_else(|| (self.settings.hover_tips.clone(), self.settings.classic_hover_tips));
         // DREAMZ quick actions work even with hover tips off; the card form
         // already carries the same buttons, so no pill beside it
-        if shown
-            && settings.quick_actions
-            && !(settings.enabled && !legacy && settings.form == HoverTipForm::Card)
-            && let Some(action) = self.draw_quick_actions(ctx, p, &settings)
-        {
-            return Some(action);
+        if shown && settings.quick_actions && !(settings.enabled && !legacy && settings.form == HoverTipForm::Card) {
+            match self.draw_quick_actions(ctx, p, &settings) {
+                Quick::Action(action) => return Some(action),
+                // Kela: hovering furniture showed the small Sit pill AND a
+                // huge box saying Touch. The pill is the whole hover for
+                // furniture (the corner readout may still show).
+                Quick::FurniturePill if legacy || settings.form != HoverTipForm::Readout => {
+                    self.hover_tips.timing.hide();
+                    self.hover_tips.rect = None;
+                    self.hover_tips.last = None;
+                    return None;
+                }
+                _ => {}
+            }
         }
         if !tips::any_enabled(&settings) || !shown {
             self.hover_tips.timing.hide();
@@ -198,7 +216,7 @@ impl App {
         Some(match action {
             TipAction::Buy(id) => CtxAction::Buy(id),
             TipAction::Pay(id) => CtxAction::Pay(id),
-            TipAction::Touch(local_id) => CtxAction::Touch(local_id),
+            TipAction::Touch(local_id) | TipAction::Menu(local_id) => CtxAction::Touch(local_id),
             TipAction::Sit(id, point) => self.sit_action(id, point),
             TipAction::Inspect(id) => CtxAction::Inspect(id),
             TipAction::Profile(id) => CtxAction::Profile(id),
@@ -224,8 +242,10 @@ impl App {
     /// small pill (Buy L$…, Pay, Touch, Sit) by the pointer. One click on
     /// Buy opens the usual confirmation — L$ is never paid automatically —
     /// and a plain click on the object itself still touches its script.
-    fn draw_quick_actions(&mut self, ctx: &egui::Context, p: &Palette, settings: &crate::settings::HoverTips) -> Option<CtxAction> {
-        let pointer = ctx.input(|i| i.pointer.latest_pos())?;
+    fn draw_quick_actions(&mut self, ctx: &egui::Context, p: &Palette, settings: &crate::settings::HoverTips) -> Quick {
+        let Some(pointer) = ctx.input(|i| i.pointer.latest_pos()) else {
+            return Quick::None;
+        };
         let now = Instant::now();
         let hovered = self
             .look_hover
@@ -241,32 +261,36 @@ impl App {
         let (subject, point) = match (hovered, on_pill) {
             (Some(h), _) => h,
             (None, true) => {
-                let (s, point, ..) = self.hover_tips.quick?;
+                let Some((s, point, ..)) = self.hover_tips.quick else {
+                    return Quick::None;
+                };
                 (s, point)
             }
             (None, false) => {
                 self.hover_tips.quick = None;
-                return None;
+                return Quick::None;
             }
         };
         let key = subject.key(&self.hover_tips.parcels);
         let same = self.hover_tips.quick.is_some_and(|(s, ..)| s.key(&self.hover_tips.parcels) == key);
         if !same {
             self.hover_tips.quick = Some((subject, point, pointer, None, now));
-            return None;
+            return Quick::None;
         }
-        let (_, _, anchor, _, since) = self.hover_tips.quick?;
+        let Some((_, _, anchor, _, since)) = self.hover_tips.quick else {
+            return Quick::None;
+        };
         if now.duration_since(since) < Duration::from_millis(120) {
-            return None;
+            return Quick::None;
         }
         // the anchor follows the pointer until it moves onto the pill
         let anchor = if on_pill { anchor } else { pointer };
         let Subject::Object { root, root_id, .. } = subject else {
-            return None;
+            return Quick::None;
         };
         if self.world.objects.get(root).is_none_or(|o| o.full_id != root_id) {
             self.hover_tips.quick = None;
-            return None;
+            return Quick::None;
         }
         if let Some(handle) = self.world.objects.get(root).map(|o| o.key.region)
             && let Some(cmd) = self.interactions.tip_request(handle, root_id)
@@ -284,21 +308,27 @@ impl App {
             point,
             agent: self.world.agent.position,
         };
-        let tip = tips::build(&mut self.world, subject, &sources, &forced)?;
+        let Some(tip) = tips::build(&mut self.world, subject, &sources, &forced) else {
+            return Quick::None;
+        };
         if tip.actions.is_empty() {
             self.hover_tips.quick = Some((subject, point, anchor, None, since));
-            return None;
+            return Quick::None;
         }
-        let drawn = crate::ui::hover_tips::quick_pill(ctx, p, &tip, anchor)?;
+        let Some(drawn) = crate::ui::hover_tips::quick_pill(ctx, p, &tip, anchor) else {
+            return Quick::None;
+        };
         self.hover_tips.quick = Some((subject, point, anchor, Some(drawn.rect), since));
-        let action = drawn.action?;
+        let Some(action) = drawn.action else {
+            return if tip.sit_pointed { Quick::FurniturePill } else { Quick::None };
+        };
         self.hover_tips.quick = None;
-        Some(match action {
+        Quick::Action(match action {
             TipAction::Buy(id) => CtxAction::Buy(id),
             TipAction::Pay(id) => CtxAction::Pay(id),
-            TipAction::Touch(local_id) => CtxAction::Touch(local_id),
+            TipAction::Touch(local_id) | TipAction::Menu(local_id) => CtxAction::Touch(local_id),
             TipAction::Sit(id, at) => self.sit_action(id, at),
-            _ => return None,
+            _ => return Quick::None,
         })
     }
 

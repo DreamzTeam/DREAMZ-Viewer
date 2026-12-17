@@ -499,3 +499,24 @@ fn scripted_furniture_is_sit_pointed_without_a_sit_text() {
     assert!(!sit_pointed_props(&props("Door", "Open", "Sit script sold separately"), false));
     assert!(!sit_pointed_props(&props("Table Lamp", "", ""), true));
 }
+
+#[test]
+fn furniture_offers_small_sit_then_seated_menu_never_touch() {
+    let (mut world, object, _, mut props) = rlva_world();
+    world.rlva.configure(false);
+    let at = Vec3::new(100.0, 120.0, 30.0);
+    let id = crate::demo::action_id(VENDOR);
+    let p = props.get_mut(&id).expect("props");
+    p.name = "Velvet Sofa".to_owned();
+    p.sale_type = 0;
+    // standing: Sit alone, no Touch button, no Touch chip
+    let tip = rlva_tip(&mut world, object, &props, at);
+    assert!(tip.sit_pointed);
+    assert_eq!(tip.actions, vec![TipAction::Sit(id, at)]);
+    assert!(!tip.flags.contains(&Flag::Touch));
+    // seated: Menu alone (touches the furniture for its HUD), still no Touch
+    world.agent.seated = true;
+    let tip = rlva_tip(&mut world, object, &props, at);
+    assert_eq!(tip.actions, vec![TipAction::Menu(VENDOR)]);
+    assert!(!tip.flags.contains(&Flag::Touch));
+}

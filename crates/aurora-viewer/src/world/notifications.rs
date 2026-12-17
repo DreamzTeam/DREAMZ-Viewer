@@ -587,13 +587,16 @@ impl Notification {
         !matches!(self.data, Data::Dialog { .. } | Data::TextBox { .. } | Data::Permissions { .. })
     }
 
-    /// DREAMZ (.15): a teleport invitation (or a request to offer one)
-    /// is the one offer Kela wants to see pop up -- small, at the top
-    /// of the screen, with its answer on it -- while messages, group
-    /// notices and everything else stay in their own section behind
-    /// the alert button's flashing badge (`dreamz_silent` still holds
-    /// for the side toasts/cards; the banner is drawn apart, in
-    /// `ui::notifications::teleport_banner`).
+    /// DREAMZ (.15, fixed .17): a teleport invitation (or a request
+    /// to offer one) is the one offer Kela wants to see pop up --
+    /// small, at the top of the screen, with its answer on it --
+    /// while messages, group notices and everything else stay in
+    /// their own section behind the alert button's flashing badge.
+    /// The side toasts/cards skip it in every mode (never doubled);
+    /// the banner is drawn apart, in
+    /// `ui::notifications::teleport_banner`, from the pending offer
+    /// itself, so being marked read (the sender's conversation in
+    /// sight) or arriving while the list is open cannot lose it.
     pub fn dreamz_top_banner(&self) -> bool {
         matches!(self.data, Data::Lure { .. } | Data::TeleportRequest { .. })
     }

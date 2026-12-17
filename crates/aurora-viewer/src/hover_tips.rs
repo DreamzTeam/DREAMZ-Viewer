@@ -452,6 +452,9 @@ pub enum TipAction {
     Touch(u32),
     /// Sit on the prim at the hovered world point (DREAMZ quick actions).
     Sit(Uuid, Vec3),
+    /// DREAMZ: seated on furniture, touch it for its HUD / pose menu.
+    /// Same wire touch as `Touch`, labelled for what it opens.
+    Menu(u32),
     /// The window of the object's prims (the Legacy Viewer's object inspector).
     Inspect(Uuid),
     Profile(Uuid),
@@ -469,6 +472,7 @@ impl TipAction {
             TipAction::Pay(_) | TipAction::PayResident(_) => aurora_i18n::tr!("hover-tips-pay"),
             TipAction::Touch(_) => aurora_i18n::tr!("hover-tips-touch"),
             TipAction::Sit(..) => aurora_i18n::tr!("hover-tips-sit"),
+            TipAction::Menu(_) => aurora_i18n::tr!("hover-tips-menu"),
             TipAction::Inspect(_) => aurora_i18n::tr!("hover-tips-inspect"),
             TipAction::Profile(_) => aurora_i18n::tr!("hover-tips-profile"),
             TipAction::Im(_) => aurora_i18n::tr!("hover-tips-message"),
@@ -483,6 +487,7 @@ impl TipAction {
             TipAction::Pay(_) | TipAction::PayResident(_) => "coin-filled",
             TipAction::Touch(_) => "hand-finger",
             TipAction::Sit(..) => "armchair",
+            TipAction::Menu(_) => "adjustments-filled",
             TipAction::Inspect(_) | TipAction::AboutLand(_) => "info-circle-filled",
             TipAction::Profile(_) => "id-filled",
             TipAction::Im(_) => "message-filled",
@@ -518,6 +523,9 @@ pub struct Tip {
     pub flags: Vec<Flag>,
     /// The card's buttons, and its "i".
     pub actions: Vec<TipAction>,
+    /// DREAMZ furniture (sit-pointed): the small Sit / Menu pill is the
+    /// whole hover -- no big bubble/card saying Touch beside it.
+    pub sit_pointed: bool,
     pub inspect: TipAction,
     /// The Legacy Viewer's text (its tooltip, with the "i" for objects and
     /// avatars).
@@ -785,6 +793,36 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
     // refuses it at the hovered point (enable_object_touch,
     // indra/newview/llviewermenu.cpp)
     let may_buy = !world.rlva.has("buy");
+    // DREAMZ quick Sit: one click on the small pill sits, no Touch box and
+    // no script-menu detour. Scripted furniture (AVsitter and friends)
+    // usually reports click action Touch with no sit text, so detection
+    // also reads the name / touch text / description for furniture and sit
+    // words. Once seated, the same small pill reads Menu: one click (or a
+    // plain click on the furniture itself) touches it for its HUD / pose
+    // menu. Furniture never offers a Touch button or Touch chip (Kela:
+    // "it says touch and its a huge box, i dont want that").
+    let scripted_or_touch = (prim_flags | parent_flags | root_flags) & (flag::SCRIPTED | flag::HANDLE_TOUCH) != 0;
+    let sit_pointed = prim_click == crate::interaction::code::SIT
+        || root_click == crate::interaction::code::SIT
+        || props.is_some_and(|p| sit_pointed_props(p, scripted_or_touch));
+    if sit_pointed {
+        flags.retain(|f| *f != Flag::Touch);
+    }
+    // the prim whose script a touch reaches: the hovered one, else the
+    // first of the linkset carrying a touch script (AVsitter often sits
+    // in the root or a pose prim, not the cushion under the pointer)
+    let touch_local = if prim_flags & flag::HANDLE_TOUCH != 0 {
+        Some(local_id)
+    } else {
+        crate::build::family(world, root)
+            .into_iter()
+            .filter_map(|i| world.objects.get(i))
+            .find(|o| o.update_flags & flag::HANDLE_TOUCH != 0)
+            .map(|o| o.key.local_id)
+    };
+    let rlva_touch = world.rlva_can_touch_at(prim_region, local_id, Some(s.point));
+    let touchable = (prim_flags | parent_flags) & flag::HANDLE_TOUCH != 0 && rlva_touch;
+    let menu_touchable = touch_local.is_some() && rlva_touch;
     let mut actions = Vec::new();
     if sale.is_some() && may_buy {
         actions.push(TipAction::Buy(prim_id));
@@ -792,29 +830,23 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
     if (prim_flags | parent_flags | root_flags) & flag::TAKES_MONEY != 0 && may_buy {
         actions.push(TipAction::Pay(prim_id));
     }
-    if (prim_flags | parent_flags) & flag::HANDLE_TOUCH != 0 && world.rlva_can_touch_at(prim_region, local_id, Some(s.point)) {
+    if sit_pointed && world.agent.is_sitting() {
+        if menu_touchable {
+            actions.push(TipAction::Menu(touch_local.unwrap_or(local_id)));
+        }
+    } else if sit_pointed {
+        actions.push(TipAction::Sit(prim_id, s.point));
+    } else if touchable {
         actions.push(TipAction::Touch(local_id));
     }
-    // DREAMZ quick Sit: one click on the pill sits, no Touch box and no
-    // script-menu detour. Scripted furniture (AVsitter and friends) usually
-    // reports click action Touch with no sit text, so detection also reads
-    // the name / touch text / description for furniture and sit words.
-    let scripted_or_touch = (prim_flags | parent_flags | root_flags) & (flag::SCRIPTED | flag::HANDLE_TOUCH) != 0;
-    let sit_pointed = prim_click == crate::interaction::code::SIT
-        || root_click == crate::interaction::code::SIT
-        || props.is_some_and(|p| sit_pointed_props(p, scripted_or_touch));
-    if sit_pointed && !world.agent.is_sitting() {
-        actions.push(TipAction::Sit(prim_id, s.point));
-    }
-    // Sit first (Buy keeps first place on a for-sale object), Touch last:
-    // the pill's first button is the one-click answer, Touch stays for the
-    // script's own menu (pose adjustment and the like).
+    // Sit / Menu first (Buy keeps first place on a for-sale object): the
+    // pill's first button is the one-click answer.
     let is_for_sale = sale.is_some();
     actions.sort_by_key(|a| match a {
-        TipAction::Sit(..) if !is_for_sale => 0,
+        TipAction::Sit(..) | TipAction::Menu(_) if !is_for_sale => 0,
         TipAction::Buy(_) => 1,
         TipAction::Pay(_) => 2,
-        TipAction::Sit(..) => 3,
+        TipAction::Sit(..) | TipAction::Menu(_) => 3,
         TipAction::Touch(_) => 4,
         _ => 5,
     });
@@ -868,6 +900,7 @@ fn object_tip(world: &mut World, idx: usize, root: usize, root_id: Uuid, s: &Sou
         rows,
         flags,
         actions,
+        sit_pointed,
         inspect: TipAction::Inspect(root_id),
         legacy,
     })
@@ -1004,6 +1037,7 @@ fn avatar_tip(world: &mut World, idx: usize, id: Uuid, s: &Sources, settings: &H
         rows: vec![(aurora_i18n::tr!("common-distance"), meters(distance))],
         flags: Vec::new(),
         actions,
+        sit_pointed: false,
         inspect: TipAction::Profile(id),
         legacy,
     }
@@ -1110,6 +1144,7 @@ fn land_tip(world: &mut World, p: &ParcelInfo, point: Vec3) -> Tip {
         rows,
         flags,
         actions,
+        sit_pointed: false,
         inspect: TipAction::AboutLand(point),
         legacy,
     }

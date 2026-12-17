@@ -196,7 +196,16 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
         }
     }
     for n in list.list.iter().filter(|n| n.id > c.last_seen && card(n)) {
-        if !n.stays_until_answered() && !n.read && !n.quiet && !(m.no_popups && n.dreamz_silent()) && may_show(n, &m) {
+        // a teleport offer/request never rolls out here: it pops
+        // small at the top instead (`teleport_banner`), whatever
+        // the no-popups setting, so it is never doubled or lost
+        if !n.stays_until_answered()
+            && !n.read
+            && !n.quiet
+            && !n.dreamz_top_banner()
+            && !(m.no_popups && n.dreamz_silent())
+            && may_show(n, &m)
+        {
             let total = show_seconds(n, message_seconds);
             c.peek.push(Peek {
                 id: n.id,
@@ -210,6 +219,9 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
     if let Some(last) = list.list.iter().map(|n| n.id).max() {
         c.last_seen = c.last_seen.max(last);
     }
+    // a teleport banner at the top replaces any rolled-out card
+    c.peek
+        .retain(|p| list.list.iter().find(|n| n.id == p.id).is_none_or(|n| !n.dreamz_top_banner()));
     if m.no_popups {
         // no toast at all, pinned or not: only the flashing badge
         c.peek

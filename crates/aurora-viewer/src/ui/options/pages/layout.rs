@@ -63,6 +63,11 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         (FavoritesAccess::Dock, tr!("favorites-access-dock"), false),
                     ],
                 );
+                cx.toggle(
+                    tr!("ui-options-favorites-two-rows"),
+                    tr!("ui-options-favorites-two-rows-help"),
+                    &field!(favorites_row_two_rows),
+                );
                 // also in the system island's right click
                 cx.toggle(
                     tr!("ui-options-traffic-indicator"),

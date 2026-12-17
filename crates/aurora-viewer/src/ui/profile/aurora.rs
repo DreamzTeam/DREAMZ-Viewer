@@ -559,22 +559,85 @@ fn theme_background(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_textur
     }
     // colour filter intensity: off / light (default) / full
     let wash = style.theme.wash_color();
-    let alpha = match style.filter {
-        0 => 0,
-        2 => wash.a(),
-        _ => wash.a() / 3,
-    };
+    let alpha = style.wash_alpha();
     if alpha > 0 {
         painter.rect_filled(rect, 0.0, Color32::from_rgba_unmultiplied(wash.r(), wash.g(), wash.b(), alpha));
     }
 }
 
-fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, _own_texture: Option<&egui::TextureHandle>) {
+fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_texture: Option<&egui::TextureHandle>) {
+    // The visible design layer. In .16 the wash/background painted
+    // only BEHIND the opaque window/cards at ~10/255, so themes,
+    // script and badge looked broken while the on-top animation
+    // worked. Paint the design here, translucent and mostly at the
+    // edges/header, so it reads as a cute profile without laying a
+    // heavy filter over the text (filter Off still shows frame,
+    // bands, badge and script; Light is the visible default).
     let painter = ui.painter().with_clip_rect(rect);
+    let (accent, accent2) = (style.theme.accent, style.theme.accent2);
+    if style.background
+        && let Some(tex) = own_texture
+    {
+        // her texture across the header band + a soft foot band
+        for band in [
+            Rect::from_min_max(rect.min, pos2(rect.right(), (rect.top() + 190.0).min(rect.bottom()))),
+            Rect::from_min_max(pos2(rect.left(), (rect.bottom() - 54.0).max(rect.top())), rect.max),
+        ] {
+            egui::Image::from_texture(egui::load::SizedTexture::new(tex.id(), band.size()))
+                .tint(Color32::from_rgba_unmultiplied(255, 255, 255, style.background_alpha()))
+                .paint_at(ui, band);
+        }
+    }
+    let wash = style.theme.wash_color();
+    if style.wash_alpha() > 0 {
+        painter.rect_filled(
+            rect,
+            0.0,
+            Color32::from_rgba_unmultiplied(wash.r(), wash.g(), wash.b(), style.wash_alpha()),
+        );
+    }
+    // accent bands top/bottom + side lines: the design you can see
+    for (band, a) in [
+        (Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 10.0)), 0.95),
+        (Rect::from_min_max(pos2(rect.left(), rect.bottom() - 10.0), rect.max), 0.95),
+        (Rect::from_min_max(rect.min, pos2(rect.left() + 5.0, rect.bottom())), 0.8),
+        (Rect::from_min_max(pos2(rect.right() - 5.0, rect.top()), rect.max), 0.8),
+    ] {
+        painter.rect_filled(band, 0.0, accent.gamma_multiply(a));
+    }
+    // corner diamonds
+    for c in [
+        pos2(rect.left() + 16.0, rect.top() + 16.0),
+        pos2(rect.right() - 16.0, rect.top() + 16.0),
+        pos2(rect.left() + 16.0, rect.bottom() - 16.0),
+        pos2(rect.right() - 16.0, rect.bottom() - 16.0),
+    ] {
+        let r = 7.0;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(c.x, c.y - r),
+                pos2(c.x + r * 0.75, c.y),
+                pos2(c.x, c.y + r),
+                pos2(c.x - r * 0.75, c.y),
+            ],
+            accent2.gamma_multiply(0.95),
+            egui::Stroke::new(1.0, accent),
+        ));
+    }
     let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
-    let glow = 0.65 + 0.35 * (t * 1.4).sin();
-    let frame = style.theme.accent.gamma_multiply(glow);
-    painter.rect_stroke(rect.shrink(1.0), 8.0, egui::Stroke::new(2.0, frame), egui::StrokeKind::Inside);
+    let glow = 0.75 + 0.25 * (t * 1.4).sin();
+    painter.rect_stroke(
+        rect.shrink(1.5),
+        8.0,
+        egui::Stroke::new(3.0, accent.gamma_multiply(glow)),
+        egui::StrokeKind::Inside,
+    );
+    painter.rect_stroke(
+        rect.shrink(6.0),
+        6.0,
+        egui::Stroke::new(1.0, accent2.gamma_multiply(0.7)),
+        egui::StrokeKind::Inside,
+    );
     dreamz_animation(&painter, rect, style, t);
 }
 
@@ -1005,8 +1068,13 @@ fn who_it_is(
         let tag = if compact { 10.0 } else { 12.0 };
         // a staff member's tag after the name, cut before it
         let staff = mark.map_or(0.0, |mark| crate::ui::staff::Tag::new(ui, p, mark, tag).size().x + 8.0);
-        let max = (ui.available_width() - if w.editing { 30.0 } else { 0.0 } - staff).max(40.0);
         let style = dreamz::parse(&w.about.text);
+        let badge_w = if style.as_ref().is_some_and(|st| dreamz::badge_glyph(&st.badge).is_some()) {
+            44.0
+        } else {
+            0.0
+        };
+        let max = (ui.available_width() - if w.editing { 30.0 } else { 0.0 } - staff - badge_w).max(40.0);
         let name_font = match &style {
             Some(st) if st.script => fonts::script(ui.ctx())
                 .map(|f| FontId::new(size * 1.55, f))
@@ -1016,16 +1084,22 @@ fn who_it_is(
         let shown = ui.add(
             widgets::elided_label(
                 ui,
-                RichText::new(&name)
-                    .font(name_font)
-                    .color(crate::ui::colors::resident_name(world, &id, p.ink)),
+                RichText::new(&name).font(name_font).color(match &style {
+                    // script name in the theme colour, so the design shows
+                    Some(st) if st.script => st.theme.accent2,
+                    _ => crate::ui::colors::resident_name(world, &id, p.ink),
+                }),
                 max,
             )
             .sense(Sense::click()),
         );
         widgets::copy_on_click(ui, p, shown, &name);
-        if let Some(glyph) = style.as_ref().and_then(|st| dreamz::badge_glyph(&st.badge)) {
-            ui.label(RichText::new(glyph).size(size));
+        if let Some((glyph, st)) = style.as_ref().and_then(|st| dreamz::badge_glyph(&st.badge).map(|g| (g, st))) {
+            ui.label(
+                RichText::new(format!(" {glyph} "))
+                    .size(size + 4.0)
+                    .background_color(st.theme.accent.gamma_multiply(0.65)),
+            );
         }
         crate::ui::staff::after_name(ui, p, mark, tag);
         if w.editing && widgets::icon_button(ui, p, "pencil-filled", aurora_i18n::tr!("common-set-display-name"), true) {
@@ -2607,6 +2681,43 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                 .size(12.0)
                 .color(p.muted),
         );
+        // live preview: picking a design shows it right here, before save
+        if let Some(s) = next.as_ref() {
+            ui.add_space(4.0);
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 58.0), Sense::hover());
+            let painter = ui.painter().with_clip_rect(rect);
+            painter.rect_filled(rect, 8.0, s.theme.accent.gamma_multiply(0.5));
+            painter.rect_filled(
+                Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 7.0)),
+                0.0,
+                s.theme.accent,
+            );
+            painter.rect_stroke(
+                rect.shrink(1.0),
+                8.0,
+                egui::Stroke::new(2.0, s.theme.accent2),
+                egui::StrokeKind::Inside,
+            );
+            let family = if s.script {
+                fonts::script(ui.ctx()).unwrap_or(egui::FontFamily::Proportional)
+            } else {
+                egui::FontFamily::Proportional
+            };
+            let badge = dreamz::badge_glyph(&s.badge).unwrap_or("");
+            let label = if s.status.trim().is_empty() {
+                format!("✦ {} {badge}", s.theme.name)
+            } else {
+                format!("✦ {} {badge} · {}", s.theme.name, s.status.trim())
+            };
+            let galley = painter.layout_no_wrap(label, FontId::new(26.0, family), s.theme.accent2);
+            painter.galley(
+                pos2(rect.left() + 14.0, rect.center().y - galley.size().y / 2.0),
+                galley,
+                s.theme.accent2,
+            );
+            let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
+            dreamz_animation(&painter, rect, s, t);
+        }
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(6.0);

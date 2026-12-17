@@ -79,10 +79,27 @@ pub enum Preset {
     Medium,
     High,
     Deluxe,
+    /// DREAMZ Vivid (.18, Kela's request): the Aelo-like bright,
+    /// futuristic look on Aurora's engine -- Deluxe (RT)'s traced
+    /// shadows/indirect light and GTAO, plus bloom and glow, SSR and
+    /// traced reflections, soft/contact shadows, FSR for speed, and a
+    /// vivid image grade (exposure, tone mix, coloured sky ambient,
+    /// sun rays) applied by `apply`. Deluxe (RT) stays the clean
+    /// Aurora look; the two sit side by side in the preset row as a
+    /// toggle, and choosing Deluxe again restores the neutral grade.
+    /// No Aelo assets or code: the look is DREAMZ's own settings.
+    Vivid,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 5] = [Preset::Potato, Preset::Low, Preset::Medium, Preset::High, Preset::Deluxe];
+    pub const ALL: [Preset; 6] = [
+        Preset::Potato,
+        Preset::Low,
+        Preset::Medium,
+        Preset::High,
+        Preset::Deluxe,
+        Preset::Vivid,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -91,6 +108,7 @@ impl Preset {
             Preset::Medium => aurora_i18n::tr!("ui-options-preset-medium"),
             Preset::High => aurora_i18n::tr!("ui-options-preset-high"),
             Preset::Deluxe => aurora_i18n::tr!("ui-options-preset-deluxe"),
+            Preset::Vivid => aurora_i18n::tr!("ui-options-preset-vivid"),
         }
     }
 
@@ -102,6 +120,7 @@ impl Preset {
             "medium" => Preset::Medium,
             "high" => Preset::High,
             "deluxe" | "ultra" | "best" | "best-graphics" => Preset::Deluxe,
+            "vivid" | "dreamz" | "dreamz-vivid" | "aelo" => Preset::Vivid,
             _ => return None,
         })
     }
@@ -250,6 +269,18 @@ impl Preset {
                 projector_shadows: true,
                 ..Preset::High.values()
             },
+            // DREAMZ Vivid: the former Deluxe's full quality (192 m,
+            // LOD 3, GTAO Ultra, whole scene in the probes, 16x
+            // anisotropy, crisp 2048 textures) with the vivid effects
+            // on top; FSR (7) instead of SMAA keeps it fast, and the
+            // grade itself is in `apply`
+            Preset::Vivid => Values {
+                antialiasing: 7,
+                sharpen: 0.6,
+                ssr: true,
+                effects: Effects::VIVID,
+                ..deluxe_v45()
+            },
         }
     }
 
@@ -290,6 +321,7 @@ impl Preset {
             Preset::Medium => Preset::Low,
             Preset::High => Preset::Medium,
             Preset::Deluxe => Preset::High,
+            Preset::Vivid => Preset::Deluxe,
         }
     }
 
@@ -298,10 +330,35 @@ impl Preset {
     /// (module comment).
     pub fn apply(self, s: &mut Settings) {
         Values {
-            glow: s.glow,
+            // Vivid is the one level that turns the Glow on: the glow
+            // is part of its look. Every other level keeps the user's.
+            glow: s.glow || self == Preset::Vivid,
             ..self.values()
         }
         .write(s);
+        // The vivid grade, and its neutral counterpart on Deluxe, so
+        // toggling between the two looks is exact. Other levels leave
+        // the image tuning as the user has it.
+        match self {
+            Preset::Vivid => {
+                s.exposure = 1.15;
+                s.tonemapper = 1;
+                s.tonemap_mix = 0.85;
+                s.colored_sky_ambient = true;
+                s.sun_rays = true;
+                s.sun_rays_strength = 0.5;
+                s.fsr_quality = 1;
+                s.fsr_sharpness = 80;
+            }
+            Preset::Deluxe => {
+                s.exposure = 1.0;
+                s.tonemapper = 1;
+                s.tonemap_mix = crate::settings::TONEMAP_MIX;
+                s.colored_sky_ambient = false;
+                s.sun_rays = false;
+            }
+            _ => {}
+        }
         crate::settings::autotune::Hold::chosen(s);
         s.graphics_saved_active = None;
         // the weather's quality follows the level, but is not one of its
@@ -315,14 +372,25 @@ impl Preset {
         match self {
             Preset::Potato | Preset::Low => WeatherQuality::Low,
             Preset::Medium => WeatherQuality::Medium,
-            Preset::High | Preset::Deluxe => WeatherQuality::High,
+            Preset::High | Preset::Deluxe | Preset::Vivid => WeatherQuality::High,
         }
     }
 
     /// The level whose settings are exactly those of `s`, if any.
     pub fn matching(s: &Settings) -> Option<Preset> {
         let current = Values::read(s).as_shown();
-        Preset::ALL.into_iter().find(|p| p.values().as_shown() == current)
+        Preset::ALL.into_iter().find(|p| {
+            p.values().as_shown() == current
+                // Vivid's grade is part of the level: moved by hand,
+                // it reads as Custom like any other setting
+                && (*p != Preset::Vivid
+                    || (s.glow
+                        && (s.exposure - 1.15).abs() < 0.01
+                        && s.tonemapper == 1
+                        && (s.tonemap_mix - 0.85).abs() < 0.01
+                        && s.colored_sky_ambient
+                        && s.sun_rays))
+        })
     }
 }
 
@@ -780,6 +848,23 @@ impl Effects {
         ray_tracing: crate::settings::RayTracingSettings::DELUXE,
         ..Effects::HIGH
     };
+    /// DREAMZ Vivid's: bloom and glow, contact and soft shadows, the
+    /// screen-space indirect light, and the shadows, indirect light
+    /// and reflections traced -- Aurora's effects all on, for the
+    /// bright futuristic look.
+    pub const VIVID: Effects = Effects {
+        bloom: true,
+        bloom_strength: 0.65,
+        contact_shadows: true,
+        soft_shadows: true,
+        shadow_softness: 0.35,
+        screen_indirect_light: true,
+        screen_indirect_intensity: 2.0,
+        ray_tracing: crate::settings::RayTracingSettings {
+            reflections: true,
+            ..crate::settings::RayTracingSettings::DELUXE
+        },
+    };
     /// The former Deluxe's, before Deluxe (RT): the contact shadows and
     /// the screen-space indirect light at its default intensity, nothing
     /// traced (what its files hold: `Settings::sanitized` turns ray
@@ -1075,7 +1160,8 @@ impl Values {
 mod tests {
     #[test]
     fn the_soft_shadows_are_off_in_every_level_at_the_default_size() {
-        for preset in Preset::ALL {
+        // (DREAMZ Vivid turns them on: its own test below)
+        for preset in Preset::ALL.into_iter().filter(|p| *p != Preset::Vivid) {
             let e = preset.values().effects;
             assert!(!e.soft_shadows, "{preset:?}");
             assert_eq!(e.shadow_softness, crate::settings::SHADOW_SOFTNESS, "{preset:?}");
@@ -1188,6 +1274,36 @@ mod tests {
     }
 
     #[test]
+    fn dreamz_vivid_is_the_aelo_like_look_on_the_aurora_engine_and_toggles_with_deluxe() {
+        let mut s = Settings {
+            glow: false,
+            ..Settings::default()
+        };
+        Preset::Vivid.apply(&mut s);
+        assert_eq!(Preset::matching(&s), Some(Preset::Vivid));
+        // Aelo-like: bloom, glow, vivid grade, sun rays
+        assert!(s.bloom && s.bloom_strength > 0.5 && s.glow && s.sun_rays && s.colored_sky_ambient);
+        assert!(s.exposure > 1.0 && s.tonemap_mix > crate::settings::TONEMAP_MIX);
+        // Aurora engine: GTAO Ultra, RT shadows/indirect/reflections,
+        // SSR, soft + contact shadows, FSR for speed, crisp textures
+        assert_eq!((s.ao_method, s.gtao_quality), (1, 3));
+        assert!(s.ray_tracing.enabled && s.ray_tracing.lights && s.ray_tracing.indirect && s.ray_tracing.reflections);
+        assert!(s.ssr && s.soft_shadows && s.contact_shadows && s.screen_indirect_light);
+        assert_eq!(s.antialiasing, 7);
+        assert_eq!((s.anisotropy, s.max_texture_resolution), (16, MAX_TEXTURE_RESOLUTION));
+        // grade moved by hand: Custom
+        s.exposure = 1.0;
+        assert_eq!(Preset::matching(&s), None);
+        // toggle back to Deluxe (RT): clean Aurora grade restored
+        Preset::Deluxe.apply(&mut s);
+        assert_eq!(Preset::matching(&s), Some(Preset::Deluxe));
+        assert_eq!(s.exposure, 1.0);
+        assert!(!s.bloom && !s.sun_rays && !s.colored_sky_ambient);
+        assert_eq!(Preset::from_name("aelo"), Some(Preset::Vivid));
+        assert_eq!(Preset::from_name("vivid"), Some(Preset::Vivid));
+    }
+
+    #[test]
     fn a_setting_changed_by_hand_reads_as_custom() {
         let mut s = Settings::default();
         Preset::Medium.apply(&mut s);
@@ -1223,7 +1339,8 @@ mod tests {
             max_attachment_area: 123.0,
             ..Settings::default()
         };
-        for preset in Preset::ALL {
+        // (Deluxe and Vivid set the exposure: the grade toggle)
+        for preset in Preset::ALL.into_iter().filter(|p| !matches!(p, Preset::Deluxe | Preset::Vivid)) {
             preset.apply(&mut s);
             assert!(!s.texture_budget_auto);
             assert_eq!(s.texture_budget_mb, 4321);
@@ -1244,7 +1361,8 @@ mod tests {
                 glow,
                 ..Settings::default()
             };
-            for preset in Preset::ALL {
+            // (Vivid turns the Glow on: its own test below)
+            for preset in Preset::ALL.into_iter().filter(|p| *p != Preset::Vivid) {
                 preset.apply(&mut s);
                 assert_eq!(s.glow, glow, "{preset:?}");
                 // the level stays lit, not "Custom"
@@ -1478,7 +1596,7 @@ mod tests {
             assert!(v.ao_method <= 1 && v.gtao_quality <= 3);
             assert!(v.water_reflections <= 4 && v.mirrors <= 4);
             assert!((8..=256).contains(&v.probe_count) && v.probe_count % 8 == 0);
-            assert!(v.antialiasing <= 6);
+            assert!(v.antialiasing <= 7); // 7: FSR, DREAMZ Vivid
             assert!([1, 2, 4, 8, 16].contains(&v.anisotropy));
             assert!(crate::settings::MAX_TEXTURE_RESOLUTIONS.contains(&v.max_texture_resolution));
             assert!((0.0..=1.0).contains(&v.sharpen));

@@ -12784,7 +12784,7 @@ impl App {
             let idle_limit = if self.world.rlva.has("allowidle") {
                 30 * 60
             } else if self.settings.autoresponse.afk_idle {
-                // DREAMZ AFK idle (default 5 min); a shorter explicit
+                // DREAMZ AFK idle (default 3 min); a shorter explicit
                 // away-after setting still wins.
                 let idle = self.settings.autoresponse.afk_idle_after_minutes as u64 * 60;
                 let away = self.settings.autoresponse.away_after_minutes as u64 * 60;
@@ -12800,14 +12800,12 @@ impl App {
                 self.auto_away = false;
             }
             // DREAMZ AFK cinematic orbit: while away on the AFK idle timer,
-            // the camera slowly circles the avatar (GTA-style idle shot).
+            // the camera circles the avatar in a faster cinematic orbit
+            // with a gentle speed swell and pitch bob (GTA-style idle shot).
             // Any input clears auto_away above, so the orbit stops at once;
             // the camera stays at the angle it reached (Esc resets the view).
             if self.auto_away && self.settings.autoresponse.afk_idle && !self.camera.mouselook() && self.camera.free().is_none() {
-                self.camera.orbit_yaw += dt * 0.12;
-                if self.camera.orbit_yaw > std::f32::consts::TAU {
-                    self.camera.orbit_yaw -= std::f32::consts::TAU;
-                }
+                self.camera.idle_cinematic(dt, self.last_input.elapsed().as_secs_f32());
             }
             // QuitAfterSecondsOfAFK: an ordinary quit (unsaved scripts still
             // ask); asked once per time away
@@ -13728,8 +13726,14 @@ impl App {
                 // another avatar's attachment the open menu is about, outlined
                 // like a child prim of a selection, when the menu could not
                 // select it
-                let menu = self.menu_outline().into_iter().map(|idx| (idx, false));
-                for (idx, current) in menu.chain(self.inspect_outline()) {
+                // DREAMZ creator highlight: the right-clicked item gets the
+                // strong contour outline (root/child colours), not the faint
+                // wire style -- highlight only, no name label beside the menu.
+                for (idx, root) in self.menu_outline() {
+                    highlights.wire.remove(&idx);
+                    highlights.contours.insert(idx, root);
+                }
+                for (idx, current) in self.inspect_outline() {
                     if !highlights.contours.contains_key(&idx) {
                         highlights.wire.entry(idx).or_insert(current);
                     }
@@ -13763,6 +13767,14 @@ impl App {
             } else {
                 build_faces
             };
+            // DREAMZ creator highlight: tint every face of the right-clicked
+            // attachment/object while its menu is open, so the add/detach
+            // target glows unmistakably with no item name shown.
+            if !bare && self.settings.build.creator_highlight {
+                for (idx, _) in self.menu_outline() {
+                    *selected_faces.entry(idx).or_default() |= u64::MAX;
+                }
+            }
             if let Some((object, face)) = ui::texture_picker::pipette::highlighted(&self.egui_ctx)
                 && face < 64
                 && let Some(idx) = self.world.objects.index_of_uuid(&object)
@@ -19392,6 +19404,10 @@ impl App {
                 self.settings.favorites_row_folded = folded;
                 self.settings.save();
             }
+            FavAction::TwoRows(two) => {
+                self.settings.favorites_row_two_rows = two;
+                self.settings.save();
+            }
         }
     }
 
@@ -19559,6 +19575,7 @@ impl App {
             } else {
                 self.settings.favorites_row_folded
             },
+            two_rows: self.settings.favorites_row_two_rows,
             loading: state != Some(FetchState::Fetched),
         }
     }
@@ -21313,12 +21330,6 @@ impl App {
                             alt: self.alt,
                         },
                     );
-                }
-                // DREAMZ creator highlight: name of the right-clicked
-                // attachment/object beside the menu, so detach/edit target
-                // is unmistakable.
-                if !bare && self.settings.build.creator_highlight {
-                    self.draw_creator_highlight_label(&ctx, &p);
                 }
                 ui::debug_overlay::draw_hitboxes(
                     &ctx,

@@ -147,6 +147,30 @@ pub fn target(world: &World, idx: usize, props: &HashMap<Uuid, ObjectProps>) -> 
     let (root_idx, _) = root(world, idx)?;
     let root = world.objects.get(root_idx)?;
     let code = final_action(world, idx)?;
+    // DREAMZ: already seated on furniture, a plain click on it touches
+    // its script for the HUD / pose menu (Kela: "once i click to sit, i
+    // want to be able to just click the item for the HUDS"). The touch
+    // script often lives in the root or a pose prim, not the cushion
+    // clicked, so the whole linkset is asked and that prim is touched.
+    if world.agent.is_sitting()
+        && (code == code::SIT || (code == code::TOUCH && clicked.update_flags & crate::ui::context::flags::HANDLE_TOUCH == 0))
+    {
+        let touch_prim = crate::build::family(world, root_idx)
+            .into_iter()
+            .filter_map(|i| world.objects.get(i))
+            .find(|o| o.update_flags & crate::ui::context::flags::HANDLE_TOUCH != 0);
+        if let Some(touch_prim) = touch_prim {
+            return Some(Target {
+                action: Action::Touch,
+                clicked: clicked.key,
+                clicked_id: clicked.full_id,
+                key: touch_prim.key,
+                object: touch_prim.full_id,
+                root: root.full_id,
+                menu: false,
+            });
+        }
+    }
     let flags = clicked.update_flags | root.update_flags;
     let action = match code {
         code::SIT if !world.agent.is_sitting() => Action::Sit,
@@ -271,6 +295,8 @@ pub fn cursor_action(world: &World, idx: usize, props: &HashMap<Uuid, ObjectProp
     match final_action(world, idx)? {
         code::TOUCH => Some(action),
         code::SIT if action == Action::Sit => Some(action),
+        // seated: the click touches the furniture for its HUD / menu
+        code::SIT if action == Action::Touch => Some(action),
         code::BUY if action == Action::Buy => Some(action),
         code::PAY if action == Action::Pay => Some(action),
         code::OPEN if allow_open(world, idx) => Some(action),
@@ -674,6 +700,24 @@ mod tests {
         // a prim without any click action: the ground path goes on
         w.objects.get_mut(idx).unwrap().click_action = code::NONE;
         assert!(object_takes_double_click(pick(&w), false));
+    }
+
+    #[test]
+    fn seated_click_on_sit_furniture_touches_its_menu_script() {
+        let mut w = world();
+        let root_idx = w.objects.index_of_uuid(&crate::demo::action_id(971)).unwrap();
+        let child_idx = w.objects.index_of_uuid(&crate::demo::action_id(974)).unwrap();
+        let props = HashMap::new();
+        // cushion clicked, click action Sit, menu script in the root
+        w.objects.get_mut(child_idx).unwrap().click_action = code::SIT;
+        w.objects.get_mut(child_idx).unwrap().update_flags = 0;
+        w.objects.get_mut(root_idx).unwrap().update_flags = crate::ui::context::flags::HANDLE_TOUCH;
+        assert_eq!(target(&w, child_idx, &props).unwrap().action, Action::Sit);
+        w.agent.seated = true;
+        let t = target(&w, child_idx, &props).expect("seated click opens the HUD");
+        assert_eq!(t.action, Action::Touch);
+        assert_eq!(t.object, w.objects.get(root_idx).unwrap().full_id);
+        assert_eq!(cursor_action(&w, child_idx, &props), Some(Action::Touch));
     }
 
     #[test]

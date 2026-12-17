@@ -82,7 +82,13 @@ use std::time::Instant;
 use uuid::Uuid;
 
 // llagentcamera.cpp
-const MIN_ZOOM_FRACTION: f32 = 0.25;
+// DREAMZ .17: the Controls/object-view zoom goes much closer than
+// Aurora's quarter-distance stop (Kela: "doesnt allow me to zoom in
+// much") -- a twentieth of the usual distance. Entering mouselook by
+// wheeling in keeps its old threshold below, so the wheel feel is
+// unchanged until she is already very close.
+const MIN_ZOOM_FRACTION: f32 = 0.05;
+const MOUSELOOK_ENTER_FRACTION: f32 = 0.25;
 const MAX_ZOOM_FRACTION: f32 = 8.0;
 const CAMERA_ZOOM_HALF_LIFE: f32 = 0.07;
 const FOV_ZOOM_HALF_LIFE: f32 = 0.07;
@@ -117,9 +123,9 @@ const CAMERA_FUDGE_FROM_OBJECT: f32 = 16.0;
 const MAX_CAMERA_SMOOTH_DISTANCE: f32 = 50.0;
 const HEAD_BUFFER_SIZE: f32 = 0.3;
 const VR_AVATAR_MIN_DOLLY: f32 = 0.2;
-const LAND_MIN_ZOOM: f32 = 0.15;
-const AVATAR_MIN_ZOOM: f32 = 0.5;
-const OBJECT_MIN_ZOOM: f32 = 0.02;
+const LAND_MIN_ZOOM: f32 = 0.02;
+const AVATAR_MIN_ZOOM: f32 = 0.05;
+const OBJECT_MIN_ZOOM: f32 = 0.005;
 
 /// Where the free camera's distance `d` sits between `min` and `max`, 0 to
 /// 1 on a log scale. Deliberate difference: LLAgentCamera::getCameraZoomFraction
@@ -1824,6 +1830,20 @@ impl Camera {
         1.0 - free_zoom_fraction(self.focus_offset_target.length(), min, max)
     }
 
+    /// DREAMZ AFK idle camera: a faster cinematic orbit with a gentle
+    /// speed swell and pitch bob (the old fixed 0.12 rad/s took ~52 s
+    /// a circle -- Kela: "super slow"). `elapsed` is seconds since
+    /// the last input; the pitch term is the derivative of a bounded
+    /// sine, so it never drifts away.
+    pub fn idle_cinematic(&mut self, dt: f32, elapsed: f32) {
+        let speed = 0.38 + 0.17 * (elapsed * 0.35).sin();
+        self.orbit_yaw += dt * speed;
+        if self.orbit_yaw > TAU {
+            self.orbit_yaw -= TAU;
+        }
+        self.pitch += dt * 0.03 * (elapsed * 0.5).cos();
+    }
+
     /// LLAgentCamera::setCameraZoomFraction.
     pub fn set_zoom_fraction(&mut self, fraction: f32) {
         let f = fraction.clamp(0.0, 1.0);
@@ -1928,7 +1948,7 @@ impl Camera {
                 return;
             };
             self.zoom_fraction = distance / initial;
-            if allow_mouselook && self.zoom_fraction < MIN_ZOOM_FRACTION && meters > 0.0 {
+            if allow_mouselook && self.zoom_fraction < MOUSELOOK_ENTER_FRACTION && meters > 0.0 {
                 // no need to animate, the camera is already there
                 self.change_to_mouselook(agent, s, false);
             }
@@ -3883,6 +3903,18 @@ pub fn view_eye_gap(view: Mat4, position: Vec3) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[test]
+    fn dreamz_object_zoom_goes_much_closer_and_idle_orbit_is_faster() {
+        assert!(MIN_ZOOM_FRACTION <= 0.05 && OBJECT_MIN_ZOOM <= 0.005 && AVATAR_MIN_ZOOM <= 0.05);
+        let mut cam = Camera::default();
+        for i in 0..600 {
+            cam.idle_cinematic(1.0 / 60.0, 180.0 + i as f32 / 60.0);
+        }
+        assert!(cam.orbit_yaw > 2.5, "yaw {}", cam.orbit_yaw);
+        assert!(cam.pitch.abs() < 0.1, "pitch stays bounded: {}", cam.pitch);
+    }
 
     #[test]
     fn free_zoom_slider_is_logarithmic_and_round_trips() {

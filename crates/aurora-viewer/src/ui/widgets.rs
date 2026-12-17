@@ -848,6 +848,11 @@ pub struct Floater<'a> {
     /// instead of the bar alone, at this width: the body is still drawn and
     /// asks `floater_minimized` what to show.
     pub compact_minimized: Option<f32>,
+    /// The compact body's width is the user's to drag by its edges
+    /// (between `min_size` and `max_size`), persisted, instead of the
+    /// fixed `compact_minimized` width (DREAMZ's Controls panel: Kela
+    /// wanted it smaller and it would not get smaller).
+    pub compact_resizable: bool,
     /// The body reaches the window's edges under its title bar (the
     /// Conversations workspace: its column and panes are the window).
     pub flush_body: bool,
@@ -913,6 +918,7 @@ impl<'a> Floater<'a> {
             attention: false,
             attention_flash: None,
             compact_minimized: None,
+            compact_resizable: false,
             flush_body: false,
             steady_size: false,
             aspect: None,
@@ -1144,6 +1150,13 @@ impl<'a> Floater<'a> {
         self
     }
 
+    /// The compact body's edges resize its width, as the full window's
+    /// do, and the chosen width persists (see `compact_resizable`).
+    pub fn compact_resizable(mut self) -> Self {
+        self.compact_resizable = true;
+        self
+    }
+
     /// The body edge to edge under the title bar (see `flush_body`).
     pub fn flush_body(mut self) -> Self {
         self.flush_body = true;
@@ -1278,6 +1291,7 @@ impl<'a> Floater<'a> {
             ctx.data_mut(|d| {
                 d.remove::<bool>(min_id);
                 d.remove::<Vec2>(egui::Id::unique(self.id).with("expanded_size"));
+                d.remove::<f32>(window_id.with("compact_width"));
             });
             if let Some(group) = self.cascade {
                 // it opens again as the first of its group, at its default
@@ -1394,7 +1408,9 @@ impl<'a> Floater<'a> {
         let restore_id = window_id.with("restore_size");
         let expanded = ctx.data_mut(|d| d.get_persisted::<Vec2>(expanded_id)).unwrap_or(self.default_size);
         let restore = ctx.data_mut(|d| d.remove_temp::<bool>(restore_id)).unwrap_or(false) || (reset && self.resizable);
-        let resizable = self.resizable && !minimized;
+        // a compact body the user may resize keeps its edge handles
+        let compact_resizable = compact && self.compact_resizable;
+        let resizable = (self.resizable && !minimized) || compact_resizable;
         // The windows live between the bars (`layout::work_area`): none
         // opens larger than that room, nor outside it.
         let work = super::layout::work_area(ctx);
@@ -1483,6 +1499,15 @@ impl<'a> Floater<'a> {
         // forgets it when clamped to the header. Restore that size once.
         // Aurora keeps the dragged bar's current position when restoring.
         if let Some(width) = self.compact_minimized.filter(|_| compact) {
+            // the width the user dragged the compact body to, persisted;
+            // the given width until they do
+            let width = if compact_resizable {
+                ctx.data_mut(|d| d.get_persisted::<f32>(window_id.with("compact_width")))
+                    .unwrap_or(width)
+                    .clamp(self.min_size.x, self.max_size.map_or(f32::INFINITY, |max| max.x))
+            } else {
+                width
+            };
             w = w.auto_sized().min_width(width).max_width(width);
         } else if minimized {
             w = w.fixed_size(Vec2::new(
@@ -1992,6 +2017,16 @@ impl<'a> Floater<'a> {
                     ctx.request_repaint();
                 }
                 attention_mark(&painter, p, response.response.rect, radius, wash);
+            }
+            if compact_resizable && let Some(requested) = resized {
+                ctx.data_mut(|d| {
+                    d.insert_persisted(
+                        window_id.with("compact_width"),
+                        requested
+                            .width()
+                            .clamp(self.min_size.x, self.max_size.map_or(f32::INFINITY, |max| max.x)),
+                    );
+                });
             }
             if let (Some(drag), Some(requested)) = (resize_drag, resized) {
                 // `width_only`: its content reflows to the width asked, a

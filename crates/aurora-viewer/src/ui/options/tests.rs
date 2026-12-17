@@ -285,6 +285,7 @@ const BEFORE: &[&str] = &[
     "place_bar_stretch",
     "place_bar_rights_text",
     "favorites_access",
+    "favorites_row_two_rows",
     "show_net_stats",
     "show_balance",
     "standalone_place_details",

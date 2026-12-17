@@ -166,7 +166,7 @@ pub enum CameraPreset {
     CloseUp,
     /// DREAMZ: whole outfit in frame, three-quarter front.
     FullBody,
-    /// DREAMZ: arm's-length selfie angle.
+    /// DREAMZ: arm's-length selfie, close and personal at eye level.
     Selfie,
     /// Offsets edited by hand.
     Custom,
@@ -208,7 +208,16 @@ impl CameraPreset {
             // DREAMZ POV presets: offsets x forward, y left, z up from avatar
             CameraPreset::CloseUp => ([1.1, 0.0, 0.55], [0.0, 0.0, 0.55], 1.0),
             CameraPreset::FullBody => ([3.4, -1.2, 0.2], [0.0, 0.0, -0.1], 1.0),
-            CameraPreset::Selfie => ([1.6, -0.55, 0.65], [0.0, 0.0, 0.5], 1.0),
+            // Selfie: the camera offset is measured from the view base
+            // (root joint + 1 m, `Camera::view_base`), the focus from the
+            // avatar position, and the head sits ~0.65 m over the root.
+            // So z -0.18 puts the lens just over eye level (root + 0.82),
+            // 0.9 m out and a touch to her right like a held phone, looking
+            // at the face (focus z 0.58): head and torso fill the frame at
+            // a gentle ~15° selfie angle. The old [1.6, -0.55, 0.65] sat
+            // at root + 1.65 looking down at the whole body -- a far
+            // top-down shot, not a selfie (Kela, .16).
+            CameraPreset::Selfie => ([0.85, -0.28, -0.18], [0.0, 0.0, 0.58], 1.0),
             CameraPreset::Custom => return None,
         })
     }
@@ -842,6 +851,37 @@ mod saved_view_tests {
         assert_eq!(CameraPreset::from_preset_name("Front"), None);
         assert_eq!(CameraPreset::from_preset_name("My front"), None);
         assert_eq!(CameraPreset::from_preset_name(CameraPreset::Custom.label()), None);
+    }
+}
+
+#[cfg(test)]
+mod selfie_view_tests {
+    use super::*;
+
+    /// Kela (.16): Selfie popped up far and top-down, whole body small in
+    /// frame. It must stay close and personal: arm's length in front,
+    /// lens just over eye level, focus on the face, only a gentle
+    /// downward selfie angle. Heights are over the root joint: the camera
+    /// offset rides on the view base (root + 1 m), the focus on the avatar
+    /// position, the head ~0.65 m over the root.
+    #[test]
+    fn selfie_is_close_at_eye_level_not_far_top_down() {
+        let (cam, focus, scale) = CameraPreset::Selfie.values().unwrap();
+        assert_eq!(scale, 1.0);
+        let lens_height = 1.0 + cam[2];
+        assert!(
+            (0.7..=0.95).contains(&lens_height),
+            "lens just over eye level, got root + {lens_height}"
+        );
+        assert!((0.5..=0.7).contains(&focus[2]), "focus on the face, got {}", focus[2]);
+        let out = Vec3::new(cam[0] - focus[0], cam[1] - focus[1], 0.0).length();
+        assert!((0.7..=1.05).contains(&out), "arm's length out, got {out} m");
+        assert!(cam[0] > 0.0, "in front of her, facing her");
+        let down = (lens_height - focus[2]).atan2(out).to_degrees();
+        assert!((0.0..=20.0).contains(&down), "gentle selfie angle, got {down}° down");
+        // closer than the old far framing and than Full body
+        let dist = Vec3::new(cam[0] - focus[0], cam[1] - focus[1], lens_height - focus[2]).length();
+        assert!(dist < 1.1, "close and personal, got {dist} m from the face");
     }
 }
 

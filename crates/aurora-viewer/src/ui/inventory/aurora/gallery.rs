@@ -51,6 +51,9 @@ const PAD: f32 = 8.0; // DREAMZ: breathing room around picture and name
 const GAP: f32 = 16.0; // DREAMZ: decluttered tile spacing
 const NAME: f32 = 12.5;
 const ICON: f32 = 16.0;
+/// DREAMZ Closet: under the picture and the folder name, the size
+/// chips (Reborn, Legacy, Kupra...) in up to two rows of 18 px tags.
+const SIZES: f32 = 18.0 * 2.0 + 4.0;
 
 /// The picture side the preferences give.
 pub fn side(prefs: &view::ExplorerPreferences) -> f32 {
@@ -104,7 +107,7 @@ const CARD_PICTURE: f32 = 48.0;
 
 impl Grid {
     pub fn new(width: f32, side: f32, name_h: f32) -> Self {
-        let tile = Vec2::new(side + 2.0 * PAD, PAD + side + PAD + name_h + PAD);
+        let tile = Vec2::new(side + 2.0 * PAD, PAD + side + PAD + name_h + PAD + SIZES + PAD);
         Self::cells(width, tile, side, GAP)
     }
 
@@ -525,6 +528,24 @@ fn pane(
                 .filter(|_| st.rename.is_none() && ui.input(|i| i.key_pressed(egui::Key::F2)))
         });
         let shown = grid.visible(count, viewport.min.y, viewport.max.y);
+        // DREAMZ Closet: the sizes under a picture come from the names
+        // inside the outfit folder, so a visible folder tile asks for
+        // its contents (and its subfolders', where colour folders bury
+        // the size folders) instead of showing no shapes until opened.
+        // Only what is on screen is asked for, and `request` is a
+        // no-op for a folder already read or being read.
+        if style == Style::Picture {
+            for index in shown.clone() {
+                let Some(entry) = st.plain.rows.get(index).copied() else { break };
+                if let Some(folder) = inv.folders.get(&entry.id) {
+                    let children: Vec<Uuid> = folder.children.iter().take(32).copied().collect();
+                    inv.request(entry.id);
+                    for child in children {
+                        inv.request(child);
+                    }
+                }
+            }
+        }
         let extra = index(st, renamed).filter(|index| !shown.contains(index));
         for index in shown.chain(extra) {
             let Some(entry) = st.plain.rows.get(index).copied() else { break };
@@ -705,8 +726,14 @@ fn tile(
     st.visible.push(id);
     let selected = st.selection.contains(&id);
     let picture = Rect::from_min_size(rect.min + Vec2::splat(PAD), Vec2::splat(side));
+    // Picture on top, the folder name under it, then the folder's
+    // sizes under the name (DREAMZ Closet layout).
     let name_rect = Rect::from_min_max(
         Pos2::new(rect.left() + PAD, picture.bottom() + PAD),
+        Pos2::new(rect.right() - PAD, rect.bottom() - PAD - SIZES - PAD),
+    );
+    let sizes_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + PAD, rect.bottom() - PAD - SIZES),
         Pos2::new(rect.right() - PAD, rect.bottom() - PAD),
     );
     let radius = ui.visuals().window_corner_radius;
@@ -830,14 +857,10 @@ fn tile(
     } else {
         false
     };
-    // DREAMZ Closet: which body this size is for, on the picture
-    // itself -- every size borrows the same vendor picture, so the
-    // badge is what tells Reborn from Legacy at a glance. A folder
-    // badges the sizes it holds; opening it badges each piece.
-    if let Some(text) = super::super::body::badge(&super::super::body::entry_labels(inv, id)) {
-        let y = if tagged { tag_y + 22.0 } else { tag_y };
-        widgets::paint_row_tag(ui, p, &text, true, picture.left() + 4.0, y);
-    }
+    // DREAMZ Closet: the bodies/shapes are no longer a capped badge
+    // on the picture; every size shows as a chip under the folder
+    // name below (painted after the name), where Kela looks for it.
+    let _ = tagged;
     if rules::is_favorite(inv, id) {
         widgets::paint_glyph(
             ui.painter(),
@@ -900,6 +923,80 @@ fn tile(
     job.halign = egui::Align::Center;
     let galley = ui.painter().layout_job(job);
     ui.painter().galley(Pos2::new(name_rect.center().x, name_rect.top()), galley, ink);
+    // DREAMZ Closet: the sizes under the picture -- every body/shape
+    // this folder holds as its own chip (never capped at two, never
+    // hidden on the picture), wrapping over two rows. A chip click
+    // opens that size folder, or this folder filtered to that size
+    // when the pieces sit loose in it. A folder whose sizes are not
+    // known yet says so instead of showing nothing.
+    let sizes = super::super::body::size_entries(inv, id);
+    let mut size_click: Option<(&'static str, Option<Uuid>)> = None;
+    if sizes.is_empty() {
+        if let Some(f) = folder {
+            let text = if f.state == FetchState::Fetched {
+                aurora_i18n::tr!("dreamz-open-for-sizes")
+            } else {
+                aurora_i18n::tr!("dreamz-sizes-loading")
+            };
+            let galley = ui.painter().layout_job(egui::text::LayoutJob::single_section(
+                text.to_owned(),
+                egui::TextFormat::simple(egui::FontId::proportional(11.0), p.muted),
+            ));
+            let x = sizes_rect.center().x - galley.size().x / 2.0;
+            ui.painter().galley(Pos2::new(x, sizes_rect.top() + 2.0), galley, p.muted);
+        }
+    } else {
+        // Measure first so the rows can be centred and overflow
+        // counted before anything is painted.
+        let widths: Vec<f32> = sizes
+            .iter()
+            .map(|(label, _)| ui.painter().layout_job(sheet::semibold(ui, label, 11.0, ink)).size().x + 12.0)
+            .collect();
+        let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
+        let mut row_width = 0.0f32;
+        let mut hidden = 0usize;
+        for (index, width) in widths.iter().enumerate() {
+            let needed = if row_width == 0.0 { *width } else { row_width + 4.0 + width };
+            if needed > sizes_rect.width() && !rows.last().is_some_and(|r| r.is_empty()) {
+                if rows.len() == 2 {
+                    hidden = sizes.len() - index;
+                    break;
+                }
+                rows.push(Vec::new());
+                row_width = 0.0;
+            }
+            row_width = if row_width == 0.0 { *width } else { row_width + 4.0 + width };
+            if let Some(row) = rows.last_mut() {
+                row.push(index);
+            }
+        }
+        for (row_index, row) in rows.iter().enumerate() {
+            let total: f32 = row.iter().map(|i| widths[*i]).sum::<f32>() + 4.0 * row.len().saturating_sub(1) as f32;
+            let mut x = sizes_rect.center().x - total / 2.0;
+            let y = sizes_rect.top() + 9.0 + row_index as f32 * 22.0;
+            for index in row {
+                let (label, target) = sizes[*index];
+                let chip = Rect::from_min_size(Pos2::new(x, y - 9.0), Vec2::new(widths[*index], 18.0));
+                let response = ui
+                    .interact(chip, ui.make_persistent_id(("inventory_size_chip", id, label)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if response.clicked() {
+                    size_click = Some((label, target));
+                }
+                widgets::paint_row_tag(ui, p, label, st.closet_body == Some(label), x, y);
+                x += widths[*index] + 4.0;
+            }
+        }
+        if hidden > 0 {
+            let text = format!("+{hidden}");
+            let galley = ui.painter().layout_job(sheet::semibold(ui, &text, 11.0, p.muted));
+            ui.painter().galley(
+                Pos2::new(sizes_rect.right() - galley.size().x, sizes_rect.top() + 24.0),
+                galley,
+                p.muted,
+            );
+        }
+    }
     ui.set_opacity(opacity);
     match (item, folder) {
         (Some(it), _) => {
@@ -938,6 +1035,18 @@ fn tile(
             }
         }
         _ => {}
+    }
+    // A size chip wins over the tile click it sits on: it opens that
+    // size folder, or this folder with only that size listed.
+    if let Some((label, target)) = size_click {
+        if folder.is_some() {
+            st.browse = target.unwrap_or(id);
+            st.closet_body = target.is_none().then_some(label);
+            st.selection.clear();
+            st.selected = None;
+        } else {
+            st.closet_body = Some(label);
+        }
     }
 }
 

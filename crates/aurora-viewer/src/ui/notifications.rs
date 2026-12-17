@@ -87,9 +87,12 @@ pub struct NotifUi {
     pub center: super::notification_center::CenterUi,
     /// DREAMZ teleport banners at the top: (notification id, expiry).
     teleport_banners: Vec<(u64, f64)>,
-    /// The newest notification the banner logic has seen, so an old
-    /// offer never pops when the list closes or no-popups turns on.
-    teleport_seen: u64,
+    /// Teleport offers whose banner was crossed away or ran its time
+    /// out *while shown*: they wait in the list, not popped again.
+    /// An offer that could not pop yet (list open, clear view) is
+    /// never put here, so it still pops when it can (.17: the old
+    /// seen-cursor consumed it unseen).
+    teleport_done: HashSet<u64>,
     /// The banner's rectangle last frame (hovering it holds it open).
     teleport_banner_rect: Option<egui::Rect>,
 }
@@ -1109,18 +1112,39 @@ fn script_button(ui: &mut egui::Ui, p: &Palette, emoji: &mut super::emoji::Emoji
     response
 }
 
-/// DREAMZ (.15): teleport invitations pop up small at the top centre
-/// of the screen, with Teleport / Decline on the banner, instead of
-/// waiting unseen behind the badge -- Kela asked for teleports at the
-/// top while messages and group notices stay in their own section
-/// behind the alert button's flashing number, never taking the
-/// screen. Only in no-popups mode (with popups on, the ordinary
-/// toast/card already shows the offer, so a banner would double it),
-/// never in do not disturb, mouselook/the clear view, or while the
-/// list is open (it is listed there). The banner folds away after
-/// `TELEPORT_BANNER_SECONDS`, or at once from its cross -- hiding the
-/// banner only; the offer stays in the list, answerable there, and
-/// the badge keeps flashing. Returns the answers to apply.
+/// DREAMZ (.15, fixed .17): teleport invitations pop up small at
+/// the top centre of the screen, with Teleport / Decline on the
+/// banner, instead of waiting unseen behind the badge -- Kela
+/// asked for teleports at the top while messages and group notices
+/// stay in their own section behind the alert button's flashing
+/// number, never taking the screen. She then reported (.16) that
+/// teleports still did not show as a toast at all. Why: the banner
+/// was one-shot -- a seen-cursor advanced every frame and the offer
+/// only popped on the exact frame it arrived, unread, with
+/// no-popups on, no do-not-disturb, the list closed and the view
+/// clear. In practice the sender's conversation is usually in
+/// sight when a friend sends a teleport, and `app.rs` marks such
+/// an offer read before this runs, so it never popped; the same
+/// happened to an offer arriving while the list was open, in
+/// mouselook, in do-not-disturb, or with popups turned back on.
+/// Now the banner follows the pending offer itself: any unanswered
+/// lure/request in the list pops at the top (read or not, whatever
+/// the no-popups and do-not-disturb settings -- the ordinary
+/// toast/card paths skip it so it never doubles), held back only
+/// while the list is open or the view must stay clear, and then
+/// shown as soon as that ends. It folds away after
+/// `TELEPORT_BANNER_SECONDS` actually shown, or at once from its
+/// cross -- hiding the banner only; the offer stays in the list,
+/// answerable there, and the badge keeps flashing. Returns the
+/// answers to apply.
+fn teleport_banner_due(list: &Notifications, done: &HashSet<u64>, active: &[(u64, f64)]) -> Vec<u64> {
+    list.list
+        .iter()
+        .filter(|n| n.dreamz_top_banner() && !done.contains(&n.id) && !active.iter().any(|(id, _)| *id == n.id))
+        .map(|n| n.id)
+        .collect()
+}
+
 pub(super) fn teleport_banner(
     ctx: &egui::Context,
     p: &Palette,
@@ -1129,22 +1153,26 @@ pub(super) fn teleport_banner(
     list: &mut Notifications,
     nui: &mut NotifUi,
     env: &mut ToastEnv<'_>,
-    dnd: bool,
+    _dnd: bool,
 ) -> Vec<(u64, Response)> {
     let now = ctx.input(|i| i.time);
-    let may_pop = env.no_popups && !nui.open && !env.hidden && !dnd;
-    for n in list.list.iter().filter(|n| n.id > nui.teleport_seen && n.dreamz_top_banner()) {
-        if may_pop && !n.read && !n.quiet {
-            nui.teleport_banners.push((n.id, now + TELEPORT_BANNER_SECONDS));
-        }
-    }
-    if let Some(last) = list.list.iter().map(|n| n.id).max() {
-        nui.teleport_seen = nui.teleport_seen.max(last);
-    }
+    // offers answered or gone leave no banner state behind
+    nui.teleport_done
+        .retain(|id| list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner()));
+    nui.teleport_banners
+        .retain(|(id, _)| list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner()));
+    let may_pop = !nui.open && !env.hidden;
     if !may_pop {
-        nui.teleport_banners.clear();
+        // held back, not consumed: its shown time starts when the
+        // list closes / the view clears, however long that takes
+        for (_, until) in &mut nui.teleport_banners {
+            *until = (*until).max(now + TELEPORT_BANNER_SECONDS);
+        }
         nui.teleport_banner_rect = None;
         return Vec::new();
+    }
+    for id in teleport_banner_due(list, &nui.teleport_done, &nui.teleport_banners) {
+        nui.teleport_banners.push((id, now + TELEPORT_BANNER_SECONDS));
     }
     // hovering the banner holds it open while it is read
     if nui
@@ -1156,9 +1184,19 @@ pub(super) fn teleport_banner(
             *until = (*until).max(now + 2.0);
         }
     }
-    nui.teleport_banners
-        .retain(|(id, until)| *until > now && list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner() && !n.read));
+    // shown its full time: fold behind the badge, do not re-pop
+    let mut expired = Vec::new();
+    nui.teleport_banners.retain(|(id, until)| {
+        if *until > now {
+            true
+        } else {
+            expired.push(*id);
+            false
+        }
+    });
+    nui.teleport_done.extend(expired);
     if nui.teleport_banners.is_empty() {
+        nui.teleport_banner_rect = None;
         return Vec::new();
     }
     // just under the top bars, centred: small, never the whole screen
@@ -1215,6 +1253,7 @@ pub(super) fn teleport_banner(
             }
         });
     nui.teleport_banner_rect = Some(banner_area.response.rect);
+    nui.teleport_done.extend(hide.iter().copied());
     nui.teleport_banners.retain(|(id, _)| !hide.contains(id));
     // keep the banner folding away without input
     ctx.request_repaint_after(std::time::Duration::from_millis(500));
@@ -1247,6 +1286,7 @@ fn update_toasts(
             && !hidden
             && !n.read
             && !n.quiet
+            && !n.dreamz_top_banner()
             && !(no_popups && n.dreamz_silent())
             && (!dnd || super::notification_center::dnd_shows(n))
         {
@@ -1260,11 +1300,9 @@ fn update_toasts(
     // by its cross (seen in the list or not, it is still waiting)
     nui.hidden.retain(|id| list.list.iter().any(|n| n.id == *id));
     let mut back = false;
-    for n in list
-        .list
-        .iter()
-        .filter(|n| n.stays_until_answered() && !n.quiet && !nui.hidden.contains(&n.id) && !(no_popups && n.dreamz_silent()))
-    {
+    for n in list.list.iter().filter(|n| {
+        n.stays_until_answered() && !n.quiet && !nui.hidden.contains(&n.id) && !n.dreamz_top_banner() && !(no_popups && n.dreamz_silent())
+    }) {
         if !nui.toasts.iter().any(|(id, _)| *id == n.id) {
             nui.toasts.push((n.id, now));
             back = true;
@@ -1276,6 +1314,7 @@ fn update_toasts(
     nui.toasts.retain(|(id, until)| {
         list.list.iter().any(|n| {
             n.id == *id
+                && !n.dreamz_top_banner()
                 && !(no_popups && n.dreamz_silent())
                 && (n.stays_until_answered() || (*until > now && (!dnd || super::notification_center::dnd_shows(n))))
         })
@@ -1536,6 +1575,96 @@ mod tests {
 
     /// NotificationTipToastLifeTime's default (settings.xml).
     const TOAST_TIP: f64 = 10.0;
+
+    /// .17: a teleport offer pops at the top even when it is
+    /// already read -- the sender's conversation in sight marks it
+    /// read before the banner runs, which is why Kela saw no
+    /// teleport toast in .16 -- and whatever the no-popups /
+    /// do-not-disturb settings; held back (not consumed) while the
+    /// list is open, it pops when the list closes. A message never
+    /// pops there, and a crossed-away banner does not re-pop.
+    #[test]
+    fn teleport_banner_pops_for_a_read_offer_and_waits_out_the_open_list() {
+        let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let theme = crate::theme::Theme::default();
+        let p = theme.palette();
+        let icons = Icons::default();
+        let pics = HashMap::new();
+        let images = HashMap::new();
+        let mut emoji = crate::ui::emoji::Emoji::load();
+        for legacy in [false, true] {
+            let mut frames = crate::ui::widgets::elide_tests::Frames::new();
+            theme.apply(&frames.ctx, 1.0);
+            let mut list = Notifications::default();
+            let lure = list.push(
+                Kind::Teleport,
+                "Jane Doe offers you a teleport",
+                "Come over",
+                Data::Lure {
+                    from: Uuid::from_u128(7),
+                    invite: 1,
+                    change_rating: false,
+                },
+            );
+            let request = list.push(
+                Kind::Teleport,
+                "Jane Doe requests a teleport",
+                "Offer a teleport?",
+                Data::TeleportRequest {
+                    from: Uuid::from_u128(7),
+                    invite: 2,
+                },
+            );
+            list.push_message(Uuid::from_u128(7), Uuid::nil(), "Jane Doe", "hi", true, false);
+            // the conversation in sight marked both offers read
+            for n in &mut list.list {
+                n.read = true;
+            }
+            let mut nui = NotifUi {
+                bell: Some(egui::Rect::from_min_size(egui::pos2(550.0, 12.0), egui::vec2(32.0, 32.0))),
+                ..Default::default()
+            };
+            let mut hist = Default::default();
+            let mut frame = |list: &mut Notifications, nui: &mut NotifUi| {
+                frames.run(vec![], |ui| {
+                    super::super::close_key::begin(ui.ctx());
+                    let mut env = ToastEnv {
+                        pics: &pics,
+                        images: &images,
+                        emoji: &mut emoji,
+                        hidden: false,
+                        scripts_in_view: false,
+                        message_seconds: 30.0,
+                        tip_seconds: TOAST_TIP,
+                        restart: None,
+                        presence_at: Default::default(),
+                        classic_bars: true,
+                        toast_gap: crate::settings::TOAST_GAP,
+                        // popups back on and do-not-disturb: the
+                        // teleport banner still pops, undoubled
+                        no_popups: false,
+                    };
+                    let draw = if legacy { show } else { super::super::notification_center::show };
+                    let _ = draw(ui.ctx(), &p, &icons, &world, list, &mut hist, nui, &mut env, true);
+                });
+            };
+            // list open first: held back, not consumed
+            nui.open = true;
+            frame(&mut list, &mut nui);
+            assert!(nui.teleport_banners.is_empty(), "held while the list is open");
+            nui.open = false;
+            frame(&mut list, &mut nui);
+            let popped: Vec<u64> = nui.teleport_banners.iter().map(|(id, _)| *id).collect();
+            assert_eq!(popped, vec![lure, request], "both offers pop at the top, the message does not");
+            assert!(nui.teleport_banner_rect.is_some(), "the banner is drawn");
+            assert!(nui.toasts.is_empty() && nui.center.peek.is_empty(), "never doubled as a toast/card");
+            // crossed away / answered: never re-pops
+            nui.teleport_done.extend([lure, request]);
+            nui.teleport_banners.clear();
+            frame(&mut list, &mut nui);
+            assert!(nui.teleport_banners.is_empty(), "a finished banner does not re-pop");
+        }
+    }
 
     /// Close Window reaches the Legacy Viewer's script floaters (a dialog,
     /// a text box, a URL, an object's offer) and Aurora's stacked permission

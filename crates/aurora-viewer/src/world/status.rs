@@ -147,7 +147,7 @@ impl Default for AutoResponse {
             away_after_minutes: 0,
             sit_when_away: false,
             afk_idle: true,
-            afk_idle_after_minutes: 5,
+            afk_idle_after_minutes: 3,
             quit_after_away_minutes: 0,
             friends_only: false,
         }

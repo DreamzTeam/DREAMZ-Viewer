@@ -67,6 +67,8 @@ pub struct View {
     pub access: FavoritesAccess,
     /// The row (F2) folded to its tab.
     pub folded: bool,
+    /// DREAMZ: wrap the pinned bar onto a second row (more landmarks).
+    pub two_rows: bool,
     /// The Favorites folder is not read yet.
     pub loading: bool,
 }
@@ -87,6 +89,7 @@ pub enum FavAction {
     OpenPlaces,
     Access(FavoritesAccess),
     Fold(bool),
+    TwoRows(bool),
 }
 
 impl From<FavAction> for BarAction {
@@ -181,7 +184,11 @@ fn box_radius() -> egui::CornerRadius {
 fn box_face(ui: &egui::Ui, p: &Palette, rect: Rect, hot: bool) {
     let fill = if hot { p.raised } else { p.raised.gamma_multiply(0.55) };
     ui.painter().rect_filled(rect, box_radius(), fill);
-    let edge = if hot { p.violet_light.gamma_multiply(0.85) } else { p.ink.gamma_multiply(0.22) };
+    let edge = if hot {
+        p.violet_light.gamma_multiply(0.85)
+    } else {
+        p.ink.gamma_multiply(0.22)
+    };
     ui.painter()
         .rect_stroke(rect, box_radius(), egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
 }
@@ -599,51 +606,111 @@ pub fn place_button(ui: &mut egui::Ui, p: &Palette, icons: &Icons, rect: Rect, v
 pub const PLACE_BUTTON_W: f32 = 6.0 + ICON + 6.0 + CARET + 6.0;
 const CARET: f32 = 12.0;
 
-/// Height of the row of favourites (F2) and its gap under the islands.
+/// Height of one row of favourites (F2) and its gap under the islands.
 pub const ROW_HEIGHT: f32 = 34.0;
 const PILL_H: f32 = 26.0;
 const PILL_THUMB: f32 = 18.0;
-/// Longest name a box shows before it is cut with "…": one very long
-/// landmark name must not push the organised row apart (Firestorm caps
-/// its favourites buttons the same way).
-const BOX_NAME_MAX: f32 = 132.0;
+/// Longest name a box shows before it is cut with "…": capped tighter
+/// than before so more landmark boxes fit across the pinned bar
+/// (Firestorm caps its favourites buttons the same way); the full name
+/// is in the hover card.
+const BOX_NAME_MAX: f32 = 104.0;
 /// Gap between two boxes of the row: tight and even, like Firestorm's bar.
 const BOX_GAP: f32 = 4.0;
 
-/// Placement shared by the glass-island and Classic top bars.
-pub fn row_bounds(under: Rect, folded: bool) -> Rect {
+/// DREAMZ pinned placement: stuck at the top, spanning the whole
+/// screen width under the top bar (not just the place island's width,
+/// which hid most landmarks behind "n more"). Folded, a small tab at
+/// the left. `height` is one row, or two when wrapping needs it.
+pub fn row_bounds(screen: Rect, under: Rect, folded: bool, height: f32) -> Rect {
     let top = under.bottom() + super::islands::MARGIN;
     if folded {
-        Rect::from_min_size(Pos2::new(under.left(), top), Vec2::new(PAD * 2.0 + SLOT + 14.0, ROW_HEIGHT))
+        Rect::from_min_size(
+            Pos2::new(screen.left() + super::islands::MARGIN, top),
+            Vec2::new(PAD * 2.0 + SLOT + 14.0, ROW_HEIGHT),
+        )
     } else {
-        Rect::from_min_max(Pos2::new(under.left() - 1.0, top), Pos2::new(under.right() + 1.0, top + ROW_HEIGHT))
+        Rect::from_min_max(
+            Pos2::new(screen.left() + super::islands::MARGIN, top),
+            Pos2::new(screen.right() - super::islands::MARGIN, top + height),
+        )
     }
 }
 
-fn pill_width(ui: &egui::Ui, fav: &Favorite) -> f32 {
-    let w = ui
-        .painter()
-        .layout_no_wrap(fav.name.clone(), FontId::proportional(12.0), Color32::PLACEHOLDER)
-        .size()
-        .x;
-    4.0 + PILL_THUMB + 6.0 + w.ceil().min(BOX_NAME_MAX) + 8.0
+fn text_w(ctx: &egui::Context, text: &str) -> f32 {
+    ctx.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(text.to_owned(), FontId::proportional(12.0), Color32::PLACEHOLDER)
+            .size()
+            .x
+    })
 }
 
-/// The row of favourites under the place island (F2): one pill per
-/// favourite while they fit, "n more" (the menu with the rest), and the
-/// button that folds it; folded, a tab that unfolds it. Returns its
-/// rectangle.
+fn pill_width(ctx: &egui::Context, fav: &Favorite) -> f32 {
+    4.0 + PILL_THUMB + 6.0 + text_w(ctx, &fav.name).ceil().min(BOX_NAME_MAX) + 8.0
+}
+
+/// Greedy wrap of box `widths` into at most `max_rows` rows of `avail`
+/// width. Returns the rows (indices) and how many favourites are shown;
+/// the rest hide behind "n more", whose `more_w` slot is reserved on
+/// the last row when anything overflows.
+fn wrap_rows(widths: &[f32], avail: f32, max_rows: usize, more_w: f32) -> (Vec<Vec<usize>>, usize) {
+    let fits_all = |reserve: f32| {
+        let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
+        let mut used = 0.0f32;
+        for (i, w) in widths.iter().enumerate() {
+            let limit = if rows.len() == max_rows { avail - reserve } else { avail };
+            let next = used + if used > 0.0 { BOX_GAP } else { 0.0 } + w;
+            if next > limit && !rows.last().unwrap().is_empty() {
+                if rows.len() == max_rows {
+                    return (rows, i);
+                }
+                rows.push(Vec::new());
+                used = *w;
+                rows.last_mut().unwrap().push(i);
+            } else {
+                used = next;
+                rows.last_mut().unwrap().push(i);
+            }
+        }
+        (rows, widths.len())
+    };
+    let (rows, shown) = fits_all(0.0);
+    if shown == widths.len() {
+        (rows, shown)
+    } else {
+        fits_all(more_w + BOX_GAP)
+    }
+}
+
+/// The pinned favourites bar stuck at the top (F2, the DREAMZ
+/// default): full width under the top bar, one box per landmark,
+/// wrapping onto a second row when `two_rows` so more landmarks stay
+/// visible; what still does not fit hides behind "n more" (the menu).
+/// The fold button collapses it to a tab; right-click offers the
+/// two-row toggle. Returns its rectangle.
 pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: Rect) -> (Rect, Option<BarAction>) {
     let mut out = None;
     let editing = crate::ui::toolbar::ToolbarUi::intercepting(ctx);
+    let screen = crate::ui::bar_scale::screen(ctx);
+    // measure first: the bar is only as tall as the rows it uses
+    let widths: Vec<f32> = view.list.iter().map(|f| pill_width(ctx, f)).collect();
+    let avail = (screen.width() - super::islands::MARGIN * 2.0 - PAD * 2.0 - SLOT - BOX_GAP).max(0.0);
+    let more_w = |n: usize| 6.0 + ICON + 6.0 + text_w(ctx, &aurora_i18n::tr!("favorites-more", n = n as i64)) + 6.0;
+    let max_rows = if view.two_rows { 2 } else { 1 };
+    let (rows, fits) = if view.list.is_empty() {
+        (vec![Vec::new()], 0)
+    } else {
+        wrap_rows(&widths, avail, max_rows, more_w(view.list.len()))
+    };
+    let height = ROW_HEIGHT + (rows.len().saturating_sub(1) as f32) * (PILL_H + BOX_GAP);
     // A moved navigation block keeps its favourites inside the viewport.
-    let (anchor, above, _) =
-        crate::ui::widgets::popup_vertical(crate::ui::bar_scale::screen(ctx), under, ROW_HEIGHT, super::islands::MARGIN);
-    let top = if above { anchor - ROW_HEIGHT } else { anchor };
-    let bounds = row_bounds(under, view.folded);
+    let (anchor, above, _) = crate::ui::widgets::popup_vertical(screen, under, height, super::islands::MARGIN);
+    let top = if above { anchor - height } else { anchor };
+    let bounds = row_bounds(screen, under, view.folded, height);
     let rect = bounds.translate(Vec2::new(0.0, top - bounds.top()));
     if view.folded {
-        // a tab under the place island's left end
+        // a tab at the top-left, under the top bar
         area(ctx, p, "favorites_tab", rect, |ui| {
             if editing {
                 crate::ui::toolbar::edit_mode::preview(ui);
@@ -670,8 +737,11 @@ pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: 
         mark_shown(ui.ctx());
         let back = ui.interact(rect, Id::unique("bars_favorites_row_back"), Sense::click());
         row_menu(&back, p, view, &mut out);
-        let cy = rect.center().y;
-        let fold = Rect::from_min_size(Pos2::new(rect.right() - PAD - SLOT, cy - PILL_H / 2.0), Vec2::new(SLOT, PILL_H));
+        let first_cy = rect.top() + ROW_HEIGHT / 2.0;
+        let fold = Rect::from_min_size(
+            Pos2::new(rect.right() - PAD - SLOT, first_cy - PILL_H / 2.0),
+            Vec2::new(SLOT, PILL_H),
+        );
         let r = ui.interact(fold, Id::unique("bars_favorites_fold"), Sense::click());
         box_face(ui, p, fold, r.hovered());
         paint_icon(
@@ -685,94 +755,72 @@ pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: 
         if r.on_hover_text(aurora_i18n::tr!("favorites-row-fold")).clicked() {
             out = Some(FavAction::Fold(true));
         }
-        let mut x = rect.left() + PAD;
         if view.list.is_empty() {
+            let x = rect.left() + PAD;
             let hint = ui.painter().layout_no_wrap(
                 aurora_i18n::tr!("favorites-row-empty").to_owned(),
                 FontId::proportional(12.0),
                 p.muted_dim,
             );
-            let icon = Rect::from_center_size(Pos2::new(x + 6.0 + 7.5, cy), Vec2::splat(15.0));
+            let icon = Rect::from_center_size(Pos2::new(x + 6.0 + 7.5, first_cy), Vec2::splat(15.0));
             paint_icon(ui, icons, "bookmarks-filled", icon, 15.0, p.muted_dim);
-            crate::ui::widgets::paint_ink_left(ui.painter(), hint, Pos2::new(icon.right() + 6.0, cy), p.muted_dim);
+            crate::ui::widgets::paint_ink_left(ui.painter(), hint, Pos2::new(icon.right() + 6.0, first_cy), p.muted_dim);
             return;
         }
-        // as many pills as fit before the "more" slot and the fold button
-        let measure = ui.painter().clone();
-        let more_w = |n: usize| {
-            let t = aurora_i18n::tr!("favorites-more", n = n as i64);
-            6.0 + ICON
-                + 6.0
-                + measure
-                    .layout_no_wrap(t.to_string(), FontId::proportional(12.0), Color32::PLACEHOLDER)
-                    .size()
-                    .x
-                + 6.0
-        };
-        let end = fold.left() - BOX_GAP;
-        let widths: Vec<f32> = view.list.iter().map(|f| pill_width(ui, f)).collect();
-        let total: f32 = widths.iter().sum::<f32>() + BOX_GAP * widths.len().saturating_sub(1) as f32;
-        let fits = if x + total <= end {
-            view.list.len()
-        } else {
-            let mut n = 0;
-            let mut used = 0.0;
-            while n < widths.len() {
-                let next = used + widths[n] + if n > 0 { BOX_GAP } else { 0.0 };
-                if x + next + BOX_GAP + more_w(view.list.len() - n - 1) > end {
-                    break;
-                }
-                used = next;
-                n += 1;
-            }
-            n
-        };
         let dragging = egui::DragAndDrop::has_payload_of_type::<Dragged>(ui.ctx());
-        let mut rects = Vec::with_capacity(fits);
-        for (i, fav) in view.list.iter().take(fits).enumerate() {
-            let pill = Rect::from_min_size(Pos2::new(x, cy - PILL_H / 2.0), Vec2::new(widths[i], PILL_H));
-            x = pill.right() + BOX_GAP;
-            rects.push((i, pill));
-            let resp = ui.interact(pill, Id::unique(("bars_favorites_pill", fav.item)), Sense::click_and_drag());
-            let moving = egui::DragAndDrop::payload::<Dragged>(ui.ctx()).is_some_and(|d| d.target.item() == Some(fav.item));
-            let hot = !dragging && resp.hovered();
-            box_face(ui, p, pill, hot);
-            let alpha = if moving { 0.35 } else { 1.0 };
-            let t = Rect::from_min_size(Pos2::new(pill.left() + 4.0, cy - PILL_THUMB / 2.0), Vec2::splat(PILL_THUMB));
-            let mut faded = ui.new_child(egui::UiBuilder::new().max_rect(pill));
-            faded.multiply_opacity(alpha);
-            thumb(&faded, p, icons, t, fav, box_radius());
-            let name = cut(&faded, &fav.name, FontId::proportional(12.0), p.ink, BOX_NAME_MAX);
-            crate::ui::widgets::paint_ink_left(faded.painter(), name, Pos2::new(t.right() + 6.0, cy), p.ink);
-            if resp.drag_started() {
-                drag_source(&resp, fav);
-            }
-            fav_menu(&resp, p, fav, &mut out);
-            let rating = match fav.rating {
-                "PG" => aurora_i18n::tr!("common-general"),
-                "Mature" => aurora_i18n::tr!("common-moderate"),
-                "Adult" => aurora_i18n::tr!("common-adult"),
-                _ => "",
-            };
-            let facts: Vec<&str> = [fav.region.as_str(), rating].into_iter().filter(|s| !s.is_empty()).collect();
-            let resp = resp.on_hover_ui(|ui| {
-                ui.label(egui::RichText::new(&fav.name).font(semibold(ui, 12.0)).color(p.ink));
-                if !facts.is_empty() {
-                    ui.label(egui::RichText::new(facts.join(" · ")).size(12.0).color(p.ink));
+        let mut rects: Vec<(usize, Rect)> = Vec::with_capacity(fits);
+        let mut last_end = Pos2::new(rect.left() + PAD, first_cy);
+        for (line, indices) in rows.iter().enumerate() {
+            let cy = first_cy + line as f32 * (PILL_H + BOX_GAP);
+            let mut x = rect.left() + PAD;
+            for &i in indices {
+                let fav = &view.list[i];
+                let pill = Rect::from_min_size(Pos2::new(x, cy - PILL_H / 2.0), Vec2::new(widths[i], PILL_H));
+                x = pill.right() + BOX_GAP;
+                last_end = Pos2::new(pill.right(), cy);
+                rects.push((i, pill));
+                let resp = ui.interact(pill, Id::unique(("bars_favorites_pill", fav.item)), Sense::click_and_drag());
+                let moving = egui::DragAndDrop::payload::<Dragged>(ui.ctx()).is_some_and(|d| d.target.item() == Some(fav.item));
+                let hot = !dragging && resp.hovered();
+                box_face(ui, p, pill, hot);
+                let alpha = if moving { 0.35 } else { 1.0 };
+                let t = Rect::from_min_size(Pos2::new(pill.left() + 4.0, cy - PILL_THUMB / 2.0), Vec2::splat(PILL_THUMB));
+                let mut faded = ui.new_child(egui::UiBuilder::new().max_rect(pill));
+                faded.multiply_opacity(alpha);
+                thumb(&faded, p, icons, t, fav, box_radius());
+                let name = cut(&faded, &fav.name, FontId::proportional(12.0), p.ink, BOX_NAME_MAX);
+                crate::ui::widgets::paint_ink_left(faded.painter(), name, Pos2::new(t.right() + 6.0, cy), p.ink);
+                if resp.drag_started() {
+                    drag_source(&resp, fav);
                 }
-                ui.label(
-                    egui::RichText::new(aurora_i18n::tr!("favorites-pill-hints"))
-                        .size(11.5)
-                        .color(p.muted),
-                );
-            });
-            if resp.clicked() {
-                out = Some(FavAction::Teleport(fav.asset));
+                fav_menu(&resp, p, fav, &mut out);
+                let rating = match fav.rating {
+                    "PG" => aurora_i18n::tr!("common-general"),
+                    "Mature" => aurora_i18n::tr!("common-moderate"),
+                    "Adult" => aurora_i18n::tr!("common-adult"),
+                    _ => "",
+                };
+                let facts: Vec<&str> = [fav.region.as_str(), rating].into_iter().filter(|s| !s.is_empty()).collect();
+                let resp = resp.on_hover_ui(|ui| {
+                    ui.label(egui::RichText::new(&fav.name).font(semibold(ui, 12.0)).color(p.ink));
+                    if !facts.is_empty() {
+                        ui.label(egui::RichText::new(facts.join(" · ")).size(12.0).color(p.ink));
+                    }
+                    ui.label(
+                        egui::RichText::new(aurora_i18n::tr!("favorites-pill-hints"))
+                            .size(11.5)
+                            .color(p.muted),
+                    );
+                });
+                if resp.clicked() {
+                    out = Some(FavAction::Teleport(fav.asset));
+                }
             }
         }
         if fits < view.list.len() {
             let n = view.list.len() - fits;
-            let more = Rect::from_min_size(Pos2::new(x, cy - PILL_H / 2.0), Vec2::new(more_w(n), PILL_H));
+            let cy = last_end.y;
+            let more = Rect::from_min_size(Pos2::new(last_end.x + BOX_GAP, cy - PILL_H / 2.0), Vec2::new(more_w(n), PILL_H));
             let resp = ui.interact(more, Id::unique("bars_favorites_more"), Sense::click());
             let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
             box_face(ui, p, more, resp.hovered() || open);
@@ -793,12 +841,43 @@ pub fn row(ctx: &egui::Context, p: &Palette, icons: &Icons, view: &View, under: 
                 |ui| menu_body(ui, p, icons, view, &mut out),
             );
         }
-        let zone = Rect::from_min_max(rect.min, Pos2::new(end, rect.bottom()));
-        if let Some(a) = drop_on(ui, p, zone, &rects, false) {
+        if let Some(a) = drop_on_wrapped(ui, p, rect, &rects) {
             out = Some(a);
         }
     });
     (rect, out.map(BarAction::from))
+}
+
+/// Drag-reorder over the (possibly two-row) pinned bar: the row nearest
+/// the pointer decides, then the box within that row.
+fn drop_on_wrapped(ui: &egui::Ui, p: &Palette, zone: Rect, rects: &[(usize, Rect)]) -> Option<FavAction> {
+    let dragged = egui::DragAndDrop::payload::<Dragged>(ui.ctx())?.favorite?;
+    let pointer = crate::ui::bar_scale::pointer_in(ui.ctx(), ui.layer_id())?;
+    if !ui.rect_contains_pointer(zone) || rects.is_empty() {
+        return None;
+    }
+    // group the boxes by their row centre
+    let mut lines: Vec<Vec<(usize, Rect)>> = Vec::new();
+    for &(i, r) in rects {
+        match lines.iter_mut().find(|l| (l[0].1.center().y - r.center().y).abs() < 1.0) {
+            Some(l) => l.push((i, r)),
+            None => lines.push(vec![(i, r)]),
+        }
+    }
+    let line = lines.iter().min_by(|a, b| {
+        (a[0].1.center().y - pointer.y)
+            .abs()
+            .total_cmp(&(b[0].1.center().y - pointer.y).abs())
+    })?;
+    let only: Vec<Rect> = line.iter().map(|(_, r)| *r).collect();
+    let local = drop_rank(&only, pointer.x, false);
+    paint_drop(ui, p, &only, local, false);
+    let rank = line.get(local).map_or_else(|| line.last().map_or(0, |(i, _)| i + 1), |(i, _)| *i);
+    if ui.input(|i| i.pointer.any_released()) {
+        egui::DragAndDrop::clear_payload(ui.ctx());
+        return Some(FavAction::Move(dragged, rank));
+    }
+    None
 }
 
 /// The right-click menu of the row and of its tab.
@@ -811,6 +890,16 @@ fn row_menu(resp: &egui::Response, p: &Palette, view: &View, out: &mut Option<Fa
         };
         if menu::item(ui, p, icon, label) {
             *out = Some(FavAction::Fold(fold));
+        }
+        let mut two = view.two_rows;
+        if menu::toggle(
+            ui,
+            p,
+            "layout-navbar-expand-filled",
+            aurora_i18n::tr!("favorites-row-two-rows"),
+            &mut two,
+        ) {
+            *out = Some(FavAction::TwoRows(two));
         }
         if menu::item(ui, p, "map-pin-filled", aurora_i18n::tr!("ui-bars-open-favorites")) {
             *out = Some(FavAction::OpenPlaces);
@@ -983,15 +1072,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn row_bounds_follow_the_top_bar_and_fold_to_a_tab() {
-        let under = Rect::from_min_max(Pos2::new(10.0, 8.0), Pos2::new(990.0, 46.0));
-        let row = row_bounds(under, false);
-        assert_eq!(row.min, Pos2::new(9.0, 54.0));
-        assert_eq!(row.max, Pos2::new(991.0, 88.0));
-        let folded = row_bounds(under, true);
-        assert_eq!(folded.min, Pos2::new(10.0, 54.0));
+    fn row_bounds_pin_full_width_under_the_top_bar_and_fold_to_a_tab() {
+        // the place island is narrow; the pinned bar is not
+        let screen = Rect::from_min_max(Pos2::ZERO, Pos2::new(1600.0, 900.0));
+        let under = Rect::from_min_max(Pos2::new(10.0, 8.0), Pos2::new(500.0, 46.0));
+        let row = row_bounds(screen, under, false, ROW_HEIGHT);
+        assert_eq!(row.min, Pos2::new(8.0, 54.0));
+        assert_eq!(row.max, Pos2::new(1592.0, 88.0));
+        let two = row_bounds(screen, under, false, ROW_HEIGHT + PILL_H + BOX_GAP);
+        assert_eq!(two.height(), 64.0);
+        let folded = row_bounds(screen, under, true, ROW_HEIGHT);
+        assert_eq!(folded.min, Pos2::new(8.0, 54.0));
         assert_eq!(folded.height(), ROW_HEIGHT);
         assert!(folded.width() < row.width());
+    }
+
+    #[test]
+    fn wrapping_shows_more_landmarks_before_the_more_button() {
+        let widths = vec![100.0; 10];
+        // one row of 450: four boxes, the rest behind "more"
+        let (rows, shown) = wrap_rows(&widths, 450.0, 1, 60.0);
+        assert_eq!(rows.len(), 1);
+        assert!(shown < 10);
+        // two rows: seven boxes plus the reserved "more" slot
+        let (rows, shown) = wrap_rows(&widths, 450.0, 2, 60.0);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(shown, 7);
+        let (rows, shown) = wrap_rows(&widths[..6], 450.0, 2, 60.0);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(shown, 6);
+        // still overflowing two rows: last row reserves the "more" slot
+        let (rows, shown) = wrap_rows(&widths, 320.0, 2, 60.0);
+        assert_eq!(rows.len(), 2);
+        assert!(shown < 10);
+        let last: f32 = rows[1].iter().map(|&i| widths[i]).sum::<f32>() + BOX_GAP * rows[1].len().saturating_sub(1) as f32;
+        assert!(last + BOX_GAP + 60.0 <= 320.0, "more fits: {last}");
     }
 
     #[test]

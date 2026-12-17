@@ -100,7 +100,7 @@ pub fn show(
 }
 
 /// DREAMZ quick actions: a compact pill of one-click buttons (Buy with
-/// its price, Pay, Touch, Sit) next to the pointer, so buying never needs
+/// its price, Pay, Touch, Sit, seated Menu) next to the pointer, so buying never needs
 /// a right-click menu. Buy still opens the confirmation dialog.
 pub fn quick_pill(ctx: &egui::Context, p: &Palette, tip: &Tip, anchor: Pos2) -> Option<Drawn> {
     if tip.actions.is_empty() {
@@ -128,12 +128,13 @@ pub fn quick_pill(ctx: &egui::Context, p: &Palette, tip: &Tip, anchor: Pos2) -> 
                         };
                         // the first button is the one-click answer (Sit on
                         // furniture, Buy on a vendor): it carries the accent
-                        let kind = if matches!(a, TipAction::Buy(_) | TipAction::Sit(..)) && tip.actions.first() == Some(a) {
-                            ActionKind::Primary
-                        } else {
-                            ActionKind::Flat
-                        };
-                        if widgets::action_button(ui, p, a.icon(), &label, kind, Vec2::new(0.0, 28.0)).clicked() {
+                        let kind =
+                            if matches!(a, TipAction::Buy(_) | TipAction::Sit(..) | TipAction::Menu(_)) && tip.actions.first() == Some(a) {
+                                ActionKind::Primary
+                            } else {
+                                ActionKind::Flat
+                            };
+                        if widgets::action_button(ui, p, a.icon(), &label, kind, Vec2::new(0.0, 24.0)).clicked() {
                             action = Some(*a);
                         }
                     }

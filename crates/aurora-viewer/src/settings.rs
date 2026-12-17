@@ -221,8 +221,10 @@ pub enum BrowserBehavior {
 /// its grid (`ui/bars/favorites.rs`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum FavoritesAccess {
-    #[default]
     Menu,
+    /// DREAMZ: the favourites bar stuck at the top, always visible,
+    /// is the default (Kela: more landmarks in sight).
+    #[default]
     Row,
     Dock,
 }
@@ -1728,6 +1730,10 @@ pub struct Settings {
     pub favorites_access: FavoritesAccess,
     /// The row of favourites (`FavoritesAccess::Row`) folded to its tab.
     pub favorites_row_folded: bool,
+    /// DREAMZ: the pinned favourites bar wraps onto a second row so
+    /// more landmarks stay visible instead of hiding behind "n more"
+    /// (on by default; Preferences > Layout turns it off).
+    pub favorites_row_two_rows: bool,
     /// What the system island shows.
     pub system_island: SystemIsland,
     /// Firestorm's ConfirmHideUI ("Confirm before hiding UI"): with
@@ -2565,7 +2571,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 59;
+const SETTINGS_VERSION: u32 = 61;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3298,8 +3304,9 @@ impl Default for Settings {
             classic_bars: false,
             place_bar_stretch: true,
             place_bar_rights_text: false,
-            favorites_access: FavoritesAccess::Menu,
+            favorites_access: FavoritesAccess::Row,
             favorites_row_folded: false,
+            favorites_row_two_rows: true,
             system_island: SystemIsland::default(),
             confirm_hide_interface: true,
             show_name_tags: true,
@@ -4402,6 +4409,22 @@ impl Settings {
             // merely unfocused but visible -- only minimised/occluded.
             self.background_gpu_pause = false;
             self.background_fps_cap = false;
+        }
+        if self.settings_version < 60 {
+            // DREAMZ .17: the favourites bar stuck at the top with
+            // more landmarks visible. Existing profiles move to the
+            // pinned row once, unfolded, wrapping to a second row;
+            // a different choice in Preferences afterwards stays.
+            self.favorites_access = FavoritesAccess::Row;
+            self.favorites_row_folded = false;
+            self.favorites_row_two_rows = true;
+        }
+        if self.settings_version < 61 && self.autoresponse.afk_idle_after_minutes == 5 {
+            // DREAMZ .17: AFK idle starts after 3 minutes instead of
+            // 5 (Kela's choice). A profile still on the former
+            // 5-minute default takes 3 once; another length chosen in
+            // Preferences stays.
+            self.autoresponse.afk_idle_after_minutes = 3;
         }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13

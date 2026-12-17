@@ -164,8 +164,9 @@ filenames), as do the macOS bundle executable and bundle identifier.
 - New DREAMZ logo (Kela-approved): round glossy badge, crowned electric-blue
   diamond, diamond butterflies, blue roses, iced script Dreamz with the Z;
   transparent round corners, taskbar/desktop/installer icon.
-- Creator highlight: right-clicked attachments/objects outline + name pill
-  so detach/edit targets are clear; selection outline and face halo hide
+- Creator highlight: right-clicked attachments/objects glow with a
+  strong outline + tint (no item name shown) so detach/edit targets
+  are clear; selection outline and face halo hide
   while dragging to move/rotate/stretch and return on release
   (Preferences > Build > Editing > Creator highlight, on by default).
 - Background / notifications / auto-accept / phone chat: clicking away
@@ -485,3 +486,166 @@ filenames), as do the macOS bundle executable and bundle identifier.
   conversation), bursts coalesce into one ding, a login backlog stays
   silent, and do-not-disturb silences it. Turning it off restores the
   old interface-sound behaviour for messages.
+- Profile cute designs visible (.17): Kela's .16 test -- animation
+  worked, designs did not. Cause: .16 moved texture+wash behind the
+  opaque window/cards and Light wash was ~10/255, so theme colours,
+  background, script and badge were effectively invisible; only the
+  on-top animation showed. Now the design paints in the visible
+  overlay layer: own texture across header/foot bands, visible Light
+  wash (26/255; Full 56; Off 0, frame/bands/badge/script still
+  show), accent top/bottom/side bands, corner diamonds, double
+  glowing frame. Script name draws in the theme colour, badge is a
+  larger accent pill with reserved width (never pushed off by a long
+  name). Edit card gains a live preview strip (theme script name,
+  badge, status, animation) so picking a design shows immediately
+  before Save. Marker parsing tolerates case/underscores
+  (THEME=Pink_Glitter Badge=CROWN). Kela's test: pick a theme --
+  preview strip + profile bands/frame/script/badge/background all
+  show, animation still works, filter Off/Light/Full changes wash
+  strength without hiding the design.
+- Closet sizes under the picture (.17): Kela wants the outfit
+  picture on top with the folder and its sizes under it, and the
+  shapes were not showing. The capped two-body badge on the picture
+  is gone; tiles are taller and every body/shape the folder holds
+  shows as its own chip under the folder name (two centred rows,
+  "+n" only past that). A chip click opens that size folder, or the
+  outfit folder filtered to that size when pieces sit loose in it.
+  Why shapes hid: an unfetched outfit folder has no child names to
+  parse, and sizes buried under colour folders or only in item
+  descriptions were never read. Now visible picture tiles request
+  their folder and subfolders, size scanning walks three levels
+  (names + item descriptions, bounded), and more bodies/shapes parse
+  (Kups/Inithium, Legacy Athletic, Gen X Curvy/Classic, Hourglass,
+  Petite...). A folder with no sizes known yet says "Sizes
+  loading..." / "Open folder for sizes" instead of blank. Kela's
+  test: Closet outfit tile = picture, folder name, Reborn/Legacy/
+  Kupra chips under it; tap a chip, land in that size.
+- Controls panel smaller (.17): Kela: "i also want the control to be
+  smaller its big and wont get smaller." It stopped at 252 wide and
+  the compact view was a fixed ~256 with no edge resize at all. Now
+  the panel drags down to 168 wide (about the Classic small camera
+  window), opens at 256 instead of 300, and the compact view defaults
+  to that same 168 and its edges resize it too, the chosen compact
+  width persisting separately from the full width (window reset
+  clears both). Contents shrink with it: joysticks scale to ~49 at
+  the least width (gaps tighten), the movement pad's buttons scale
+  (key caps drop under 34), Walk/Run/Fly go icon-only when their
+  names would not fit, Stop flying/Stand up stack, the free-camera
+  banner drops its explanatory line and the key lists drop out under
+  190, and the Classic movement window shares the 168 minimum. Kela's
+  test: drag the Controls edge/corner in -- it keeps shrinking to a
+  small panel with everything still usable; compact view is small
+  and drags too; reopen and the sizes are remembered.
+- Favorites bar pinned + more landmarks (.17): Kela wants the
+  favorite bar stuck at the top with more LMs visible. Cause: the
+  row was only as wide as the place island and access defaulted to
+  the menu, so most landmarks hid behind "n more". Now the bar is
+  the default (settings v60 moves existing profiles to it once,
+  unfolded; a later Preferences choice stays), pinned full-width
+  under the top bar, name cap tightened 132->104, and it wraps onto
+  a second row by default ("Favorites bar: two rows" in
+  Preferences > Layout and the bar's right-click menu; bar is only
+  as tall as the rows used, 34 or 64). Drag-reorder understands
+  both rows. Kela's test: bar stuck at top across the screen, many
+  more LM boxes visible over two rows, "n more" only for the rest,
+  toggle off = one row, fold tab still works.
+- Highlight, no name (.17): Kela right-clicking to add/detach saw the
+  item's entire name in a pill beside the menu and does not want it --
+  she wants the item highlighted so she knows what it is. The name
+  pill is gone; while the menu is open the right-clicked attachment/
+  object (whole linkset) gets the strong contour outline in root/
+  child colours plus a tint on every face, instead of the faint wire
+  style. Detach/edit menu entries unchanged. Kela's test: right-click
+  a worn item -- no name text anywhere, the item itself glows; Detach
+  takes off exactly the glowing item.
+- Teleport toast fix (.17): Kela: "teleports are still not showing
+  up as a toast" (.16). Why: the .15 top banner was one-shot -- a
+  seen-cursor advanced every frame and an offer only popped on the
+  exact frame it arrived, unread, with no-popups on, no
+  do-not-disturb, the list closed and the view clear. A friend's
+  conversation is usually in sight when they send a teleport, and
+  that marks the offer read before the banner runs, so it never
+  popped; same for an offer arriving with the list open, in
+  mouselook, in do-not-disturb, or with popups turned back on.
+  Now the banner follows the pending offer itself: any unanswered
+  lure/request pops small at the top (read or not, whatever the
+  no-popups/do-not-disturb settings; side toasts/cards skip it in
+  every mode so it never doubles), held back only while the list
+  is open or the view must stay clear and shown as soon as that
+  ends, folding after 20s actually shown or from its cross (offer
+  stays in the list behind the flashing badge). Kela's test: have
+  someone send a teleport while their conversation is open -- it
+  pops at the top with Teleport/Decline; messages still only
+  flash the badge.
+- Object zoom + idle (.17): Kela: object view on the control panel
+  does not zoom in much; idle movement super slow, wants a cool
+  effect; AFK 3 minutes instead of 5. Zoom stops were Aurora's:
+  panel zoom halted at a quarter of the usual distance, avatar
+  focus at 0.5 m, object focus at 0.02 m. Now a twentieth of the
+  usual distance, avatar focus 0.05 m, object 0.005 m, land
+  0.02 m (wheel-into-mouselook keeps its old threshold). Idle
+  camera: faster cinematic orbit (~17 s a circle, was ~52 s) with
+  a gentle speed swell and pitch bob, stopping on any input as
+  before. AFK idle default 3 minutes (settings v61 moves a
+  profile still on the former 5 once; another length chosen in
+  Preferences > Chat stays). Kela's test: Controls zoom +/slider
+  in object view goes right up close; leave it 3 minutes -- away
+  idle with the faster circling camera; touch anything, back.
+- Selfie view close (.17): Kela (.16 screenshot): Selfie popped up
+  far and top-down, whole body small -- "it should be more close
+  and personal". Why: the preset offset [1.6, -0.55, 0.65] rides
+  on the view base (root joint + 1 m), so the lens sat at root +
+  1.65 m looking down ~34° at a focus 2 m away. Now [0.85, -0.28,
+  -0.18] with focus z 0.58: lens just over eye level (root +
+  0.82), arm's length in front and a touch to her right like a
+  held phone, focused on the face at a gentle ~15° selfie angle,
+  head and torso filling the frame. A unit test pins the geometry
+  (eye level, arm's length, under 20° down, under 1.1 m from the
+  face). Kela's test: Controls > Selfie (Alt+7) -- close front
+  face shot at eye level, not far top-down.
+
+### .17 Controls side rail, text hidden (Kela screenshot)
+Kela sent a screenshot of the big Controls panel and asked for the
+icons/views on the side, a compact side rail (Front, Side, Back...),
+and the text hidden. Camera tab is now: icon-only Camera/Movement
+tabs; sticks (no Orbit/Pan captions) + roll (angle only) + icon
+actions (Object view, Mouselook, reset) + icon camera-presets row in
+the main column, with the seven views as a 32px icon rail down the
+right side (28px buttons, name + Alt+1..7 on hover, right-click
+save/restore kept). The Alt-key text block is gone. Classic camera
+views/presets and Movement Stop flying/Stand up are icon-only too.
+Panel height drops from ~560 to roughly half. Test for Kela: open
+Controls -- views down the right side as icons, hover names them,
+click Back/Front etc., drag panel smaller (168 min) and bigger.
+- Sit / HUD click (.17): Kela: clicking to sit says "touch" in a
+  huge box, unwanted; once seated she wants to just click the item
+  for the HUDs. Why: furniture hover drew the small Sit pill AND
+  the big hover bubble (name/owner/Touch chip) at once, and the
+  pill carried a Touch button beside Sit; seated, Sit vanished
+  leaving only Touch, and a plain click on a Sit prim whose menu
+  script lives in the root/a pose prim did nothing. Now furniture
+  hover is the small pill alone (no bubble, no Touch button/chip):
+  Sit standing, Menu seated (touches the linkset's touch-script
+  prim for its HUD/pose menu). A plain click on the furniture
+  while seated does the same touch directly. Kela's test: hover a
+  sofa -- small Sit only, no huge Touch box; sit, click the sofa
+  -- HUD/menu opens; hover seated -- small Menu pill.
+
+### .17 DREAMZ Vivid graphics (added before the .17 upload) (Aelo-like + Aurora, toggle)
+Kela asked for graphics like the Aelo viewer, then both: Aelo and
+Aurora graphics, two presets / combined best, with a toggle. Now
+Preferences > Graphics has six levels: Deluxe (RT) is the clean
+Aurora look (Vulkan, GTAO, traced shadows/indirect), and the new
+DREAMZ Vivid beside it is the combined best -- the former Deluxe's
+full quality (192 m, LOD 3, GTAO Ultra, whole scene in probes, 16x
+anisotropy, crisp 2048 textures, PBR/HDR emissive) plus bloom
+(0.65) and Glow on, SSR and traced reflections, soft + contact
+shadows, screen-space indirect light, sun rays, coloured sky
+ambient, and a vivid grade (exposure 1.15, ACES, tone mix 0.85);
+FSR anti-aliasing keeps it fast. Toggling back to Deluxe (RT)
+restores the neutral grade exactly; moving the grade by hand reads
+as Custom. Vivid traces, so it shares Deluxe's RT warning and is
+greyed out where ray tracing is unavailable. No Aelo assets or
+code -- the look is DREAMZ's own settings. Kela's test: Preferences
+> Graphics, tap DREAMZ Vivid (bright, glowing, sharp, still fast),
+then Deluxe (RT) (clean Aurora), back and forth.
