@@ -1550,3 +1550,24 @@ it starts; turn Object view on in Controls and click the HUD
 again -- it still answers; Alt-drag still moves the HUD; click a
 worn item in the world with Object view on -- camera focuses, item
 stays on.
+
+### .22 Right-click pie menu much smaller, not blocking the view
+
+Kela (screenshot of the worn-attachment pie): "when i right click
+anything to edit or detach, is there a way to make it not this
+big". The Firestorm-style pie -- same eight directions, same
+Edit / Detach / Sit / Drop / Object profile / Show in inventory /
+Appearance / More places, same right-click-goes-back -- was 360
+points across and covered the thing she was editing. It is now
+216 across, about 40% narrower and well over half the area gone,
+with the slice icons, labels and center Close tightened to match
+so long labels wrap inside their slice instead of spilling over
+the neighbours. Nothing moved: every action is in the direction
+it was, submenus and More work the same, and the voice panel
+still sits under the disc on an avatar. Test: right-click a worn
+attachment to edit or detach -- the pie is small, the world
+around it stays in sight, Edit and Detach are where they were
+and readable; right-click ground, an object and another avatar
+-- same compact pie, labels inside their slices; open More and
+Appearance -- submenus the same small size, center Back/Close
+still easy to hit.
