@@ -17680,6 +17680,7 @@ ui-login-status-bar = グリッド：{ $grid } · DREAMZ Viewer v{ $version } ·
 ui-chat-pin-hint = 会話のピンアイコンをタップして大切な人をここに固定
 ui-chat-pinned = ピン留め
 ui-chat-phone-messages = メッセージ
+ui-chat-phone-no-current-messages = 現在のメッセージはまだありません。連絡先やフレンドは「People」を、新しいメッセージは作成アイコンをタップしてください。
 
 ui-chat-pin-toggle = 会話をピン留め／解除
 ui-chat-ringtone = 着信音

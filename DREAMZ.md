@@ -1392,3 +1392,23 @@ the conversation opens; cross it -- it folds behind the badge
 and the next text pops again; group chat message -- no banner,
 badge only; do not disturb on -- no message banner until it is
 turned off.
+
+### .20 People separate from Messages
+
+Kela: "separate the people from the messages, only show current
+messages in the message section." The phone Messages list used to
+append every friend (and a Contacts row) under the open
+conversations. Now Messages shows only current messages: nearby
+chat and the open conversations, pinned first, each with its last
+message and unread count; searching Messages searches only those
+current conversations. Contacts and friends live in People: a
+labeled People button in the Messages header opens the People
+window on its friends tab, and the People toolbar button is
+unchanged. With no conversation open, Messages says so plainly
+and points at People / compose instead of listing everyone. The
+Firestorm/Aurora conversation styles keep their Contacts tab
+preference as before. Test: open Messages with a conversation
+open -- only nearby and current conversations, no friend list
+underneath; search a friend you are not talking to -- no row;
+tap People -- People opens on Friends; close every conversation
+-- Messages shows the no-current-messages note, not everyone.

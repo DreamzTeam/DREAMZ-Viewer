@@ -17927,6 +17927,7 @@ ui-login-status-bar = Grille : { $grid } · DREAMZ Viewer v{ $version } · État
 ui-chat-pin-hint = Touchez l'épingle d'une conversation pour garder vos proches ici
 ui-chat-pinned = Épinglés
 ui-chat-phone-messages = Messages
+ui-chat-phone-no-current-messages = Aucun message en cours. Touchez Personnes pour les contacts et amis, ou l'icône de rédaction pour commencer un message.
 
 ui-chat-pin-toggle = Épingler / désépingler la conversation
 ui-chat-ringtone = Sonnerie

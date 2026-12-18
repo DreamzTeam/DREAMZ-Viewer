@@ -1,16 +1,17 @@
 //! DREAMZ phone conversations: the Conversations window as an iPhone.
-//! The phone shows a Messages list first -- pinned people, every open
-//! conversation with its last message and unread count, then every
-//! friend as a contact to tap -- and tapping a person opens their
-//! iMessage thread inside the same phone, with a back chevron to the
-//! list. Nearby chat and the full Contacts tab are rows of the list
-//! too. The thread itself is the classic pane (`super::classic_pane`):
-//! the same bubbles, receipts, typing bubble, call strip and field.
+//! The phone shows a Messages list first -- only current messages:
+//! nearby chat and every open conversation (pinned first) with its
+//! last message and unread count. People are separate: contacts and
+//! friends live in the People window (the header's People button
+//! opens its friends tab), never as rows of Messages. Tapping a
+//! conversation opens its iMessage thread inside the same phone,
+//! with a back chevron to the list. The thread itself is the classic
+//! pane (`super::classic_pane`): the same bubbles, receipts, typing
+//! bubble, call strip and field.
 
 use super::{ChatUi, ConvAction, presence, sidebar};
 use crate::theme::Palette;
 use crate::world::World;
-use crate::world::names::NameScope;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -23,29 +24,21 @@ const ROW_H: f32 = 64.0;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Row {
     Nearby,
-    Contacts,
     Conversation(Uuid, usize),
-    Friend(Uuid),
 }
 
-/// The rows in order: Nearby and Contacts, pinned conversations first
-/// (in pin order), the other open conversations, then friends with no
-/// conversation yet (online first, then by name). `filter` keeps only
-/// rows whose name contains it (case-insensitive); the two fixed rows
-/// stay only while it is empty.
-fn rows(
-    filter: &str,
-    pinned: &[Uuid],
-    sessions: &[(Uuid, usize)],
-    friends: &[(Uuid, String, bool)],
-    name_of: impl Fn(&Uuid) -> String,
-) -> Vec<Row> {
+/// The rows in order: Nearby, pinned conversations first (in pin
+/// order), then the other open conversations. Only current messages:
+/// a friend with no open conversation is never a row here (People
+/// holds contacts and friends). `filter` keeps only conversations
+/// whose name contains it (case-insensitive); Nearby stays only
+/// while it is empty.
+fn rows(filter: &str, pinned: &[Uuid], sessions: &[(Uuid, usize)], name_of: impl Fn(&Uuid) -> String) -> Vec<Row> {
     let filter = filter.trim().to_lowercase();
     let keeps = |name: &str| filter.is_empty() || name.to_lowercase().contains(&filter);
     let mut out = Vec::new();
     if filter.is_empty() {
         out.push(Row::Nearby);
-        out.push(Row::Contacts);
     }
     let mut placed: Vec<Uuid> = Vec::new();
     for id in pinned {
@@ -62,12 +55,6 @@ fn rows(
             placed.push(*id);
         }
     }
-    let mut rest: Vec<&(Uuid, String, bool)> = friends
-        .iter()
-        .filter(|(id, name, _)| !placed.contains(id) && !sessions.iter().any(|(other, _)| other == id) && keeps(name))
-        .collect();
-    rest.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
-    out.extend(rest.into_iter().map(|(id, _, _)| Row::Friend(*id)));
     out
 }
 
@@ -83,10 +70,10 @@ pub(super) fn show(
     gestures: &crate::gestures::Manager,
     world: &mut World,
     st: &mut ChatUi,
-    contacts: &mut super::super::contacts::ContactsUi,
-    contacts_settings: &mut super::super::contacts::ContactsSettings,
-    show_contacts_tab: bool,
-    docked: bool,
+    _contacts: &mut super::super::contacts::ContactsUi,
+    _contacts_settings: &mut super::super::contacts::ContactsSettings,
+    _show_contacts_tab: bool,
+    _docked: bool,
     actions: &mut Vec<ConvAction>,
     h: f32,
     own_name: &str,
@@ -153,7 +140,7 @@ pub(super) fn show(
     ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
         ui.set_clip_rect(body);
         if st.phone_list {
-            list(ui, p, pics, world, st, show_contacts_tab, docked, actions);
+            list(ui, p, pics, world, st, actions);
         } else {
             // back chevron to the Messages list, like iPhone
             let back = ui.interact(
@@ -180,15 +167,9 @@ pub(super) fn show(
                 st.contacts = false;
             }
             ui.add_space(32.0);
-            if st.phone_contacts {
-                // Contacts is the friend list exactly, iPhone-style:
-                // every friend a tappable row into their iMessage thread
-                let _ = (contacts, contacts_settings, images);
-                friend_list(ui, p, pics, world, st, actions);
-            } else {
-                let inner_h = (body.height() - 32.0).max(120.0);
-                super::classic_pane(ui, p, icons, emoji, pics, gestures, world, st, actions, inner_h, own_name);
-            }
+            let _ = images;
+            let inner_h = (body.height() - 32.0).max(120.0);
+            super::classic_pane(ui, p, icons, emoji, pics, gestures, world, st, actions, inner_h, own_name);
         }
     });
 }
@@ -201,8 +182,6 @@ fn list(
     pics: &HashMap<Uuid, egui::TextureHandle>,
     world: &mut World,
     st: &mut ChatUi,
-    show_contacts_tab: bool,
-    docked: bool,
     actions: &mut Vec<ConvAction>,
 ) {
     ui.horizontal(|ui| {
@@ -221,6 +200,33 @@ fn list(
             super::thread::paint_icon(ui.painter(), "edit", compose.rect.shrink(5.0), p.violet_light);
             if compose.clicked() {
                 st.start_picker(super::Start::Im);
+            }
+            // People are separate from Messages: contacts and friends
+            // live in the People window, one tap away, never as rows
+            // of this list.
+            let people = ui.interact(
+                egui::Rect::from_min_size(ui.cursor().min, egui::vec2(92.0, 30.0)),
+                egui::Id::unique("phone_people"),
+                egui::Sense::click(),
+            );
+            if people.hovered() {
+                ui.painter().rect_filled(people.rect, egui::CornerRadius::same(14), p.field); // theme-guard: content — iPhone row shape
+            }
+            super::thread::paint_icon(
+                ui.painter(),
+                "users",
+                egui::Rect::from_min_size(people.rect.min + egui::vec2(8.0, 5.0), egui::Vec2::splat(20.0)),
+                p.violet_light,
+            );
+            ui.painter().text(
+                people.rect.min + egui::vec2(34.0, 15.0),
+                egui::Align2::LEFT_CENTER,
+                aurora_i18n::tr!("common-people"),
+                egui::FontId::proportional(14.0),
+                p.violet_light,
+            );
+            if people.clicked() {
+                actions.push(ConvAction::OpenPeople(1));
             }
         });
     });
@@ -273,15 +279,19 @@ fn list(
         ui.add_space(4.0);
     }
 
-    let friends: Vec<(Uuid, String, bool)> = world
-        .social
-        .friends
-        .iter()
-        .map(|f| (f.id, world.social.name_in(NameScope::Roster, &f.id), f.online))
-        .collect();
     let filter = st.phone_search.clone();
     let pinned_all = st.pinned.clone();
-    let list_rows = rows(&filter, &pinned_all, &sessions, &friends, |id| sidebar::tab_title(world, id));
+    let list_rows = rows(&filter, &pinned_all, &sessions, |id| sidebar::tab_title(world, id));
+    let no_current = sessions.is_empty() && filter.trim().is_empty();
+    if no_current {
+        ui.add_space(10.0);
+        ui.label(
+            egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-no-current-messages"))
+                .size(13.5)
+                .color(p.muted),
+        );
+        ui.add_space(6.0);
+    }
     let height = ui.available_height();
     egui::ScrollArea::vertical()
         .id_salt("phone_messages")
@@ -295,12 +305,6 @@ fn list(
                         if entry(ui, p, None, aurora_i18n::tr!("common-nearby-chat"), "", unread, Some("users")) {
                             st.phone_list = false;
                             st.select_tab(None);
-                        }
-                    }
-                    Row::Contacts => {
-                        if show_contacts_tab && docked && entry(ui, p, None, aurora_i18n::tr!("common-contacts"), "", 0, Some("users")) {
-                            st.phone_list = false;
-                            st.phone_contacts = true;
                         }
                     }
                     Row::Conversation(id, unread) => {
@@ -317,76 +321,6 @@ fn list(
                             st.phone_list = false;
                             st.select_tab(Some(id));
                         }
-                    }
-                    Row::Friend(id) => {
-                        let name = world.social.name_in(NameScope::Roster, &id);
-                        st.wanted_pics.insert(id);
-                        let status = presence::of(world, &id);
-                        let preview = aurora_i18n::tr!("ui-chat-start-im");
-                        if entry(ui, p, Some((pics.get(&id), name.as_str(), status)), &name, &preview, 0, None) {
-                            st.phone_list = false;
-                            actions.push(ConvAction::OpenIm(id));
-                        }
-                    }
-                }
-            }
-        });
-}
-
-/// The Contacts screen: the friend list exactly as iPhone shows it --
-/// search, online friends first, then everyone else by name; tap a
-/// friend and their iMessage thread opens in the phone.
-fn friend_list(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    pics: &HashMap<Uuid, egui::TextureHandle>,
-    world: &mut World,
-    st: &mut ChatUi,
-    actions: &mut Vec<ConvAction>,
-) {
-    ui.label(
-        egui::RichText::new(aurora_i18n::tr!("common-contacts"))
-            .size(26.0)
-            .strong()
-            .color(p.ink),
-    );
-    ui.add_space(4.0);
-    ui.add(
-        egui::TextEdit::singleline(&mut st.phone_search)
-            .hint_text(aurora_i18n::tr!("common-search"))
-            .desired_width(f32::INFINITY),
-    );
-    ui.add_space(6.0);
-    let filter = st.phone_search.trim().to_lowercase();
-    let mut friends: Vec<(Uuid, String, bool)> = world
-        .social
-        .friends
-        .iter()
-        .map(|f| (f.id, world.social.name_in(NameScope::Roster, &f.id), f.online))
-        .filter(|(_, name, _)| filter.is_empty() || name.to_lowercase().contains(&filter))
-        .collect();
-    friends.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
-    friends.dedup_by(|a, b| a.0 == b.0);
-    let height = ui.available_height();
-    egui::ScrollArea::vertical()
-        .id_salt("phone_contacts")
-        .max_height(height)
-        .animated(false)
-        .show(ui, |ui| {
-            for (id, name, online) in friends {
-                st.wanted_pics.insert(id);
-                let status = presence::of(world, &id);
-                let preview: String = if online {
-                    aurora_i18n::tr!("ui-chat-start-im").to_owned()
-                } else {
-                    status.label().to_owned()
-                };
-                if entry(ui, p, Some((pics.get(&id), name.as_str(), status)), &name, &preview, 0, None) {
-                    st.phone_contacts = false;
-                    if world.social.has_session(&id) {
-                        st.select_tab(Some(id));
-                    } else {
-                        actions.push(ConvAction::OpenIm(id));
                     }
                 }
             }
@@ -475,34 +409,30 @@ mod tests {
     }
 
     #[test]
-    fn pinned_first_then_conversations_then_friends_online_first() {
+    fn only_current_messages_pinned_first() {
+        // a friend with no open conversation (id 4, id 5) is never a
+        // row: People holds contacts and friends, Messages only the
+        // current conversations
         let sessions = vec![(id(1), 0), (id(2), 3), (id(3), 0)];
-        let friends = vec![
-            (id(2), "Bee".to_owned(), true),
-            (id(4), "Dee".to_owned(), false),
-            (id(5), "Ee".to_owned(), true),
-        ];
         let names = |i: &Uuid| format!("N{}", i.as_u128());
         assert_eq!(
-            rows("", &[id(3)], &sessions, &friends, names),
+            rows("", &[id(3), id(4)], &sessions, names),
             vec![
                 Row::Nearby,
-                Row::Contacts,
                 Row::Conversation(id(3), 0),
                 Row::Conversation(id(1), 0),
                 Row::Conversation(id(2), 3),
-                Row::Friend(id(5)),
-                Row::Friend(id(4)),
             ]
         );
+        assert_eq!(rows("", &[], &[], names), vec![Row::Nearby]);
     }
 
     #[test]
-    fn search_filters_by_name_and_hides_fixed_rows() {
+    fn search_filters_current_conversations_only() {
         let sessions = vec![(id(1), 0)];
-        let friends = vec![(id(4), "Dee".to_owned(), true)];
         let names = |_: &Uuid| "Ann".to_owned();
-        assert_eq!(rows("de", &[], &sessions, &friends, names), vec![Row::Friend(id(4))]);
-        assert_eq!(rows("ann", &[], &sessions, &friends, names), vec![Row::Conversation(id(1), 0)]);
+        // a friend's name finds nothing here: no open conversation
+        assert_eq!(rows("dee", &[], &sessions, names), Vec::<Row>::new());
+        assert_eq!(rows("ann", &[], &sessions, names), vec![Row::Conversation(id(1), 0)]);
     }
 }

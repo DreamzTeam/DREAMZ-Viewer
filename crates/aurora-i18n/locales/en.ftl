@@ -17921,6 +17921,7 @@ world-ban-wall-pass = Pass available
 ui-chat-pin-hint = Tap the pin on a conversation to keep your people here
 ui-chat-pinned = Pinned
 ui-chat-phone-messages = Messages
+ui-chat-phone-no-current-messages = No current messages yet. Tap People for contacts and friends, or the compose icon to start a message.
 
 ui-chat-pin-toggle = Pin / unpin conversation
 ui-chat-ringtone = Ringtone
