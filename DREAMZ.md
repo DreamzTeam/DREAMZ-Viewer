@@ -183,7 +183,7 @@ filenames), as do the macOS bundle executable and bundle identifier.
   Conversations default to the DREAMZ phone style: conversation column,
   pinned people at the top (right-click a conversation to pin/unpin,
   kept in settings), iMessage-style bubbles; Aurora/Compact/Legacy
-  styles remain in Preferences > Aurora > Conversations.
+  styles remain in Preferences > DREAMZ > Windows.
 - Animated logo-style background: login and loading backdrop art replaced
   (lounge removed) with crown, diamond butterflies and blue roses around
   a dark centre; diamonds fall like rain, sparkles twinkle and
@@ -1137,7 +1137,7 @@ send another -- back to Delivered until they type/reply again.
 Kela: "when there's movement and stuff, is there a way we can make
 it kind of like GTA, like when they're walking" -- then clarified:
 optional Preferences toggle, off by default, not the main movement.
-New toggle Preferences > Aurora > Movement > "GTA-style walking"
+New toggle Preferences > DREAMZ > Movement > "GTA-style walking"
 (camera.gta_walking, default off; the bulk Aurora look never turns
 it on, the Legacy look turns it off). Off, movement and camera are
 exactly as before (Firestorm setup). On, ground movement only: the
@@ -1153,7 +1153,7 @@ seats keep their own motion. Honest limit: only what is drawn
 changes -- the keys/flags sent to the simulator and the speed the
 region moves her are unchanged, so other people see the normal
 walk; the smooth acceleration and camera follow are on her screen.
-Test: Preferences > Aurora > Movement > GTA-style walking on --
+Test: Preferences > DREAMZ > Movement > GTA-style walking on --
 hold W: she eases up to walking speed, camera trails and looks
 ahead; turn with A/D: camera swings behind gradually; release:
 she settles to a stop over a few steps, camera eases back. Toggle
@@ -1184,3 +1184,211 @@ missed or a moment late. Test: tap Radar on the toolbar --
 Nearby list opens; have someone teleport in -- local chat says
 they joined the sim with the distance; they teleport out --
 local chat says they left the sim.
+
+### .19 Resize stays how you put it
+
+Kela loves .18 ("the most perfect viewer") with one problem: the
+camera control, minimized or resized smaller, automatically got
+back bigger; whenever she resizes a HUD/window on screen it should
+stay how she put it. The exact size last dragged to is now
+persisted per window (user_size, with the layout) and enforced
+exactly, so content measuring wider can never grow a window back;
+a compact/minimized form is never wider than the full size she
+set, and its own dragged width still persists separately, so
+expanding returns her full size. The camera/movement panel can
+also go smaller than before (least width 132, tabs/sticks/pad
+shrink with it). Reset window positions and sizes still clears
+it back to defaults. Test: drag the camera control smaller --
+it stays; minimize it -- no bigger; expand -- back to her size;
+resize another window, close/reopen and relog -- same size and
+place.
+
+### .19 Vivid less glow again
+
+Kela tested .18: graphics "to die for", teleport finally working,
+groups alert perfect -- but DREAMZ Vivid "still really glowy, it
+toned down a lot but we need that fixed". Vivid now: bloom
+0.25 -> 0.08 (barely a hint), exposure 1.05 -> 1.0 (no lift),
+tone mix 0.75 -> 0.72, sun rays 0.25 -> 0.1, screen indirect
+1.0 -> 0.6. Colour stays from the coloured sky ambient and tone
+mix; the glow wash goes. Settings v72 moves a profile still on
+the exact .18 Vivid grade to this one once (hand-chosen values
+stay), so no re-tap needed. Test: Preferences > Graphics >
+DREAMZ Vivid in the same place as the .17 screenshot -- clear
+detail, no white glow over bed/figures, colour still vivid.
+
+### .19 Per-person ringtones
+
+Kela: teleport finally working properly; when people message,
+give people certain ringtones -- an iMessage-like cool sound per
+person, something nobody else does; different notification
+sounds people can choose. Seven DREAMZ ringtones: iMessage
+(default), Diamond, Crown, Rose, Butterfly, Cash, Classic --
+distinct existing interface sounds under DREAMZ names.
+Preferences > Chat > Default ringtone picks (and previews) the
+sound everyone uses; right-click a person's conversation >
+Ringtone gives that one person their own sound (checkmark on
+their current tone, previewed when picked, Back to default sound
+removes it). A private message rings that person's tone at her
+notification volume; a burst from one person coalesces to one
+ding, another person still rings; groups/teleports stay silent
+behind the badge, do-not-disturb stays silent, and the
+notification-sound toggle still turns all of it off. Test:
+Preferences > Chat tap each ringtone -- hear it, checkmark moves;
+right-click a friend's conversation > Ringtone > Cash -- hear
+the preview; they message you out of sight -- Cash sound; someone
+else messages -- the default sound.
+Realistic HD black screen (.19, same report): the .18 maximums
+(320 m, LOD 4, 32 avatars, ultra mirrors/water, probe 512 m,
+native resolution, traced reflections) overran video memory and
+drew black. Capped to 256 m, LOD 3, 24 avatars, mirrors/water 2,
+projector shadows 4, probe 256 m, exposure 1.0, bloom 0.08 --
+still native resolution and past Vivid in detail, at a load a
+gaming laptop draws. Settings v72 also moves a profile still on
+the exact .18 Realistic load to the capped one once. Test:
+Preferences > Graphics > DREAMZ Realistic HD -- world draws (no
+black screen), sharp native picture; if it still blacks out,
+screenshot + tell Kelz the place.
+
+### .19 Recording pack (ffmpeg) download fixed
+
+Kela pressed Record, Director asked for ffmpeg, and the download
+failed: "the file was not the one expected, nothing was
+installed". Cause: the update feed was repointed to DreamzTeam
+(so DREAMZ can never update itself into Aurora), and the pack
+download rode along -- it asked DreamzTeam for an `ffmpeg-1`
+release that does not exist there. DREAMZ publishes no ffmpeg
+pack; the exact archive pinned by size + SHA-256 lives on the
+upstream release (as PRIVACY.md already disclosed). Pack
+downloads (ffmpeg, and the media plugins pack with the same bug)
+now fetch that pinned upstream archive through a narrow
+allowance: only `ffmpeg-<n>`/`media-plugins-<n>` pack zips
+upstream validate -- no upstream viewer release, page or feed
+ever does, so the update feed stays DREAMZ-only. Size/SHA-256
+verification before install is unchanged. Test: Ctrl+Shift+R >
+Director > Recording > Download ffmpeg -- progress runs to the
+full size, installs, then Record clears the screen and the MP4
+lands in Videos > DREAMZ Viewer.
+
+### .19 HUDs button at the bottom (hide/show without detaching)
+
+Kela: a dance HUD (or any HUD) takes up the screen and clutters
+it; she wants an icon at the bottom to cut HUDs showing on screen
+off and back on, without removing/detaching them. The Show HUDs
+toggle already existed buried in World > HUDs (Alt+Shift+H); it
+now also stands on the bottom bar as a labeled HUDs button right
+after Appearance, and arranged bars get it there once (removing
+it later stays removed; it is also in Customize). Tap it: every
+worn HUD stops showing and stops taking clicks, but stays worn
+and attached -- nothing is taken off. The button lights with a
+crossed-out icon while HUDs are hidden; tap again and they show
+back exactly where they were. The choice is saved, so hidden
+stays hidden across relog until she taps it back on. Honest
+limit: a HUD locked by RLVa keeps HUDs shown (the viewer says so
+instead of hiding), same as the menu toggle. Test: wear a dance
+HUD, tap HUDs at the bottom -- screen clears, HUD still in Worn;
+tap HUDs again -- it is back; relog with them hidden -- still
+hidden, button lit.
+
+### .19 Attachment Saver (freeing spots under the 38 limit)
+
+Kela asked whether DREAMZ can raise Second Life's 38-attachment
+limit (to 48). It cannot: the simulator enforces 38 for every
+viewer. What frees spots is combining: mod/copy items worn on the
+same attachment point can be linked into one object and worn as a
+single attachment. Appearance > Worn now opens with a 💎
+Attachment Saver section: worn count out of 38, the groups of
+worn mod+copy non-HUD items sharing a point that could combine
+(and how many spots each group frees), and plain steps -- rez a
+copy of each in a sandbox, shift-click them, Ctrl+L to link
+(unscripted piece clicked last as root), rename, take, wear,
+detach the separate pieces, check before deleting anything.
+Honest limits in the panel: no-mod items can never be linked by
+her, scripted/rigged pieces can break in a linkset, HUDs are
+never suggested, and originals stay as backups. The saver only
+finds and explains; it never links or detaches anything itself.
+Test: Appearance > Worn -- Saver shows count/38 and any mod/copy
+same-point groups; follow the steps with copies in a sandbox --
+linked piece wears as one attachment and the count drops.
+
+
+### .19 Blur walking completely fixed; Refresh textures button; GTA findable
+
+Kela: "I'm kind of getting blurry, my screen is blurry right
+now, when I moved it just looks weird", then "completely fix
+blur walking, easy Refresh textures button" -- and, told to
+look in Preferences > Aurora for GTA: "This is not Aurora
+though, this is the Dreams Viewer, where am I looking?" Cause
+of the blur: .18 continuous autotune's dynamic resolution
+stepped the render scale / FSR mode down on the first slow
+median, every 2 s, down to a blurry 50%, and only stepped back
+up once every other lever was fully restored -- so walking
+through a busy place blurred the whole screen and it stayed
+blurred. Completely fixed: dynamic resolution NEVER steps
+down any more. The picture always draws at the resolution and
+FSR mode she chose; autotune still protects frame rate and
+crowded regions with avatars-in-full, draw distance and
+impostors, and the texture budget still guards video memory
+silently. (A stepped-down hold an earlier build left in the
+session is given back as soon as there is headroom; the render
+scale floor in the hold is 67%, never 50.) Easy Refresh
+textures button: labeled "Refresh textures" on the bottom bar
+(right after HUDs; arranged bars get it once, removal stays;
+also in Customize). One tap re-downloads the textures on
+screen, largest first, up to 512, plus her own bakes, and
+nearby chat says "Refreshing N textures around you" so she
+knows it landed. The Preferences page was already named
+DREAMZ in every locale; Movement is now its own tab on that
+page -- Preferences > DREAMZ > Movement > "GTA-style
+walking" -- and Preferences search finds it by "GTA".
+Test: walk/fly around a busy place -- screen stays sharp the
+whole time, no blur when moving; tap Refresh textures on the
+bottom bar -- nearby chat says how many, blurry textures
+sharpen as they download again; Preferences > DREAMZ (first
+page) > Movement tab > GTA-style walking toggle visible;
+Preferences search "GTA" lands on it.
+
+### .19 MySpace profile: X, scroll bar, border off the edges
+
+Kela: on a MySpace profile "there's no scroll button or like no
+X so it keeps getting stuck... it has like the X and then the
+border is not attached to like the edges like that." Cause: the
+themed overlay painted its bands, frame and pattern over the
+whole window rect, right over the scroll bar's strip, and the
+profile could fill the screen edge to edge. Now: the themed
+frame is inset inside the window and stops short of the scroll
+bar, the scroll bar is always visible to grab, a big X sits
+inside the frame's top right (painted after the theme; unsaved
+edits still ask), and the profile opens and drags at most to
+the screen less a 48px margin, so the title-bar X and the bar
+stay on screen with room around the border. Test: open a
+MySpace-themed profile -- border inset from the edges, scroll
+bar visible on the right and drags, big X top right closes it;
+drag the window as big as it goes -- margin remains all round.
+
+### .19 Message notification at the top, like the teleport
+
+Kela: "can we have it to where the messages go to the top ...
+like how it is with the teleport ... I just want something
+where people can see that somebody text them." A private
+message now pops small at the top right in the same banner
+stack as teleport invitations: the sender's picture, name,
+message count and the start of the text. Clicking the banner
+opens that conversation (the conversation box pops up, ready
+to type); the cross folds it behind the flashing badge, and
+it folds by itself after the IM toast time she chose (held
+between 8 and 20 seconds). A newer message of the same
+conversation pops again with its count. Group notices and
+group messages stay silent behind the flashing badge, exactly
+as before; do not disturb holds the message banner (it pops
+when do not disturb ends, still unread), and a message already
+read never pops. Teleports keep popping read or not, with
+Teleport / Decline, in the same stack (three banners at once,
+"+ N more" behind). The side toasts/cards skip top banners in
+both bar styles, so a text never doubles. Test: have a friend
+IM you while the conversation is closed -- small banner top
+right with their picture and text, iMessage sound; click it --
+the conversation opens; cross it -- it folds behind the badge
+and the next text pops again; group chat message -- no banner,
+badge only; do not disturb on -- no message banner until it is
+turned off.

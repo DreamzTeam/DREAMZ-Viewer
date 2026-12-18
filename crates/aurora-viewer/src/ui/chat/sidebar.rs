@@ -430,7 +430,7 @@ pub(super) fn show(
                 let picked = entry(ui, p, emoji, &e, rail, st.unread_mark, entry_id(Pinned::Local));
                 two.note(picked.resp.rect);
                 super::conv_menu::demo_mark(ui.ctx(), world, st, None, picked.resp.rect);
-                super::conv_menu::attach(&picked.resp, p, world, actions, None);
+                super::conv_menu::attach(&picked.resp, p, world, actions, None, None);
                 st.reorder.local_row(&picked.resp);
                 if st.reorder.dragging(None) {
                     ghost(ui.ctx(), p, emoji, st, e, rail, Pinned::Local);
@@ -509,7 +509,7 @@ pub(super) fn show(
                                 egui::FontId::proportional(10.5),
                                 p.muted,
                             );
-                            super::conv_menu::attach(&resp, p, world, actions, Some(*id));
+                            super::conv_menu::attach(&resp, p, world, actions, Some(*id), st.ringtones.get(id).copied());
                             if resp.on_hover_text(name.as_str()).clicked() {
                                 st.reveal = None;
                                 st.select_tab(Some(*id));
@@ -637,7 +637,7 @@ pub(super) fn show(
                         st.reveal = None;
                     }
                     super::conv_menu::demo_mark(ui.ctx(), world, st, Some(id), picked.resp.rect);
-                    super::conv_menu::attach(&picked.resp, p, world, actions, Some(id));
+                    super::conv_menu::attach(&picked.resp, p, world, actions, Some(id), st.ringtones.get(&id).copied());
                     st.reorder.row(world, id, &picked.resp);
                     if st.reorder.dragging(Some(id)) {
                         ghost(ui.ctx(), p, emoji, st, e, rail, Pinned::Conversation(id));

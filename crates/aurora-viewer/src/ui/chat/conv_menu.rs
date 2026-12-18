@@ -39,12 +39,26 @@ use crate::world::World;
 use uuid::Uuid;
 
 /// The menu of the entry `resp` of a conversation (None: the nearby chat).
-pub(super) fn attach(resp: &egui::Response, p: &Palette, world: &World, actions: &mut Vec<ConvAction>, conversation: Option<Uuid>) {
-    menu::context_menu(resp, p, |ui| items(ui, p, world, actions, conversation));
+pub(super) fn attach(
+    resp: &egui::Response,
+    p: &Palette,
+    world: &World,
+    actions: &mut Vec<ConvAction>,
+    conversation: Option<Uuid>,
+    ringtone: Option<crate::settings::DreamzRingtone>,
+) {
+    menu::context_menu(resp, p, |ui| items(ui, p, world, actions, conversation, ringtone));
 }
 
 /// The rows of the menu.
-pub(super) fn items(ui: &mut egui::Ui, p: &Palette, world: &World, actions: &mut Vec<ConvAction>, conversation: Option<Uuid>) {
+pub(super) fn items(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    world: &World,
+    actions: &mut Vec<ConvAction>,
+    conversation: Option<Uuid>,
+    ringtone: Option<crate::settings::DreamzRingtone>,
+) {
     let ctx = ui.ctx().clone();
     let act = |a: CtxAction| context::request(&ctx, a);
     // "Chat transcript…" (enabled while the account keeps transcripts, the
@@ -75,6 +89,33 @@ pub(super) fn items(ui: &mut egui::Ui, p: &Palette, world: &World, actions: &mut
         && menu::item(ui, p, "pin-filled", aurora_i18n::tr!("ui-chat-pin-toggle"))
     {
         actions.push(ConvAction::TogglePin(id));
+    }
+    // DREAMZ per-person ringtone: their own cool message sound,
+    // chosen here and previewed when picked (private people only;
+    // groups stay silent behind the badge)
+    if let Some(id) = conversation
+        && matches!(sidebar::kind(world, &id), Kind::Private)
+    {
+        menu::submenu(ui, p, "bell", aurora_i18n::tr!("ui-chat-ringtone"), true, |ui| {
+            for tone in crate::settings::DreamzRingtone::ALL {
+                let label = match tone {
+                    crate::settings::DreamzRingtone::Imessage => aurora_i18n::tr!("ui-chat-ringtone-imessage"),
+                    crate::settings::DreamzRingtone::Diamond => aurora_i18n::tr!("ui-chat-ringtone-diamond"),
+                    crate::settings::DreamzRingtone::Crown => aurora_i18n::tr!("ui-chat-ringtone-crown"),
+                    crate::settings::DreamzRingtone::Rose => aurora_i18n::tr!("ui-chat-ringtone-rose"),
+                    crate::settings::DreamzRingtone::Butterfly => aurora_i18n::tr!("ui-chat-ringtone-butterfly"),
+                    crate::settings::DreamzRingtone::Cash => aurora_i18n::tr!("ui-chat-ringtone-cash"),
+                    crate::settings::DreamzRingtone::Classic => aurora_i18n::tr!("ui-chat-ringtone-classic"),
+                };
+                let mark = if ringtone == Some(tone) { "check" } else { "bell" };
+                if menu::item(ui, p, mark, label) {
+                    actions.push(ConvAction::SetRingtone(id, Some(tone)));
+                }
+            }
+            if ringtone.is_some() && menu::item(ui, p, "x", aurora_i18n::tr!("ui-chat-ringtone-default")) {
+                actions.push(ConvAction::SetRingtone(id, None));
+            }
+        });
     }
     // Nearby chat itself always stays open.
     let Some(id) = conversation else {

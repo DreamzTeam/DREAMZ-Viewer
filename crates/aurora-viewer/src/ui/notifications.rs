@@ -41,8 +41,14 @@ const MAX_TOASTS: usize = 3;
 /// the top of the screen before it folds back behind the flashing
 /// alert badge (the offer itself waits in the list until answered).
 const TELEPORT_BANNER_SECONDS: f64 = 20.0;
-/// Teleport banners shown at the top at once; the rest wait in the list.
-const MAX_TELEPORT_BANNERS: usize = 2;
+/// DREAMZ .19: a private message's top banner stays the IM toast
+/// time the user chose, held inside this range so it is long enough
+/// to see who texted and never lingers over the world.
+const MESSAGE_BANNER_MIN_SECONDS: f64 = 8.0;
+const MESSAGE_BANNER_MAX_SECONDS: f64 = 20.0;
+/// Top banners (teleports + private messages) shown at once; the
+/// rest wait in the list behind the "+ N more" line.
+const MAX_TELEPORT_BANNERS: usize = 3;
 /// DREAMZ compact toasts: small corner cards, never screen-taking.
 const WIDTH: f32 = 280.0;
 /// Side of the picture of a friend's or a message's card.
@@ -85,14 +91,17 @@ pub struct NotifUi {
     pub width_committed: bool,
     /// Aurora's center (`ui::notification_center`).
     pub center: super::notification_center::CenterUi,
-    /// DREAMZ teleport banners at the top: (notification id, expiry).
+    /// DREAMZ top banners (teleports + private messages, .19):
+    /// (notification id, expiry).
     teleport_banners: Vec<(u64, f64)>,
-    /// Teleport offers whose banner was crossed away or ran its time
+    /// Entries whose banner was crossed away or ran its time
     /// out *while shown*: they wait in the list, not popped again.
-    /// An offer that could not pop yet (list open, clear view) is
-    /// never put here, so it still pops when it can (.17: the old
-    /// seen-cursor consumed it unseen).
-    teleport_done: HashSet<u64>,
+    /// An entry that could not pop yet (list open, clear view, a
+    /// message in do not disturb) is never put here, so it still
+    /// pops when it can (.17: the old seen-cursor consumed it
+    /// unseen). A newer message of the same conversation is a new
+    /// entry, so it pops again.
+    pub(super) teleport_done: HashSet<u64>,
     /// The banner's rectangle last frame (hovering it holds it open).
     teleport_banner_rect: Option<egui::Rect>,
 }
@@ -137,8 +146,9 @@ pub struct ToastEnv<'a> {
     /// full-width bars are shown (their room has no margin of its own).
     pub presence_at: crate::settings::PresencePosition,
     pub classic_bars: bool,
-    /// DREAMZ no-popups mode (default on): group notices/messages and
-    /// conversation messages never toast; flashing badge instead.
+    /// DREAMZ no-popups mode (default on): group notices/messages
+    /// never toast, flashing badge instead; teleports and private
+    /// messages pop small at the top right (`teleport_banner`).
     pub no_popups: bool,
 }
 
@@ -1112,37 +1122,59 @@ fn script_button(ui: &mut egui::Ui, p: &Palette, emoji: &mut super::emoji::Emoji
     response
 }
 
-/// DREAMZ (.15, fixed .17, top right .18): teleport invitations
-/// pop up small at the top right corner of the screen (Kela:
-/// "i also want the teleports to go to the top right"), with
-/// Teleport / Decline on the
-/// banner, instead of waiting unseen behind the badge -- Kela
-/// asked for teleports at the top while messages and group notices
-/// stay in their own section behind the alert button's flashing
-/// number, never taking the screen. She then reported (.16) that
-/// teleports still did not show as a toast at all. Why: the banner
-/// was one-shot -- a seen-cursor advanced every frame and the offer
-/// only popped on the exact frame it arrived, unread, with
-/// no-popups on, no do-not-disturb, the list closed and the view
-/// clear. In practice the sender's conversation is usually in
-/// sight when a friend sends a teleport, and `app.rs` marks such
-/// an offer read before this runs, so it never popped; the same
-/// happened to an offer arriving while the list was open, in
-/// mouselook, in do-not-disturb, or with popups turned back on.
-/// Now the banner follows the pending offer itself: any unanswered
-/// lure/request in the list pops at the top (read or not, whatever
-/// the no-popups and do-not-disturb settings -- the ordinary
-/// toast/card paths skip it so it never doubles), held back only
-/// while the list is open or the view must stay clear, and then
-/// shown as soon as that ends. It folds away after
-/// `TELEPORT_BANNER_SECONDS` actually shown, or at once from its
-/// cross -- hiding the banner only; the offer stays in the list,
-/// answerable there, and the badge keeps flashing. Returns the
-/// answers to apply.
-fn teleport_banner_due(list: &Notifications, done: &HashSet<u64>, active: &[(u64, f64)]) -> Vec<u64> {
+/// DREAMZ (.15, fixed .17, top right .18, messages .19): teleport
+/// invitations and private messages pop up small at the top right
+/// corner of the screen, instead of waiting unseen behind the
+/// badge. Teleports carry Teleport / Decline on the banner (Kela:
+/// "i also want the teleports to go to the top right"); a private
+/// message carries the sender's picture, name and the start of
+/// the text, and clicking it opens that conversation (Kela .19:
+/// "can we have it to where the messages go to the top ... like
+/// how it is with the teleport ... I just want something where
+/// people can see that somebody text them"). Group notices and
+/// group messages stay in their own section behind the alert
+/// button's flashing number, never taking the screen.
+/// The banner follows the pending entry itself, not a one-shot
+/// arrival frame (.16: a seen-cursor consumed offers unseen when
+/// the sender's conversation was in sight, the list was open, in
+/// mouselook, in do-not-disturb, or with popups turned back on):
+/// any unanswered lure/request pops (read or not, whatever the
+/// no-popups and do-not-disturb settings), and any unread private
+/// message pops whatever the no-popups setting -- but never in
+/// do not disturb, and never once read (seen in the list or the
+/// conversation), so a stale text does not pop after the fact.
+/// Held back only while the list is open or the view must stay
+/// clear (a message also while do not disturb lasts), then shown
+/// as soon as that ends; the ordinary toast/card paths skip top
+/// banners, so nothing doubles. It folds away after its shown
+/// time (`banner_seconds`), or at once from its cross -- hiding
+/// the banner only; the entry stays in the list and the badge
+/// keeps flashing. A newer message of the same conversation is a
+/// new entry, so it pops again with its count. Returns the
+/// answers to apply (a message click answers `Response::Open`,
+/// which opens the conversation).
+fn top_banner_is_message(n: &Notification) -> bool {
+    matches!(n.data, Data::Message { .. })
+}
+
+/// A top banner that may show now: a teleport always, a private
+/// message only while unread and not in do not disturb.
+fn top_banner_live(n: &Notification, dnd: bool) -> bool {
+    n.dreamz_top_banner() && (!top_banner_is_message(n) || (!n.read && !dnd))
+}
+
+fn banner_seconds(n: &Notification, message_seconds: f64) -> f64 {
+    if top_banner_is_message(n) {
+        message_seconds.clamp(MESSAGE_BANNER_MIN_SECONDS, MESSAGE_BANNER_MAX_SECONDS)
+    } else {
+        TELEPORT_BANNER_SECONDS
+    }
+}
+
+fn teleport_banner_due(list: &Notifications, done: &HashSet<u64>, active: &[(u64, f64)], dnd: bool) -> Vec<u64> {
     list.list
         .iter()
-        .filter(|n| n.dreamz_top_banner() && !done.contains(&n.id) && !active.iter().any(|(id, _)| *id == n.id))
+        .filter(|n| top_banner_live(n, dnd) && !done.contains(&n.id) && !active.iter().any(|(id, _)| *id == n.id))
         .map(|n| n.id)
         .collect()
 }
@@ -1155,26 +1187,47 @@ pub(super) fn teleport_banner(
     list: &mut Notifications,
     nui: &mut NotifUi,
     env: &mut ToastEnv<'_>,
-    _dnd: bool,
+    dnd: bool,
 ) -> Vec<(u64, Response)> {
     let now = ctx.input(|i| i.time);
-    // offers answered or gone leave no banner state behind
+    // entries answered, read (a message) or gone leave no banner
+    // state behind; a message held by do not disturb keeps its
+    // place and pops when it ends, still unread
     nui.teleport_done
         .retain(|id| list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner()));
-    nui.teleport_banners
-        .retain(|(id, _)| list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner()));
+    nui.teleport_banners.retain(|(id, _)| {
+        list.list
+            .iter()
+            .any(|n| n.id == *id && n.dreamz_top_banner() && (!top_banner_is_message(n) || !n.read))
+    });
+    let seconds_of = |list: &Notifications, id: u64| {
+        list.list
+            .iter()
+            .find(|n| n.id == id)
+            .map_or(TELEPORT_BANNER_SECONDS, |n| banner_seconds(n, env.message_seconds))
+    };
     let may_pop = !nui.open && !env.hidden;
     if !may_pop {
         // held back, not consumed: its shown time starts when the
         // list closes / the view clears, however long that takes
-        for (_, until) in &mut nui.teleport_banners {
-            *until = (*until).max(now + TELEPORT_BANNER_SECONDS);
+        for (id, until) in &mut nui.teleport_banners {
+            *until = (*until).max(now + seconds_of(list, *id));
         }
         nui.teleport_banner_rect = None;
         return Vec::new();
     }
-    for id in teleport_banner_due(list, &nui.teleport_done, &nui.teleport_banners) {
-        nui.teleport_banners.push((id, now + TELEPORT_BANNER_SECONDS));
+    for id in teleport_banner_due(list, &nui.teleport_done, &nui.teleport_banners, dnd) {
+        let seconds = seconds_of(list, id);
+        nui.teleport_banners.push((id, now + seconds));
+    }
+    // a message banner held by do not disturb does not run its
+    // clock; it pops when do not disturb ends
+    if dnd {
+        for (id, until) in &mut nui.teleport_banners {
+            if list.list.iter().any(|n| n.id == *id && top_banner_is_message(n)) {
+                *until = (*until).max(now + seconds_of(list, *id));
+            }
+        }
     }
     // hovering the banner holds it open while it is read
     if nui
@@ -1184,6 +1237,21 @@ pub(super) fn teleport_banner(
     {
         for (_, until) in &mut nui.teleport_banners {
             *until = (*until).max(now + 2.0);
+        }
+    }
+    // what may show this frame (a held message waits its turn);
+    // only the banners actually shown run their clock, the ones
+    // behind "+ N more" wait theirs instead of expiring unseen
+    let mut live: Vec<u64> = nui
+        .teleport_banners
+        .iter()
+        .map(|(id, _)| *id)
+        .filter(|id| list.list.iter().any(|n| n.id == *id && top_banner_live(n, dnd)))
+        .collect();
+    let shown_ids: Vec<u64> = live.iter().rev().take(MAX_TELEPORT_BANNERS).copied().collect();
+    for (id, until) in &mut nui.teleport_banners {
+        if live.contains(id) && !shown_ids.contains(id) {
+            *until = (*until).max(now + seconds_of(list, *id));
         }
     }
     // shown its full time: fold behind the badge, do not re-pop
@@ -1196,8 +1264,9 @@ pub(super) fn teleport_banner(
             false
         }
     });
-    nui.teleport_done.extend(expired);
-    if nui.teleport_banners.is_empty() {
+    nui.teleport_done.extend(expired.iter().copied());
+    live.retain(|id| !expired.contains(id));
+    if live.is_empty() {
         nui.teleport_banner_rect = None;
         return Vec::new();
     }
@@ -1208,14 +1277,8 @@ pub(super) fn teleport_banner(
         .bell
         .map_or(48.0, |b| b.bottom() + 8.0)
         .clamp(screen.top() + 8.0, (screen.bottom() - 80.0).max(screen.top() + 8.0));
-    let shown: Vec<u64> = nui
-        .teleport_banners
-        .iter()
-        .rev()
-        .take(MAX_TELEPORT_BANNERS)
-        .map(|(id, _)| *id)
-        .collect();
-    let behind = nui.teleport_banners.len() - shown.len();
+    let shown: Vec<u64> = live.iter().rev().take(MAX_TELEPORT_BANNERS).copied().collect();
+    let behind = live.len() - shown.len();
     let mut answers = Vec::new();
     let mut hide = Vec::new();
     let banner_area = egui::Area::new(egui::Id::unique("dreamz_teleport_banner"))
@@ -1231,12 +1294,18 @@ pub(super) fn teleport_banner(
                 let r = ui
                     .scope(|ui| {
                         ui.spacing_mut().item_spacing.y = CARD_ROW_SPACING;
-                        card(ui, p, icons, world, env.images, env.emoji, &mut nui.wanted_images, n, true, false)
+                        if top_banner_is_message(n) {
+                            // picture, name, start of the text;
+                            // the whole card opens the conversation
+                            person_card(ui, p, icons, world, env, &mut nui.wanted_pics, n, true)
+                        } else {
+                            card(ui, p, icons, world, env.images, env.emoji, &mut nui.wanted_images, n, true, false)
+                        }
                     })
                     .inner;
                 match r {
-                    // the cross hides the banner; the offer waits in
-                    // the list behind the flashing badge
+                    // the cross hides the banner; the entry waits
+                    // in the list behind the flashing badge
                     Some(Response::Dismiss) => hide.push(id),
                     Some(r) => {
                         answers.push((id, r));
@@ -1331,7 +1400,12 @@ fn update_toasts(
         }
     }
     let toasts = &nui.toasts;
-    list.list.retain(|n| !n.transient || toasts.iter().any(|(id, _)| *id == n.id));
+    // a toast-only private message (kept out of the bell) lives
+    // for its top banner instead of a toast, until that banner
+    // is crossed away or runs out (`teleport_done`)
+    let banner_done = &nui.teleport_done;
+    list.list
+        .retain(|n| !n.transient || toasts.iter().any(|(id, _)| *id == n.id) || (n.dreamz_top_banner() && !banner_done.contains(&n.id)));
 }
 
 /// The toasts drawn (oldest first) and how many wait behind them: the
@@ -1382,8 +1456,8 @@ pub fn show(
     // Aurora's center only (not kept for a later frame of it)
     nui.column = None;
     update_toasts(list, nui, now, env.message_seconds, env.tip_seconds, env.hidden, dnd, env.no_popups);
-    // DREAMZ: teleports pop small at the top; messages/groups wait
-    // in their section behind the flashing badge
+    // DREAMZ: teleports and private messages pop small at the top
+    // right; groups wait behind the flashing badge
     answers.extend(teleport_banner(ctx, p, icons, world, list, nui, env, dnd));
 
     let listed_now = list.listed().next().is_some();
@@ -1584,8 +1658,10 @@ mod tests {
     /// read before the banner runs, which is why Kela saw no
     /// teleport toast in .16 -- and whatever the no-popups /
     /// do-not-disturb settings; held back (not consumed) while the
-    /// list is open, it pops when the list closes. A message never
-    /// pops there, and a crossed-away banner does not re-pop.
+    /// list is open, it pops when the list closes. A read message
+    /// in do not disturb does not pop there (.19: an unread private
+    /// message does, next test), and a crossed-away banner does
+    /// not re-pop.
     #[test]
     fn teleport_banner_pops_for_a_read_offer_and_waits_out_the_open_list() {
         let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
@@ -1658,7 +1734,11 @@ mod tests {
             nui.open = false;
             frame(&mut list, &mut nui);
             let popped: Vec<u64> = nui.teleport_banners.iter().map(|(id, _)| *id).collect();
-            assert_eq!(popped, vec![lure, request], "both offers pop at the top, the message does not");
+            assert_eq!(
+                popped,
+                vec![lure, request],
+                "both offers pop at the top, the read message in do not disturb does not"
+            );
             frame(&mut list, &mut nui);
             let rect = nui.teleport_banner_rect.expect("the banner is drawn");
             assert!(
@@ -1671,6 +1751,109 @@ mod tests {
             nui.teleport_banners.clear();
             frame(&mut list, &mut nui);
             assert!(nui.teleport_banners.is_empty(), "a finished banner does not re-pop");
+        }
+    }
+
+    /// .19: an unread private message pops small at the top right
+    /// like a teleport (Kela: "messages go to the top ... where
+    /// people can see that somebody text them"), in both bar
+    /// styles and with no-popups on, never doubled as a toast or a
+    /// rolled-out card; a group message stays silent behind the
+    /// badge, do not disturb holds the message banner (not
+    /// consumed), a crossed-away banner does not re-pop, and a
+    /// newer message of the same conversation pops again. A
+    /// toast-only message (kept out of the bell) lives for its
+    /// banner and leaves with it.
+    #[test]
+    fn private_message_banner_pops_at_the_top_right_group_stays_silent() {
+        let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
+        let theme = crate::theme::Theme::default();
+        let p = theme.palette();
+        let icons = Icons::default();
+        let pics = HashMap::new();
+        let images = HashMap::new();
+        let mut emoji = crate::ui::emoji::Emoji::load();
+        for legacy in [false, true] {
+            let mut frames = crate::ui::widgets::elide_tests::Frames::new();
+            theme.apply(&frames.ctx, 1.0);
+            let mut list = Notifications::default();
+            let jane = Uuid::from_u128(7);
+            let private = list.push_message(jane, jane, "Jane Doe", "hey boo", true, false);
+            let john = Uuid::from_u128(8);
+            let toast_only = list.push_message(john, john, "John Doe", "yo", false, false);
+            let group = list.push_message(Uuid::from_u128(9), jane, "Group chat", "spam", true, true);
+            let mut nui = NotifUi {
+                bell: Some(egui::Rect::from_min_size(egui::pos2(550.0, 12.0), egui::vec2(32.0, 32.0))),
+                ..Default::default()
+            };
+            let mut hist = Default::default();
+            let mut frame = |list: &mut Notifications, nui: &mut NotifUi, dnd: bool| {
+                frames.run(vec![], |ui| {
+                    super::super::close_key::begin(ui.ctx());
+                    let mut env = ToastEnv {
+                        pics: &pics,
+                        images: &images,
+                        emoji: &mut emoji,
+                        hidden: false,
+                        scripts_in_view: false,
+                        message_seconds: 30.0,
+                        tip_seconds: TOAST_TIP,
+                        restart: None,
+                        presence_at: Default::default(),
+                        classic_bars: true,
+                        toast_gap: crate::settings::TOAST_GAP,
+                        // DREAMZ default: no big side popups
+                        no_popups: true,
+                    };
+                    let draw = if legacy { show } else { super::super::notification_center::show };
+                    let _ = draw(ui.ctx(), &p, &icons, &world, list, &mut hist, nui, &mut env, dnd);
+                });
+            };
+            // do not disturb holds the message banner, not consumed
+            frame(&mut list, &mut nui, true);
+            assert!(nui.teleport_banners.is_empty(), "held in do not disturb");
+            assert!(nui.teleport_done.is_empty(), "held, not consumed");
+            frame(&mut list, &mut nui, false);
+            let popped: Vec<u64> = nui.teleport_banners.iter().map(|(id, _)| *id).collect();
+            assert_eq!(
+                popped,
+                vec![private, toast_only],
+                "private messages pop, the group message does not"
+            );
+            assert!(!popped.contains(&group));
+            frame(&mut list, &mut nui, false);
+            let rect = nui.teleport_banner_rect.expect("the banner is drawn");
+            assert!(
+                rect.right() > 1200.0 && rect.top() < 100.0,
+                "the message banner sits in the top right corner: {rect:?}"
+            );
+            assert!(nui.toasts.is_empty() && nui.center.peek.is_empty(), "never doubled as a toast/card");
+            assert!(
+                list.list.iter().any(|n| n.id == toast_only),
+                "a toast-only message lives for its banner"
+            );
+            // crossed away: no re-pop, and the toast-only entry leaves
+            nui.teleport_done.extend([private, toast_only]);
+            nui.teleport_banners.clear();
+            frame(&mut list, &mut nui, false);
+            assert!(nui.teleport_banners.is_empty(), "a finished banner does not re-pop");
+            assert!(
+                !list.list.iter().any(|n| n.id == toast_only),
+                "the toast-only message leaves with its banner"
+            );
+            // a newer message of the same conversation pops again
+            let again = list.push_message(jane, jane, "Jane Doe", "you there?", true, false);
+            frame(&mut list, &mut nui, false);
+            let popped: Vec<u64> = nui.teleport_banners.iter().map(|(id, _)| *id).collect();
+            assert_eq!(popped, vec![again], "a new text pops again");
+            // read (seen in the list/conversation): the banner goes
+            for n in &mut list.list {
+                if n.id == again {
+                    n.read = true;
+                }
+            }
+            frame(&mut list, &mut nui, false);
+            assert!(nui.teleport_banners.is_empty(), "a read message does not pop");
         }
     }
 

@@ -35,10 +35,15 @@ use super::cx::Cx;
 /// The tabs of a page.
 pub fn tabs(page: Page) -> Vec<&'static str> {
     match page {
+        // DREAMZ: this page is the DREAMZ page (its name in every
+        // locale), and Movement is its own tab so the GTA-style
+        // walking toggle is where Kela was told to look:
+        // Preferences > DREAMZ > Movement
         Page::Aurora => vec![
             aurora_i18n::tr!("common-windows"),
             aurora_i18n::tr!("ui-options-tab-world-and-interface"),
             aurora_i18n::tr!("common-behavior"),
+            aurora_i18n::tr!("common-movement"),
         ],
         Page::Graphics => vec![
             aurora_i18n::tr!("ui-options-quality"),

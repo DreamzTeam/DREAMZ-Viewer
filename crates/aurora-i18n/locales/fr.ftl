@@ -358,6 +358,7 @@ toolbar-command-ao-mini = Mini AO
 toolbar-command-landmark-here = Créer un repère
 toolbar-command-environments = Environnements
 toolbar-command-radar = Radar
+toolbar-command-huds = HUD
 toolbar-command-block-list = Liste de blocage
 toolbar-command-contact-sets = Cercles de contacts
 toolbar-command-avatar = Pack de bienvenue pour avatars
@@ -2331,6 +2332,7 @@ ui-appearance-fill-previews = Remplir les aperçus des tenues
 ui-options-refresh-list = Actualiser la liste
 ui-land-objects-refresh-object-list = Actualiser la liste des objets
 ui-context-refresh-textures = Actualiser les textures
+app-refresh-textures-notice = Actualisation de { $count } textures autour de vous — elles redeviendront nettes au fil du téléchargement.
 ui-context-rebake = Forcer la mise à jour de l'apparence (rebake)
 ui-context-reload-avatar = Recharger l'avatar
 avatar-reload-self = Rechargement de votre avatar : votre tenue est de nouveau bakée, vos objets portés, textures et mesh sont redemandés.
@@ -17927,6 +17929,17 @@ ui-chat-pinned = Épinglés
 ui-chat-phone-messages = Messages
 
 ui-chat-pin-toggle = Épingler / désépingler la conversation
+ui-chat-ringtone = Sonnerie
+ui-chat-ringtone-imessage = 💬 iMessage
+ui-chat-ringtone-diamond = 💎 Diamant
+ui-chat-ringtone-crown = 👑 Couronne
+ui-chat-ringtone-rose = 🌹 Rose
+ui-chat-ringtone-butterfly = 🦋 Papillon
+ui-chat-ringtone-cash = 💸 Argent
+ui-chat-ringtone-classic = 📞 Classique
+ui-chat-ringtone-default = Revenir au son par défaut
+ui-options-ringtone = Sonnerie par défaut
+ui-options-ringtone-hint = Le son d'un message privé. Touchez-en une pour l'entendre. Donnez à une personne son propre son : clic droit sur sa conversation, puis Sonnerie.
 
 received-auto-accept-group = Accepter automatiquement les invitations de groupe gratuites
 

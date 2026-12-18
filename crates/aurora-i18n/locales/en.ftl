@@ -358,6 +358,7 @@ toolbar-command-ao-mini = Mini AO
 toolbar-command-landmark-here = Create landmark
 toolbar-command-environments = Environments
 toolbar-command-radar = Radar
+toolbar-command-huds = HUDs
 toolbar-command-block-list = Block list
 toolbar-command-contact-sets = Contact sets
 toolbar-command-avatar = Avatar welcome pack
@@ -2325,6 +2326,7 @@ ui-appearance-fill-previews = Fill outfit previews
 ui-options-refresh-list = Refresh list
 ui-land-objects-refresh-object-list = Refresh object list
 ui-context-refresh-textures = Refresh textures
+app-refresh-textures-notice = Refreshing { $count } textures around you — they will sharpen as they download again.
 ui-context-rebake = Force appearance update (rebake)
 ui-context-reload-avatar = Reload avatar
 avatar-reload-self = Reloading your avatar… The viewer rebakes your outfit and requests your attachments, textures and meshes again.
@@ -17921,6 +17923,17 @@ ui-chat-pinned = Pinned
 ui-chat-phone-messages = Messages
 
 ui-chat-pin-toggle = Pin / unpin conversation
+ui-chat-ringtone = Ringtone
+ui-chat-ringtone-imessage = 💬 iMessage
+ui-chat-ringtone-diamond = 💎 Diamond
+ui-chat-ringtone-crown = 👑 Crown
+ui-chat-ringtone-rose = 🌹 Rose
+ui-chat-ringtone-butterfly = 🦋 Butterfly
+ui-chat-ringtone-cash = 💸 Cash
+ui-chat-ringtone-classic = 📞 Classic
+ui-chat-ringtone-default = Back to default sound
+ui-options-ringtone = Default ringtone
+ui-options-ringtone-hint = The sound a private message makes. Tap one to hear it. Give a person their own sound: right-click their conversation, then Ringtone.
 
 received-auto-accept-group = Automatically accept free group invitations
 

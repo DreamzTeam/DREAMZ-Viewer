@@ -151,15 +151,27 @@ pub(super) fn window(ctx: &egui::Context, env: &mut Env, w: &mut Window, index: 
         display_name(world, w.scope, &w.id)
     };
     let screen = ctx.content_rect();
-    let pos = screen.center() - DEFAULT_SIZE * 0.5 + Vec2::splat(24.0 * (index % 6) as f32);
+    // DREAMZ (.19, Kela: a MySpace profile "keeps getting stuck", no
+    // scroll, no X, "the border is not attached to like the edges"):
+    // the profile never fills the screen edge to edge -- it opens and
+    // can be dragged at most to the screen less a margin all round,
+    // so its title-bar X and its scroll bar always stay on screen
+    // with room around the themed border.
+    let room = (screen.size() - Vec2::splat(48.0)).max(MIN_SIZE);
+    let size = DEFAULT_SIZE.min(room);
+    let pos = screen.center() - size * 0.5 + Vec2::splat(24.0 * (index % 6) as f32);
     let win_id = window_id(w.id);
-    let mut floater = Floater::new(&win_id, title.clone(), pos, DEFAULT_SIZE).help(aurora_i18n::tr!("ui-profile-aurora-help"));
+    let mut floater = Floater::new(&win_id, title.clone(), pos, size).help(aurora_i18n::tr!("ui-profile-aurora-help"));
     floater.min_size = MIN_SIZE;
+    floater.max_size = Some(room);
     let mut open = true;
-    if floater.show(ctx, env.p, &mut open, |ui| body(ui, env, w)).is_some() && !own {
+    let mut close = false;
+    if floater.show(ctx, env.p, &mut open, |ui| close = body(ui, env, w)).is_some() && !own {
         super::give_drop(ctx, env.p, &win_id, &title, w.id, env.actions);
     }
-    open
+    // the big X inside a themed profile closes it too (unsaved edits
+    // still ask, through `close_or_confirm`)
+    open && !close
 }
 
 /// The name in large: the display name, else the name the viewer has.
@@ -422,7 +434,9 @@ fn paint_icon(ui: &egui::Ui, name: &str, center: Pos2, size: f32, tint: Color32)
     }
 }
 
-fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
+/// The profile body; true when its own big X (themed profiles) was
+/// pressed, so the window closes even if the title bar is missed.
+fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) -> bool {
     let world = env.world;
     let own = w.id == world.agent_id;
     if !own {
@@ -493,6 +507,10 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
     } else {
         egui::ScrollArea::vertical()
             .id_salt(("profile-card-body", w.id, w.tab))
+            // Kela could not find the scroll on a themed profile: the
+            // bar is always there to grab, not only while overflowing
+            // is noticed, and the theme overlay stops short of it
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
             .auto_shrink([false, false])
             .show(&mut child, |ui| match w.tab {
                 TAB_PICKS | TAB_CLASSIFIEDS | TAB_RL | TAB_NOTES => {
@@ -527,8 +545,32 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
             .filter(|i| !i.is_nil())
             .and_then(|i| env.banners.get(&i))
             .or_else(|| env.pics.get(&w.id));
-        theme_overlay(ui, full_rect, style, own_texture);
+        // The themed frame sits INSIDE the window, clear of its edges
+        // and of the scroll bar's strip on the right (Kela: "the
+        // border is not attached to like the edges", no scroll to
+        // grab -- the overlay used to paint its bands and pattern
+        // right over the bar). The background gradient still fills
+        // the whole window behind everything.
+        let frame_rect = Rect::from_min_max(
+            pos2(full_rect.left() + 10.0, full_rect.top() + 10.0),
+            pos2(full_rect.right() - 24.0, full_rect.bottom() - 10.0),
+        );
+        theme_overlay(ui, frame_rect, style, own_texture);
+        // A big X of the profile's own, inside the frame's top right
+        // and painted after the theme, so a themed profile can always
+        // be closed from its face -- not only from the title bar.
+        let x_rect = Rect::from_min_size(pos2(frame_rect.right() - 38.0, frame_rect.top() + 6.0), Vec2::splat(32.0));
+        let x = ui.put(
+            x_rect,
+            egui::Button::new(RichText::new("✕").size(18.0).strong().color(style.theme.accent2))
+                .fill(style.theme.deep.gamma_multiply(0.9))
+                .corner_radius(8.0),
+        );
+        if x.on_hover_text(aurora_i18n::tr!("common-close")).clicked() {
+            return true;
+        }
     }
+    false
 }
 
 /// DREAMZ theme overlay: a translucent colour wash, a glowing accent

@@ -166,6 +166,8 @@ pub enum BarAction {
     ToggleNameTags,
     /// The toolbar's HUDs button: Show HUDs switched.
     ToggleHuds,
+    /// DREAMZ .19: the toolbar's Refresh textures button.
+    RefreshTextures,
     ToggleMoveLock,
     /// Me › Quickjump (Self.toggleIgnorePreJump, FSIgnoreFinishAnimation).
     ToggleQuickjump,
@@ -3305,6 +3307,7 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         // View › Show User Interface and World › HUDs › Show HUDs as buttons
         "hide_interface" => return BarAction::ToggleInterface,
         "huds" => return BarAction::ToggleHuds,
+        "refresh_textures" => return BarAction::RefreshTextures,
         "preferences" => toggle(super::options::WINDOW, &mut panels.settings),
         // Firestorm's Move and View buttons open the controls
         "move" => {

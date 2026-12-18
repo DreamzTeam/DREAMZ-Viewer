@@ -289,8 +289,10 @@ pub async fn install(
     }
     let stage = Stage::new(root).map_err(|e| failure(Failure::Filesystem, e))?;
     let folder = pack.folder();
+    // As the ffmpeg pack: the exact pinned archive lives upstream
+    // (`Source::pack_asset_url`), not under DreamzTeam.
     let url = source
-        .asset_url(&pack.tag(), &format!("{folder}.zip"))
+        .pack_asset_url(&pack.tag(), &format!("{folder}.zip"))
         .map_err(|e| failure(Failure::Network, e))?;
     let client = source.client().map_err(|e| failure(Failure::Network, e))?;
     let archive = stage.0.join("download.zip");

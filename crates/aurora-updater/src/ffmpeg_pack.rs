@@ -242,8 +242,11 @@ pub async fn install(
     fs::create_dir(&stage).map_err(|e| failure(Failure::Filesystem, e.into()))?;
     let stage = Stage(stage);
     let folder = pack.folder();
+    // DREAMZ publishes no ffmpeg pack: this exact pinned archive lives on
+    // the upstream release named above (`Source::pack_asset_url`), not
+    // under DreamzTeam, where asking for it always failed.
     let url = source
-        .asset_url(&pack.tag(), &format!("{folder}.zip"))
+        .pack_asset_url(&pack.tag(), &format!("{folder}.zip"))
         .map_err(|e| failure(Failure::Network, e))?;
     let client = source.client().map_err(|e| failure(Failure::Network, e))?;
     let archive = stage.0.join("download.zip");

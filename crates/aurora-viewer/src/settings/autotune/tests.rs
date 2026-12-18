@@ -769,12 +769,13 @@ fn dynamic_resolution_walks_render_scale_without_fsr() {
         ..Settings::default()
     };
     let mut hold = Hold::new(&s);
-    for want in [85, 67, 50] {
+    // DREAMZ .19: the floor is 67, never 50 (Kela's blurry screen)
+    for want in [85, 67] {
         assert!(hold.resolution_step_down(&mut s));
         assert_eq!(s.render_scale_percent, want);
     }
-    assert!(!hold.resolution_step_down(&mut s), "the 50% floor");
-    for want in [67, 85, 100] {
+    assert!(!hold.resolution_step_down(&mut s), "the 67% floor, never a blurry 50%");
+    for want in [85, 100] {
         assert!(hold.resolution_step_up(&mut s));
         assert_eq!(s.render_scale_percent, want);
     }

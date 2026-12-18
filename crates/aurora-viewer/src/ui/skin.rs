@@ -66,6 +66,18 @@ impl Default for Layout {
                 tb("Command_Inventory_Icon", "inventory", aurora_i18n::tr!("common-inventory")),
                 tb("Command_Gestures_Icon", "gestures", aurora_i18n::tr!("gesture-title")),
                 tb("Command_Appearance_Icon", "appearance", aurora_i18n::tr!("common-appearance")),
+                // DREAMZ .19 (Kela: a dance HUD "takes up your screen",
+                // cluttered; an icon at the bottom to cut HUDs off and
+                // back on without removing them): the HUDs toggle, on
+                // the bottom bar where she can reach it. It lights and
+                // its icon crosses out while HUDs are hidden; the HUDs
+                // stay worn, only their showing is off.
+                tb("device-desktop-filled", "huds", aurora_i18n::tr!("toolbar-command-huds")),
+                // DREAMZ .19 (Kela: "easy Refresh textures button"):
+                // one tap on the bottom bar re-downloads the
+                // textures on screen (and her bakes) when walking
+                // leaves them blurry; nearby chat says how many.
+                tb("refresh", "refresh_textures", aurora_i18n::tr!("ui-context-refresh-textures")),
                 tb("Command_Search_Icon", "search", aurora_i18n::tr!("search-title")),
                 tb("Command_Places_Icon", "places", aurora_i18n::tr!("common-places")),
                 tb("Command_Snapshot_Icon", "snapshot", aurora_i18n::tr!("photo-title")),

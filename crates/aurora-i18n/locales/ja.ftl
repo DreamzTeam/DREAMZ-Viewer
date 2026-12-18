@@ -358,6 +358,7 @@ toolbar-command-ao-mini = ミニＡＯ
 toolbar-command-landmark-here = ランドマークを作成
 toolbar-command-environments = 自然環境の設定
 toolbar-command-radar = レーダー
+toolbar-command-huds = HUD
 toolbar-command-block-list = ブロックリスト
 toolbar-command-contact-sets = コンタクトセット
 toolbar-command-avatar = アバターウェルカムパック
@@ -2259,6 +2260,7 @@ ui-appearance-fill-previews = アウトフィットのプレビューを生成
 ui-options-refresh-list = リスト更新
 ui-land-objects-refresh-object-list = オブジェクトのリストを更新します
 ui-context-refresh-textures = テクスチャをリフレッシュ
+app-refresh-textures-notice = 周囲のテクスチャ { $count } 件をリフレッシュしています — 再ダウンロードされると鮮明になります。
 ui-context-rebake = 外観を強制更新（リベーク）
 ui-context-reload-avatar = アバターを再読み込み
 avatar-reload-self = アバターを再読み込みしています：服装をリベークし、装着物、テクスチャ、メッシュを再取得します。
@@ -17680,6 +17682,17 @@ ui-chat-pinned = ピン留め
 ui-chat-phone-messages = メッセージ
 
 ui-chat-pin-toggle = 会話をピン留め／解除
+ui-chat-ringtone = 着信音
+ui-chat-ringtone-imessage = 💬 iMessage
+ui-chat-ringtone-diamond = 💎 ダイヤモンド
+ui-chat-ringtone-crown = 👑 クラウン
+ui-chat-ringtone-rose = 🌹 ローズ
+ui-chat-ringtone-butterfly = 🦋 バタフライ
+ui-chat-ringtone-cash = 💸 キャッシュ
+ui-chat-ringtone-classic = 📞 クラシック
+ui-chat-ringtone-default = 既定の音に戻す
+ui-options-ringtone = 既定の着信音
+ui-options-ringtone-hint = プライベートメッセージの音です。タップすると試聴できます。相手ごとに音を変えるには、会話を右クリックして着信音を選んでください。
 
 received-auto-accept-group = 無料のグループ招待を自動的に受け取る
 

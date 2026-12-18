@@ -1155,4 +1155,80 @@ mod tests {
             );
         }
     }
+
+    /// DREAMZ .19 (Kela): a window dragged smaller stays how she put
+    /// it, even when its content measures wider, and the chosen size
+    /// is persisted for the next session.
+    #[test]
+    fn a_resized_window_stays_the_size_the_user_put_it() {
+        let ctx = Context::default();
+        let mut frame = 0;
+        let mut show = |events: Vec<egui::Event>| {
+            frame += 1;
+            let palette = crate::theme::Theme::default().palette();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))),
+                    time: Some(frame as f64 / 60.0),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    Floater::new(
+                        "stay_fixture",
+                        aurora_i18n::tr!("controls-title"),
+                        pos2(300.0, 200.0),
+                        vec2(256.0, 200.0),
+                    )
+                    .silent()
+                    .width_only()
+                    .size_limits(vec2(132.0, 80.0), vec2(640.0, f32::INFINITY))
+                    .show(ui.ctx(), &palette, &mut true, |ui| {
+                        // content that wants to be much wider
+                        ui.set_min_width(420.0);
+                        ui.label("wide content");
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            ctx.memory(|m| m.area_rect(Id::unique("stay_fixture")).unwrap())
+        };
+        let mut rect = show(vec![]);
+        for _ in 0..8 {
+            rect = show(vec![]);
+        }
+        let grip = pos2(rect.right() + 1.0, rect.center().y);
+        show(vec![egui::Event::PointerMoved(grip)]);
+        show(vec![egui::Event::PointerButton {
+            pos: grip,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        }]);
+        let target = pos2(grip.x - 90.0, grip.y);
+        let dragged = show(vec![egui::Event::PointerMoved(target)]);
+        show(vec![egui::Event::PointerButton {
+            pos: target,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Default::default(),
+        }]);
+        let mut after = show(vec![]);
+        for _ in 0..8 {
+            after = show(vec![]);
+        }
+        assert!(
+            after.width() < rect.width() - 40.0,
+            "shrunk: {rect:?} -> {after:?} (dragged {dragged:?})"
+        );
+        assert!(
+            (after.width() - dragged.width()).abs() < 2.0,
+            "stays put: dragged {dragged:?}, after {after:?}"
+        );
+        let saved = ctx.data_mut(|d| d.get_persisted::<Vec2>(Id::unique("stay_fixture").with("user_size")));
+        assert!(
+            saved.is_some_and(|size| (size.x - after.width()).abs() < 2.0),
+            "persisted {saved:?}"
+        );
+    }
 }

@@ -585,8 +585,9 @@ impl Notification {
     /// invitations stay listed under the bell, answerable there.
     pub fn dreamz_silent(&self) -> bool {
         // .18: a private conversation pops up visibly (with the
-        // iMessage sound); teleports pop at the top right through
-        // their banner, so they stay silent here to never double.
+        // iMessage sound); .19 it pops at the top right through the
+        // same banner as teleports (`dreamz_top_banner`), and the
+        // toast/card paths skip top banners, so it never doubles.
         // Group notices/messages and every other notification wait
         // silently behind the flashing badge.
         !matches!(
@@ -595,18 +596,26 @@ impl Notification {
         )
     }
 
-    /// DREAMZ (.15, fixed .17): a teleport invitation (or a request
-    /// to offer one) is the one offer Kela wants to see pop up --
-    /// small, at the top of the screen, with its answer on it --
-    /// while messages, group notices and everything else stay in
+    /// DREAMZ (.15, fixed .17, messages .19): a teleport invitation
+    /// (or a request to offer one) and a private conversation's
+    /// message pop up small at the top right of the screen -- Kela
+    /// (.19): "can we have it to where the messages go to the top
+    /// ... like how it is with the teleport ... I just want
+    /// something where people can see that somebody text them" --
+    /// while group notices/messages and everything else stay in
     /// their own section behind the alert button's flashing badge.
     /// The side toasts/cards skip it in every mode (never doubled);
     /// the banner is drawn apart, in
-    /// `ui::notifications::teleport_banner`, from the pending offer
-    /// itself, so being marked read (the sender's conversation in
-    /// sight) or arriving while the list is open cannot lose it.
+    /// `ui::notifications::teleport_banner`, from the pending entry
+    /// itself, so arriving while the list is open cannot lose it.
+    /// A teleport pops read or not (the sender's conversation in
+    /// sight marks it read); a message only while unread, and
+    /// never in do not disturb (the banner checks both).
     pub fn dreamz_top_banner(&self) -> bool {
-        matches!(self.data, Data::Lure { .. } | Data::TeleportRequest { .. })
+        matches!(
+            self.data,
+            Data::Lure { .. } | Data::TeleportRequest { .. } | Data::Message { group: false, .. }
+        )
     }
 
     pub fn opens(&self) -> bool {
@@ -1477,8 +1486,8 @@ mod tests {
             let id = n.push(kind, "x", "y", data);
             assert!(n.list.iter().find(|x| x.id == id).unwrap().dreamz_silent());
         }
-        // .15: a teleport invitation is silent to the side toasts but
-        // pops small at the top; a message never does
+        // .15/.19: a teleport invitation and a private message pop
+        // small at the top right; a group message never does
         let lure = n.push(
             Kind::Teleport,
             "Jane Doe",
@@ -1494,8 +1503,16 @@ mod tests {
         assert!(
             n.list
                 .iter()
-                .filter(|x| matches!(x.data, Data::Message { .. }))
-                .all(|x| !x.dreamz_top_banner())
+                .filter(|x| matches!(x.data, Data::Message { group: false, .. }))
+                .all(|x| x.dreamz_top_banner()),
+            "a private message pops at the top like a teleport"
+        );
+        assert!(
+            n.list
+                .iter()
+                .filter(|x| matches!(x.data, Data::Message { group: true, .. }))
+                .all(|x| !x.dreamz_top_banner() && x.dreamz_silent()),
+            "a group message stays silent behind the badge"
         );
         assert!(crate::settings::Settings::default().dreamz_no_popups);
     }

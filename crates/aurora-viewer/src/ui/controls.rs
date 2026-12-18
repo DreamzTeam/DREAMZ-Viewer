@@ -50,7 +50,7 @@ const WIDTH: f32 = 256.0;
 /// and the chosen width persists with the window layout. The least
 /// width is about the Classic small camera window's (165), so the
 /// panel can go properly small instead of stopping at 252.
-const MIN_WIDTH: f32 = 168.0;
+const MIN_WIDTH: f32 = 132.0;
 const MAX_WIDTH: f32 = 640.0;
 /// The body's width inside the window's margins (`widgets::Floater`).
 #[cfg(test)]
@@ -537,7 +537,7 @@ impl ControlsUi {
                 };
                 let enabled = !free || tab == Tab::Camera;
                 let why = aurora_i18n::tr!("controls-free-movement-off");
-                let tab_w = ((ui.available_width() - ROW_GAP) / 2.0).max(72.0);
+                let tab_w = ((ui.available_width() - ROW_GAP) / 2.0).max(44.0);
                 let resp = widgets::pill_tab_wide(ui, p, icon, label, self.tab == tab, tab_w, enabled, why);
                 let resp = if enabled { resp.on_hover_text(label) } else { resp };
                 if resp.clicked() {
@@ -939,7 +939,7 @@ const VIEW_PRESETS: [(CameraPreset, &str); 7] = [
 /// least width, the gaps around the sticks tightening with it.
 fn stick_size(width: f32) -> f32 {
     let gap = if width < 210.0 { 6.0 } else { 12.0 };
-    ((width - ZOOM_W - 4.0 * gap) / 2.0).clamp(36.0, 140.0)
+    ((width - ZOOM_W - 4.0 * gap) / 2.0).clamp(24.0, 140.0)
 }
 
 /// The orbit and pan joysticks, with zoom between them.
@@ -1258,7 +1258,7 @@ fn pad(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
     // movement tab big); the up/down column's extra room tightens too
     let avail = ui.available_width();
     let extra = if avail < 210.0 { 6.0 } else { 12.0 };
-    let button = ((avail - 3.0 * 4.0 - extra) / 4.0).clamp(26.0, PAD_BUTTON);
+    let button = ((avail - 3.0 * 4.0 - extra) / 4.0).clamp(20.0, PAD_BUTTON);
     let width = 4.0 * button + 3.0 * 4.0 + extra;
     let drag_id = ui.scope_id().with("movement-pad-press");
     for row in rows {
@@ -1331,7 +1331,7 @@ fn classic_camera(ui: &mut egui::Ui, p: &Palette, view: &View, naming: &mut Shot
         for (n, (preset, icon)) in VIEW_PRESETS.into_iter().enumerate() {
             let label = short_view(preset);
             let tip = format!("{label} (Alt+{})", n + 1);
-            let width = (label.len() as f32 * 7.0 + 34.0).max(64.0);
+            let width = (label.len() as f32 * 7.0 + 34.0).clamp(52.0, 96.0);
             let button = mode_button(ui, p, icon, label, view.preset == preset, true, width).on_hover_text(tip);
             view_menu(&button, p, view, preset, out);
             if button.clicked() {

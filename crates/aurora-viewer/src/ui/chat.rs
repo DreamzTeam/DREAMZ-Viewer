@@ -226,6 +226,9 @@ pub struct ChatUi {
     /// DREAMZ phone chat: pinned conversations, in pin order, given every
     /// frame by the app from `Settings::pinned_conversations`.
     pub pinned: Vec<uuid::Uuid>,
+    /// DREAMZ per-person ringtones, given every frame by the app
+    /// from `Settings::person_ringtones` (menu checkmarks).
+    pub ringtones: HashMap<uuid::Uuid, crate::settings::DreamzRingtone>,
     /// DREAMZ iPhone conversations: the phone shows its Messages list
     /// (true) or the open thread / Contacts friend list (false).
     pub phone_list: bool,
@@ -1999,6 +2002,9 @@ pub enum ConvAction {
     /// Pin / unpin a conversation at the top of the column (DREAMZ
     /// phone chat): the app keeps it in the settings.
     TogglePin(uuid::Uuid),
+    /// DREAMZ: give this person their own ringtone (None = back to
+    /// the default sound); the app saves it and previews it.
+    SetRingtone(uuid::Uuid, Option<crate::settings::DreamzRingtone>),
     Local(OutgoingChat),
     Im {
         to: uuid::Uuid,
@@ -4768,7 +4774,7 @@ pub fn show(
                     )
                     .resp;
                     conv_menu::demo_mark(ui.ctx(), world, st, None, local.rect);
-                    conv_menu::attach(&local, p, world, &mut actions, None);
+                    conv_menu::attach(&local, p, world, &mut actions, None, None);
                     st.reorder.local_row(&local);
                     if st.reorder.dragging(None)
                         && let Some(g) = st.reorder.ghost(ui.ctx())
@@ -4840,7 +4846,7 @@ pub fn show(
                             st.reveal = None;
                         }
                         conv_menu::demo_mark(ui.ctx(), world, st, Some(other), entry.resp.rect);
-                        conv_menu::attach(&entry.resp, p, world, &mut actions, Some(other));
+                        conv_menu::attach(&entry.resp, p, world, &mut actions, Some(other), st.ringtones.get(&other).copied());
                         st.reorder.row(world, other, &entry.resp);
                         if st.reorder.dragging(Some(other))
                             && let Some(g) = st.reorder.ghost(ui.ctx())

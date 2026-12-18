@@ -39,6 +39,7 @@ use egui::{RichText, Vec2};
 use model::Action;
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
+mod attachment_saver;
 pub(crate) mod batch;
 mod clipboard;
 mod folders;
@@ -1483,6 +1484,7 @@ fn worn_list(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut AppearanceU
     };
     if !edit {
         st.retain_items(WORN_SCOPE, &order);
+        attachment_saver::show(ui, p, world);
     }
     let mut present = HashSet::new();
     for link in links.iter().filter(listed) {

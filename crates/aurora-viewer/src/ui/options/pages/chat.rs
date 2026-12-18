@@ -1162,6 +1162,44 @@ fn notifications(cx: &mut Cx) {
                 },
             );
         });
+        // DREAMZ ringtones: choose the default message sound (each
+        // person can also get their own, right-click their
+        // conversation > Ringtone); tapping one previews it
+        let p = cx.p;
+        cx.row(
+            tr!("ui-options-ringtone"),
+            tr!("ui-options-ringtone-hint"),
+            &fields!(default_ringtone),
+            |ui, s| {
+                let mut changed = false;
+                ui.horizontal_wrapped(|ui| {
+                    for tone in crate::settings::DreamzRingtone::ALL {
+                        let label = match tone {
+                            crate::settings::DreamzRingtone::Imessage => tr!("ui-chat-ringtone-imessage"),
+                            crate::settings::DreamzRingtone::Diamond => tr!("ui-chat-ringtone-diamond"),
+                            crate::settings::DreamzRingtone::Crown => tr!("ui-chat-ringtone-crown"),
+                            crate::settings::DreamzRingtone::Rose => tr!("ui-chat-ringtone-rose"),
+                            crate::settings::DreamzRingtone::Butterfly => tr!("ui-chat-ringtone-butterfly"),
+                            crate::settings::DreamzRingtone::Cash => tr!("ui-chat-ringtone-cash"),
+                            crate::settings::DreamzRingtone::Classic => tr!("ui-chat-ringtone-classic"),
+                        };
+                        let label = if s.default_ringtone == tone {
+                            format!("\u{2713} {label}")
+                        } else {
+                            label.to_owned()
+                        };
+                        if crate::ui::widgets::flat_button(ui, &p, &label).clicked() {
+                            s.default_ringtone = tone;
+                            changed = true;
+                            if let Some(id) = s.audio.ui.resolve(tone.sound(), true) {
+                                crate::ui::sound_cues::preview_gain(ui.ctx(), id, s.dreamz_notification_volume);
+                            }
+                        }
+                    }
+                });
+                changed
+            },
+        );
         cx.toggle(tr!("ui-options-toast-im"), tr!("ui-options-toast-im-hint"), &field!(toast_im));
         cx.toggle(tr!("ui-options-toast-group-im"), "", &field!(toast_group_im));
         // only what toasts can stay under the bell

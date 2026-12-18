@@ -300,14 +300,20 @@ impl Preset {
             // complexity limit, ultra water and mirrors, more
             // projector shadows -- and SMAA at native resolution
             // instead of FSR, so nothing is upscaled soft
+            // DREAMZ .19 (Kela: Realistic HD gave a black
+            // screen): the .18 maximums (320 m, LOD 4, ultra
+            // mirrors/water at native resolution with traced
+            // reflections) overran video memory. Capped to a
+            // load a gaming laptop actually draws -- still past
+            // Vivid in detail, native resolution kept.
             Preset::Realistic => Values {
-                draw_distance: 320.0,
-                lod_factor: 4.0,
-                max_avatars: 32,
+                draw_distance: 256.0,
+                lod_factor: 3.0,
+                max_avatars: 24,
                 max_complexity: 0,
-                projector_shadow_limit: 8,
-                water_reflections: 4,
-                mirrors: 4,
+                projector_shadow_limit: 4,
+                water_reflections: 2,
+                mirrors: 2,
                 antialiasing: 6,
                 sharpen: 0.5,
                 ssr: true,
@@ -394,31 +400,31 @@ impl Preset {
                 s.fsr_sharpness = 80;
             }
             Preset::Vivid => {
-                // DREAMZ .18 (Kela: Vivid was "super super high
-                // glow", blurry and too bright): a gentle grade --
-                // a little lift over Deluxe, not a wash -- with
-                // stronger sharpening so FSR stays crisp.
-                s.exposure = 1.05;
+                // DREAMZ .19 (Kela tested .18: Vivid "toned down
+                // a lot but still really glowy"): no exposure lift
+                // at all now, barely-there sun rays, colour from
+                // the ambient/tone mix only -- vivid, not glowing.
+                s.exposure = 1.0;
                 s.tonemapper = 1;
-                s.tonemap_mix = 0.75;
+                s.tonemap_mix = 0.72;
                 s.colored_sky_ambient = true;
                 s.sun_rays = true;
-                s.sun_rays_strength = 0.25;
+                s.sun_rays_strength = 0.1;
                 s.fsr_quality = 1;
                 s.fsr_sharpness = 95;
             }
             Preset::Realistic => {
                 // natural filmic grade + native resolution: true
                 // 4K/8K detail, nothing upscaled or auto-scaled down
-                s.exposure = 1.05;
+                s.exposure = 1.0;
                 s.tonemapper = 1;
-                s.tonemap_mix = 0.8;
+                s.tonemap_mix = 0.75;
                 s.colored_sky_ambient = true;
                 s.sun_rays = true;
-                s.sun_rays_strength = 0.35;
+                s.sun_rays_strength = 0.15;
                 s.render_scale_percent = 100;
                 s.render_scale_auto = false;
-                s.probe_range = 512.0;
+                s.probe_range = 256.0;
             }
             Preset::Deluxe => {
                 s.exposure = 1.0;
@@ -464,16 +470,16 @@ impl Preset {
                         })
                 && (*p != Preset::Vivid
                     || (s.glow
-                        && (s.exposure - 1.05).abs() < 0.01
+                        && (s.exposure - 1.0).abs() < 0.01
                         && s.tonemapper == 1
-                        && (s.tonemap_mix - 0.75).abs() < 0.01
+                        && (s.tonemap_mix - 0.72).abs() < 0.01
                         && s.colored_sky_ambient
                         && s.sun_rays))
                 && (*p != Preset::Realistic
                     || (s.glow
-                        && (s.exposure - 1.05).abs() < 0.01
+                        && (s.exposure - 1.0).abs() < 0.01
                         && s.tonemapper == 1
-                        && (s.tonemap_mix - 0.8).abs() < 0.01
+                        && (s.tonemap_mix - 0.75).abs() < 0.01
                         && s.colored_sky_ambient
                         && s.sun_rays
                         && s.render_scale_percent == 100
@@ -962,16 +968,17 @@ impl Effects {
     /// and reflections traced -- Aurora's effects all on, for the
     /// bright futuristic look.
     pub const VIVID: Effects = Effects {
-        // DREAMZ .18 toned down (Kela: too bright, blurry glow):
-        // bloom a hint, indirect light at a natural level, firmer
-        // shadow edges -- vivid colour, sharp picture.
+        // DREAMZ .19 toned down again (Kela: .18 still really
+        // glowy): bloom barely a hint, indirect light below
+        // natural, firmer shadow edges -- vivid colour, no glow
+        // wash, sharp picture.
         bloom: true,
-        bloom_strength: 0.25,
+        bloom_strength: 0.08,
         contact_shadows: true,
         soft_shadows: true,
         shadow_softness: 0.2,
         screen_indirect_light: true,
-        screen_indirect_intensity: 1.0,
+        screen_indirect_intensity: 0.6,
         ray_tracing: crate::settings::RayTracingSettings {
             reflections: true,
             ..crate::settings::RayTracingSettings::DELUXE
@@ -980,9 +987,11 @@ impl Effects {
     /// DREAMZ Realistic HD's: Vivid's traced effects with a subtler
     /// bloom and indirect light, for natural light instead of glow.
     pub const REALISTIC: Effects = Effects {
-        bloom_strength: 0.2,
+        // .19: no stronger glow than Vivid (black-screen fix
+        // above); natural light, not glow
+        bloom_strength: 0.08,
         shadow_softness: 0.3,
-        screen_indirect_intensity: 0.8,
+        screen_indirect_intensity: 0.6,
         ..Effects::VIVID
     };
     /// The former Deluxe's, before Deluxe (RT): the contact shadows and
@@ -1402,8 +1411,8 @@ mod tests {
         Preset::Vivid.apply(&mut s);
         assert_eq!(Preset::matching(&s), Some(Preset::Vivid));
         // Aelo-like: bloom, glow, vivid grade, sun rays
-        assert!(s.bloom && s.bloom_strength <= 0.3 && s.exposure <= 1.05 && s.glow && s.sun_rays && s.colored_sky_ambient);
-        assert!(s.exposure > 1.0 && s.tonemap_mix > crate::settings::TONEMAP_MIX);
+        assert!(s.bloom && s.bloom_strength <= 0.1 && s.exposure == 1.0 && s.glow && s.sun_rays && s.colored_sky_ambient);
+        assert!(s.sun_rays_strength <= 0.1 && s.tonemap_mix > crate::settings::TONEMAP_MIX);
         // Aurora engine: GTAO Ultra, RT shadows/indirect/reflections,
         // SSR, soft + contact shadows, FSR for speed, crisp textures
         assert_eq!((s.ao_method, s.gtao_quality), (1, 3));
@@ -1412,7 +1421,7 @@ mod tests {
         assert_eq!(s.antialiasing, 7);
         assert_eq!((s.anisotropy, s.max_texture_resolution), (16, MAX_TEXTURE_RESOLUTION));
         // grade moved by hand: Custom
-        s.exposure = 1.0;
+        s.exposure = 1.1;
         assert_eq!(Preset::matching(&s), None);
         // toggle back to Deluxe (RT): clean Aurora grade restored
         Preset::Deluxe.apply(&mut s);
@@ -1433,10 +1442,10 @@ mod tests {
         };
         Preset::Realistic.apply(&mut s);
         assert_eq!(Preset::matching(&s), Some(Preset::Realistic));
-        // farther and finer than Vivid, nothing capped or upscaled
-        assert_eq!((s.draw_distance, s.lod_factor), (320.0, 4.0));
-        assert_eq!((s.max_avatars, s.max_complexity, s.max_particles), (32, 0, 8192));
-        assert_eq!((s.shadow_quality, s.water_reflections, s.mirrors), (4, 4, 4));
+        // .19 black-screen cap: still farther than Vivid, native, drawable
+        assert_eq!((s.draw_distance, s.lod_factor), (256.0, 3.0));
+        assert_eq!((s.max_avatars, s.max_complexity, s.max_particles), (24, 0, 8192));
+        assert_eq!((s.shadow_quality, s.water_reflections, s.mirrors), (4, 2, 2));
         assert_eq!((s.ao_method, s.gtao_quality, s.anisotropy), (1, 3, 16));
         assert!(s.ray_tracing.enabled && s.ray_tracing.reflections && s.ssr);
         assert!(s.soft_shadows && s.contact_shadows && s.screen_indirect_light && s.glow);

@@ -189,6 +189,8 @@ pub const COMMANDS: &[Command] = commands![
     "movelock", "lock-filled", "movelock-title", true;
     "water_walk", "walk", "movement-water-walk", true;
     "resync_animations", "refresh", "toolbar-command-resync-animations", true;
+    // DREAMZ .19: one tap re-downloads the textures on screen
+    "refresh_textures", "refresh", "ui-context-refresh-textures", true;
     "regiontracker", "location-filled", "toolbar-command-region-tracker", true;
     "group_titles", "tags-filled", "toolbar-command-group-titles", true;
     "wearable_favorites", "hanger-2-filled", "toolbar-command-wearable-favorites", true;

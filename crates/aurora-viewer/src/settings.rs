@@ -327,6 +327,49 @@ pub enum NotificationsStyle {
     Legacy,
 }
 
+/// DREAMZ per-person ringtones: the cool sound a private message from
+/// one person makes, assigned per contact (right-click their
+/// conversation > Ringtone). Default is the iMessage sound everyone
+/// gets; the rest are distinct existing interface sounds under
+/// DREAMZ names, so no two people need sound alike.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum DreamzRingtone {
+    #[default]
+    Imessage,
+    Diamond,
+    Crown,
+    Rose,
+    Butterfly,
+    Cash,
+    Classic,
+}
+
+impl DreamzRingtone {
+    pub const ALL: [DreamzRingtone; 7] = [
+        DreamzRingtone::Imessage,
+        DreamzRingtone::Diamond,
+        DreamzRingtone::Crown,
+        DreamzRingtone::Rose,
+        DreamzRingtone::Butterfly,
+        DreamzRingtone::Cash,
+        DreamzRingtone::Classic,
+    ];
+
+    /// The interface sound asset this ringtone plays.
+    pub fn sound(self) -> crate::ui_sound::UiSound {
+        use crate::ui_sound::UiSound;
+        match self {
+            DreamzRingtone::Imessage => UiSound::NewIncomingImSession,
+            DreamzRingtone::Diamond => UiSound::FriendOnline,
+            DreamzRingtone::Crown => UiSound::TeleportOffer,
+            DreamzRingtone::Rose => UiSound::FriendshipOffer,
+            DreamzRingtone::Butterfly => UiSound::ChatMention,
+            DreamzRingtone::Cash => UiSound::MoneyChangeUp,
+            DreamzRingtone::Classic => UiSound::IncomingVoiceCall,
+        }
+    }
+}
+
 /// Where the friends' online / offline toasts of Aurora's notification
 /// center stand (Preferences › Chat › Toasts), in the room the bars leave
 /// (`ui/notification_center/presence.rs`). Top right by default, under the
@@ -1818,6 +1861,14 @@ pub struct Settings {
     /// DREAMZ phone chat: conversations pinned at the top of the column,
     /// in pin order (iMessage-style pinned people).
     pub pinned_conversations: Vec<uuid::Uuid>,
+    /// DREAMZ per-person ringtones: person -> their message sound.
+    /// Absent = the default iMessage sound.
+    #[serde(default)]
+    pub person_ringtones: std::collections::HashMap<uuid::Uuid, DreamzRingtone>,
+    /// DREAMZ: the ringtone everyone without their own assigned
+    /// sound uses (Preferences > Chat, previewed there).
+    #[serde(default)]
+    pub default_ringtone: DreamzRingtone,
     /// Preferences › Inventory › Received items: keeping an offer opens the
     /// inventory on what it gave (ShowInInventory, off by default as in the
     /// Legacy Viewer).
@@ -2590,7 +2641,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 71;
+const SETTINGS_VERSION: u32 = 72;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3350,6 +3401,8 @@ impl Default for Settings {
             auto_accept_inventory_notify: true,
             auto_accept_group_invites: false,
             pinned_conversations: Vec::new(),
+            person_ringtones: std::collections::HashMap::new(),
+            default_ringtone: DreamzRingtone::Imessage,
             show_accepted_in_inventory: false,
             ground_avatar_feet: false,
             ground_feet_while_moving: false,
@@ -4619,6 +4672,27 @@ impl Settings {
             self.radar.region_leave = true;
             self.radar.toasts = false;
         }
+        if self.settings_version < 72 {
+            // DREAMZ .19 (Kela tested .18: Vivid "toned down a
+            // lot but still really glowy"): a profile still on
+            // the exact .18 Vivid grade takes the less-glow one
+            // once (values chosen by hand stay), so she does not
+            // have to re-tap Vivid to see the fix.
+            if (self.exposure - 1.05).abs() < 0.01 && (self.bloom_strength - 0.25).abs() < 0.01 {
+                self.exposure = 1.0;
+                self.tonemap_mix = 0.72;
+                self.bloom_strength = 0.08;
+                self.screen_indirect_intensity = 0.6;
+                self.sun_rays_strength = 0.1;
+            }
+            // Realistic HD black screen (.18 maximums overran
+            // video memory): a profile still on that exact load
+            // takes the capped .19 Realistic once.
+            if (self.draw_distance - 320.0).abs() < 0.01 && (self.exposure - 1.05).abs() < 0.01 && (self.bloom_strength - 0.2).abs() < 0.01
+            {
+                crate::graphics_presets::Preset::Realistic.apply(&mut self);
+            }
+        }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13
             // silenced only group notices/invites/messages, so alerts
@@ -4928,6 +5002,8 @@ impl Settings {
             changed |= toolbar.migrate_vr_button();
             changed |= toolbar.migrate_director_button();
             changed |= toolbar.migrate_radar_button();
+            changed |= toolbar.migrate_huds_button();
+            changed |= toolbar.migrate_refresh_textures_button();
             changed |= toolbar.migrate_build_icons();
         }
         if !self.legacy_toolbars.is_empty() {
@@ -8399,6 +8475,25 @@ mod tests {
         let loaded = Settings::load_from(&path);
 
         assert!(!loaded.glow);
+        let _ = std::fs::remove_dir_all(path.parent().expect("settings directory"));
+    }
+
+    #[test]
+    fn person_ringtones_survive_saving_and_loading() {
+        let path = scratch_settings_file();
+        let person = uuid::Uuid::from_u128(42);
+        let mut settings = Settings {
+            default_ringtone: DreamzRingtone::Diamond,
+            ..Settings::default()
+        };
+        settings.person_ringtones.insert(person, DreamzRingtone::Cash);
+        settings.save_to(&path);
+        let loaded = Settings::load_from(&path);
+        assert_eq!(loaded.default_ringtone, DreamzRingtone::Diamond);
+        assert_eq!(loaded.person_ringtones.get(&person), Some(&DreamzRingtone::Cash));
+        // every ringtone is a different sound, so people sound apart
+        let sounds: std::collections::HashSet<_> = DreamzRingtone::ALL.iter().map(|t| format!("{:?}", t.sound())).collect();
+        assert_eq!(sounds.len(), DreamzRingtone::ALL.len());
         let _ = std::fs::remove_dir_all(path.parent().expect("settings directory"));
     }
 

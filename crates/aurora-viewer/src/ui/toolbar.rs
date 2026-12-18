@@ -235,6 +235,12 @@ pub struct ToolbarSettings {
     pub director_button_migrated: bool,
     /// The same for Radar (DREAMZ .18), placed next to People.
     pub radar_button_migrated: bool,
+    /// The same for the HUDs toggle (DREAMZ .19), placed next to
+    /// Appearance on the bottom bar.
+    pub huds_button_migrated: bool,
+    /// The same for Refresh textures (DREAMZ .19), placed next to
+    /// Appearance/HUDs on the bottom bar.
+    pub refresh_textures_button_migrated: bool,
     /// The quick import bar's block got its buttons, once (`drawers::ensure_import_bar`).
     pub import_bar_filled: bool,
     /// The same for its Ctrl+U.
@@ -584,6 +590,100 @@ impl ToolbarSettings {
         match bar {
             Some((bar, at)) => bar.insert(at, radar),
             None => self.buttons.get_or_insert_default().push(radar),
+        }
+        true
+    }
+
+    /// One-time discovery of the HUDs toggle (DREAMZ .19, Kela: a
+    /// dance HUD "takes up your screen"; an icon at the bottom to
+    /// cut HUDs off and back on without removing them): a bar the
+    /// user arranged gets its button right after Appearance (or
+    /// Inventory), on whichever bar that one stands, else at the
+    /// end of the bottom bar. A bar that follows the skin already
+    /// has it (`Layout::default`); an emptied bottom bar, a HUDs
+    /// button already placed or removed later are left alone. The
+    /// button toggles Show HUDs: hidden HUDs stay worn, they only
+    /// stop showing (and stop taking clicks), and the button lights
+    /// with a crossed-out icon while they are hidden.
+    pub fn migrate_huds_button(&mut self) -> bool {
+        if self.huds_button_migrated {
+            return false;
+        }
+        self.huds_button_migrated = true;
+        if self.drawer_of("huds").is_some() {
+            return true;
+        }
+        let Some(bottom) = &mut self.buttons else {
+            return true;
+        };
+        if bottom.is_empty()
+            || bottom
+                .iter()
+                .chain(&self.left)
+                .chain(&self.right)
+                .chain(&self.top)
+                .any(|b| b.command == "huds")
+        {
+            return true;
+        }
+        let huds = ToolButton {
+            command: "huds".into(),
+            icon: "device-desktop-filled".into(),
+            tooltip: aurora_i18n::tr!("toolbar-command-huds").into(),
+        };
+        let bar = [bottom, &mut self.left, &mut self.right].into_iter().find_map(|bar| {
+            bar.iter()
+                .position(|b| b.command == "appearance" || b.command == "inventory")
+                .map(|i| (bar, i + 1))
+        });
+        match bar {
+            Some((bar, at)) => bar.insert(at, huds),
+            None => self.buttons.get_or_insert_default().push(huds),
+        }
+        true
+    }
+
+    /// One-time discovery of Refresh textures (DREAMZ .19, Kela:
+    /// "easy Refresh textures button"): a bar the user arranged
+    /// gets its button right after HUDs (or Appearance, or
+    /// Inventory), on whichever bar that one stands, else at the
+    /// end of the bottom bar. A bar that follows the skin already
+    /// has it (`Layout::default`); an emptied bottom bar, a button
+    /// already placed or removed later are left alone.
+    pub fn migrate_refresh_textures_button(&mut self) -> bool {
+        if self.refresh_textures_button_migrated {
+            return false;
+        }
+        self.refresh_textures_button_migrated = true;
+        if self.drawer_of("refresh_textures").is_some() {
+            return true;
+        }
+        let Some(bottom) = &mut self.buttons else {
+            return true;
+        };
+        if bottom.is_empty()
+            || bottom
+                .iter()
+                .chain(&self.left)
+                .chain(&self.right)
+                .chain(&self.top)
+                .any(|b| b.command == "refresh_textures")
+        {
+            return true;
+        }
+        let button = ToolButton {
+            command: "refresh_textures".into(),
+            icon: "refresh".into(),
+            tooltip: aurora_i18n::tr!("ui-context-refresh-textures").into(),
+        };
+        let bar = [bottom, &mut self.left, &mut self.right].into_iter().find_map(|bar| {
+            bar.iter()
+                .position(|b| b.command == "huds" || b.command == "appearance" || b.command == "inventory")
+                .map(|i| (bar, i + 1))
+        });
+        match bar {
+            Some((bar, at)) => bar.insert(at, button),
+            None => self.buttons.get_or_insert_default().push(button),
         }
         true
     }

@@ -57,6 +57,23 @@ impl App {
         self.send(NetCommand::AvatarTexturesRequest(id));
     }
 
+    /// DREAMZ .19: the toolbar's easy Refresh textures button
+    /// (Kela: blurry textures while walking, one tap to fix).
+    /// Refreshes the textures on screen, largest first, capped,
+    /// plus our own bakes, and says in nearby chat how many are
+    /// downloading again so she knows the tap landed.
+    pub(super) fn refresh_textures_around(&mut self) {
+        if !self.in_world() {
+            return;
+        }
+        let asked = self.scene.textures.refresh_in_view(512);
+        let me = self.world.agent_id;
+        self.refresh_avatar_textures(me);
+        log::info!("refresh textures button: {asked} textures on screen");
+        self.world
+            .system_message(aurora_i18n::tr!("app-refresh-textures-notice", count = asked));
+    }
+
     /// Advanced.RebakeTextures (handle_rebake_textures): the server bakes
     /// our outfit again (`World::rebake`) and our bakes are downloaded again
     /// (FIRE-11800). Its local parts have no counterpart here: Aurora only

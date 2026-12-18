@@ -196,9 +196,10 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
         }
     }
     for n in list.list.iter().filter(|n| n.id > c.last_seen && card(n)) {
-        // a teleport offer/request never rolls out here: it pops
-        // small at the top instead (`teleport_banner`), whatever
-        // the no-popups setting, so it is never doubled or lost
+        // a teleport offer/request and a private message never
+        // roll out here: they pop small at the top right instead
+        // (`teleport_banner`), whatever the no-popups setting, so
+        // they are never doubled or lost
         if !n.stays_until_answered()
             && !n.read
             && !n.quiet
@@ -219,7 +220,8 @@ pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds
     if let Some(last) = list.list.iter().map(|n| n.id).max() {
         c.last_seen = c.last_seen.max(last);
     }
-    // a teleport banner at the top replaces any rolled-out card
+    // a top banner (teleport / private message) replaces any
+    // rolled-out card
     c.peek
         .retain(|p| list.list.iter().find(|n| n.id == p.id).is_none_or(|n| !n.dreamz_top_banner()));
     if m.no_popups {
@@ -462,10 +464,15 @@ pub fn show(
         env.message_seconds,
     );
     // a friend's notice leaves the list with its toast, a message kept out
-    // of the bell with its card
-    let (presence, peek) = (&nui.center.presence, &nui.center.peek);
-    list.list
-        .retain(|n| !n.transient || presence.iter().any(|t| t.id == n.id) || peek.iter().any(|p| p.id == n.id));
+    // of the bell with its card -- or, DREAMZ .19, with its top
+    // banner, until that banner is crossed away or runs out
+    let (presence, peek, banner_done) = (&nui.center.presence, &nui.center.peek, &nui.teleport_done);
+    list.list.retain(|n| {
+        !n.transient
+            || presence.iter().any(|t| t.id == n.id)
+            || peek.iter().any(|p| p.id == n.id)
+            || (n.dreamz_top_banner() && !banner_done.contains(&n.id))
+    });
     let listed_now = list.listed().next().is_some();
     if nui.open && super::notifications::list_emptied(nui.was_listed, listed_now, nui.center.tab) {
         nui.open = false;
@@ -492,9 +499,9 @@ pub fn show(
     nui.center.inner_width = inner;
     let (anchor_y, above, available) = super::widgets::popup_vertical(screen, bell, screen.height() * 0.65 + 80.0, 6.0);
     let pos = egui::pos2(x, anchor_y);
-    // DREAMZ: teleports pop small at the top right corner even though no
-    // card rolls out; messages/groups stay in their section behind
-    // the flashing badge
+    // DREAMZ: teleports and private messages pop small at the top
+    // right corner even though no card rolls out; groups stay in
+    // their section behind the flashing badge
     answers.extend(cards::teleport_banner(ctx, p, icons, world, list, nui, env, dnd));
     let unroll = ctx.animate_bool_with_time_and_easing(
         egui::Id::unique("notification_center_unroll"),

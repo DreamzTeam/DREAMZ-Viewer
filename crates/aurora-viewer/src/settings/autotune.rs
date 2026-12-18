@@ -33,13 +33,16 @@
 //! AutoTuneRenderFarClipMin (32 m, 32 to 256). Originally LGPL 2.1,
 //! Copyright (C) 2022 Linden Research, Inc.
 //!
-//! DREAMZ .18 dynamic resolution (app/autotune.rs): once the
-//! avatars or the draw distance reach their floor and the frames
-//! are still slow, the resolution steps down (an FSR mode coarser,
-//! to Performance at most, or a render-scale step) and back up
-//! when there is room, held apart from the user's values like the
-//! rest, so a non-gaming laptop keeps a sharp FSR picture at a
-//! frame rate it can hold.
+//! DREAMZ .19 (Kela: "completely fix blur walking"): dynamic
+//! resolution NEVER steps down. The .18 lever (a coarser FSR
+//! mode or a render-scale step) blurred the whole screen while
+//! she walked through a busy place and stayed blurred, so the
+//! down step is gone: the picture always draws at the
+//! resolution and FSR mode she chose, and autotune protects the
+//! frame rate with avatars, draw distance and impostors only.
+//! The hold below still knows how to give a stepped-down
+//! resolution back (app/autotune.rs), and its render-scale
+//! floor is 67%, never a blurry 50%.
 //!
 //! DREAMZ .18: on continuously by default (Kela crashed in a crowded
 //! region and wants no crash problems): a 30 fps floor, avatars past
@@ -245,8 +248,11 @@ pub struct Hold {
 
 /// Render-scale steps dynamic resolution walks (percent of the
 /// window; FSR modes walk 0 native AA .. 3 performance instead, and
-/// never to 4 ultra performance: quality stays good).
-const SCALE_STEPS: [u32; 4] = [100, 85, 67, 50];
+/// never to 4 ultra performance: quality stays good). DREAMZ .19
+/// (Kela: "my screen is blurry right now, when I moved it just
+/// looks weird"): the floor is 67, never 50 -- half resolution
+/// upscaled without FSR is a blurry screen, not a sharp one.
+const SCALE_STEPS: [u32; 3] = [100, 85, 67];
 
 /// The next render scale below `scale`, if any.
 fn scale_down(scale: u32) -> Option<u32> {

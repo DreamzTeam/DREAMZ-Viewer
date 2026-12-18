@@ -1,4 +1,5 @@
-//! Preferences › Aurora: what Aurora does differently from the Legacy
+//! Preferences › DREAMZ (the page's name in every locale; the module
+//! keeps its upstream file name): what DREAMZ does differently from the Legacy
 //! Viewer, and for each redrawn element the way back to the Legacy look.
 //! The entry of the sidebar carries the aurora gradient, the one exception
 //! to the theme here (docs/BRANDING.md); the settings keep the rows of the
@@ -476,7 +477,7 @@ pub fn page(cx: &mut Cx, tab: usize) {
                 );
             });
         }
-        _ => {
+        2 => {
             cx.group(tr!("ui-options-aurora-building"), |cx| {
                 cx.wide().choice(
                     tr!("ui-options-aurora-move-hologram"),
@@ -507,6 +508,24 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     ],
                 );
             });
+            cx.group(tr!("ui-options-aurora-animations"), |cx| {
+                let help = warned(
+                    tr!("ui-options-aurora-animation-clock-help"),
+                    tr!("ui-options-aurora-animation-clock-experimental"),
+                );
+                cx.wide().experimental().choice(
+                    tr!("ui-options-aurora-animation-clock"),
+                    &help,
+                    &field!(synchronize_animations),
+                    &[
+                        (true, tr!("ui-options-aurora-animation-clock-synchronized"), true),
+                        (false, tr!("ui-options-aurora-animation-clock-legacy"), false),
+                    ],
+                );
+            });
+        }
+        // Preferences > DREAMZ > Movement (.19, see the GTA row)
+        _ => {
             // the Legacy Viewer's until the human has tried it on the grid,
             // marked experimental meanwhile
             cx.group(tr!("ui-options-aurora-movement"), |cx| {
@@ -524,27 +543,16 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     ],
                 );
                 // DREAMZ GTA-style walking: an option, off by default, not
-                // the main movement (Kela) -- the bulk Aurora look above
-                // never turns it on, only this toggle does
-                cx.toggle(
+                // the main movement (Kela) -- the bulk look never turns
+                // it on, only this toggle does. Preferences > DREAMZ >
+                // Movement (its own tab, .19: Kela could not find it
+                // buried in Behavior, and this page is DREAMZ, not
+                // Aurora); the keywords make Preferences search find
+                // it by "GTA" too
+                cx.keywords("GTA walking movement camera follow third person game").toggle(
                     tr!("ui-options-aurora-gta-walking"),
                     tr!("ui-options-aurora-gta-walking-help"),
                     &field!(camera.gta_walking),
-                );
-            });
-            cx.group(tr!("ui-options-aurora-animations"), |cx| {
-                let help = warned(
-                    tr!("ui-options-aurora-animation-clock-help"),
-                    tr!("ui-options-aurora-animation-clock-experimental"),
-                );
-                cx.wide().experimental().choice(
-                    tr!("ui-options-aurora-animation-clock"),
-                    &help,
-                    &field!(synchronize_animations),
-                    &[
-                        (true, tr!("ui-options-aurora-animation-clock-synchronized"), true),
-                        (false, tr!("ui-options-aurora-animation-clock-legacy"), false),
-                    ],
                 );
             });
         }

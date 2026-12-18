@@ -11,10 +11,42 @@ use std::time::Duration;
 
 /// DREAMZ: the only update feed is DREAMZ's own repository. The upstream
 /// Aurora feed must never be polled, or DREAMZ could update itself into
-/// Aurora; `validate_url` also pins every feed/asset URL to this repo.
+/// Aurora; `validate_url` pins every feed/viewer-asset URL to this repo.
+/// The one exception is the optional ffmpeg/media packs: DREAMZ publishes
+/// no pack of its own, so those exact archives (pinned by size and
+/// SHA-256 in `ffmpeg_pack.rs`/`media_pack.rs`, disclosed in PRIVACY.md)
+/// are fetched from the upstream releases that published them. Pointing
+/// them at this repo instead made every pack download fail ("the file was
+/// not the one expected: nothing was installed"), because no `ffmpeg-1`
+/// release exists here.
 pub const RELEASES: &str = "https://api.github.com/repos/DreamzTeam/DREAMZ-Viewer/releases?per_page=100";
 pub const RELEASE_PAGE: &str = "https://github.com/DreamzTeam/DREAMZ-Viewer/releases";
 const DOWNLOADS: &str = "https://github.com/DreamzTeam/DREAMZ-Viewer/releases/download";
+/// Where the pinned optional packs live (see above): never a viewer feed.
+const PACK_DOWNLOADS: &str = "https://github.com/Aurora-Viewer/Aurora-Viewer/releases/download";
+
+/// An upstream pack archive path, and nothing else upstream: a release
+/// tagged `ffmpeg-<n>` or `media-plugins-<n>` holding its one
+/// `Aurora-…-<n>-<system>.zip`. An upstream viewer release, page or feed
+/// never matches, so this cannot become an update into Aurora.
+fn is_upstream_pack_path(path: &str) -> bool {
+    let Some(rest) = path.strip_prefix("/Aurora-Viewer/Aurora-Viewer/releases/download/") else {
+        return false;
+    };
+    let Some((tag, name)) = rest.split_once('/') else {
+        return false;
+    };
+    let pack = if let Some(n) = tag.strip_prefix("ffmpeg-") {
+        (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| format!("Aurora-FFmpeg-{n}-"))
+    } else if let Some(n) = tag.strip_prefix("media-plugins-") {
+        (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| format!("Aurora-Media-Plugins-{n}-"))
+    } else {
+        None
+    };
+    pack.is_some_and(|prefix| {
+        name.starts_with(&prefix) && name.ends_with(".zip") && !name[prefix.len()..name.len() - 4].is_empty() && !name.contains('/')
+    })
+}
 pub const POLICY: &str = "aurora-update-policy.json";
 pub const MAX_ARCHIVE: u64 = 2 * 1024 * 1024 * 1024;
 /// How long an installation below a new minimum may still sign in, when
@@ -151,13 +183,15 @@ impl Source {
             ensure!(url.origin() == base.origin(), "test asset outside loopback feed");
         } else {
             // DREAMZ only: the feed and release pages/assets must belong to
-            // DreamzTeam/DREAMZ-Viewer, never Aurora or any other repo. The
-            // asset hosts serve the redirect target of a repo asset URL.
+            // DreamzTeam/DREAMZ-Viewer, never Aurora or any other repo --
+            // except the pinned optional-pack archives, which only exist
+            // upstream (`is_upstream_pack_path`). The asset hosts serve
+            // the redirect target of a repo asset URL.
             let path = url.path();
             let trusted = url.scheme() == "https"
                 && match url.host_str() {
                     Some("api.github.com") => path.starts_with("/repos/DreamzTeam/DREAMZ-Viewer/"),
-                    Some("github.com") => path.starts_with("/DreamzTeam/DREAMZ-Viewer/"),
+                    Some("github.com") => path.starts_with("/DreamzTeam/DREAMZ-Viewer/") || is_upstream_pack_path(path),
                     Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com") => true,
                     _ => false,
                 };
@@ -175,6 +209,23 @@ impl Source {
         } else {
             Ok(format!("{DOWNLOADS}/{path}"))
         }
+    }
+
+    /// Address of an optional pack archive (`ffmpeg-<n>`,
+    /// `media-plugins-<n>`): upstream, where that exact pinned archive was
+    /// published (a test feed serves it from its own origin, like
+    /// `asset_url`). Only the pack shapes `is_upstream_pack_path` allows.
+    pub fn pack_asset_url(&self, tag: &str, name: &str) -> Result<String> {
+        ensure!(
+            !tag.is_empty() && !name.is_empty() && !tag.contains(['/', '\\']) && !name.contains(['/', '\\']) && tag != ".." && name != "..",
+            "bad pack name"
+        );
+        if self.loopback {
+            return self.asset_url(tag, name);
+        }
+        let url = format!("{PACK_DOWNLOADS}/{tag}/{name}");
+        self.validate_url(&url)?;
+        Ok(url)
     }
 
     pub fn client(&self) -> Result<Client> {
@@ -609,5 +660,47 @@ mod tests {
         assert!(local.validate_url("http://127.0.0.1:8099/package.zip").is_ok());
         assert!(local.validate_url("http://127.0.0.1:8100/package.zip").is_err());
         assert!(Source::local("https://example.org/feed").is_err());
+    }
+
+    #[test]
+    fn optional_packs_come_from_upstream_but_the_viewer_never_does() {
+        let production = Source::default();
+        // the recording pack Kela's .18 could not download: it was asked
+        // for under DreamzTeam, where no ffmpeg-1 release exists
+        assert_eq!(
+            production
+                .pack_asset_url("ffmpeg-1", "Aurora-FFmpeg-1-windows-x64.zip")
+                .expect("ffmpeg pack"),
+            "https://github.com/Aurora-Viewer/Aurora-Viewer/releases/download/ffmpeg-1/Aurora-FFmpeg-1-windows-x64.zip"
+        );
+        assert!(
+            production
+                .pack_asset_url("media-plugins-1", "Aurora-Media-Plugins-1-windows-x64.zip")
+                .is_ok()
+        );
+        // nothing else upstream: no viewer release, page, feed or other file
+        for url in [
+            "https://github.com/Aurora-Viewer/Aurora-Viewer/releases/download/v0.9.0/Aurora-Viewer-v0.9.0-windows-x64.zip",
+            "https://github.com/Aurora-Viewer/Aurora-Viewer/releases/download/ffmpeg-1/Aurora-Viewer.zip",
+            "https://github.com/Aurora-Viewer/Aurora-Viewer/releases/download/ffmpeg-x/Aurora-FFmpeg-x-windows-x64.zip",
+            "https://github.com/Aurora-Viewer/Aurora-Viewer/releases/tag/ffmpeg-1",
+        ] {
+            assert!(production.validate_url(url).is_err(), "{url}");
+        }
+        for (tag, name) in [
+            ("ffmpeg-1", "../Aurora-FFmpeg-1-windows-x64.zip"),
+            ("../ffmpeg-1", "Aurora-FFmpeg-1-windows-x64.zip"),
+            ("v0.9.0", "Aurora-Viewer.zip"),
+        ] {
+            assert!(production.pack_asset_url(tag, name).is_err(), "{tag}/{name}");
+        }
+        // a test feed still serves packs from itself, never upstream
+        let local = Source::local("http://127.0.0.1:8099/releases").expect("loopback");
+        assert_eq!(
+            local
+                .pack_asset_url("ffmpeg-1", "Aurora-FFmpeg-1-windows-x64.zip")
+                .expect("local pack"),
+            "http://127.0.0.1:8099/download/ffmpeg-1/Aurora-FFmpeg-1-windows-x64.zip"
+        );
     }
 }

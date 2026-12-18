@@ -1048,8 +1048,9 @@ pub struct App {
     script_dialogs_were: usize,
     /// Last tracker beacon sound (FIRE-16969).
     beacon_sound_at: Option<Instant>,
-    /// Last iMessage sound, to coalesce a burst into one soft ding.
-    dreamz_ding_at: Option<Instant>,
+    /// Last iMessage sound per person, to coalesce one person's
+    /// burst into one soft ding (another person still rings).
+    dreamz_ding_at: Option<(uuid::Uuid, Instant)>,
     wind_sound: crate::scene::wind_sound::WindSound,
     /// Rain prototype: the rain's sound (scene/rain_sound.rs).
     rain_sound: crate::scene::rain_sound::RainSound,
@@ -7415,19 +7416,28 @@ impl App {
     /// do-not-disturb (the caller checks). Assets are the existing
     /// interface sounds (respecting her per-sound choices), forced
     /// past their Firestorm play flags -- the toggle here is hers.
-    fn dreamz_ding(&mut self) {
+    fn dreamz_ding(&mut self, person: uuid::Uuid) {
         if !self.settings.dreamz_notification_sound {
             return;
         }
         let now = Instant::now();
-        if self.dreamz_ding_at.is_some_and(|t| now.duration_since(t).as_secs_f32() < 1.5) {
+        if self
+            .dreamz_ding_at
+            .is_some_and(|(who, t)| who == person && now.duration_since(t).as_secs_f32() < 1.5)
+        {
             return;
         }
-        // the iMessage sound, for a private conversation only:
-        // groups, teleports and every other notification are silent
-        let sound = UiSound::NewIncomingImSession;
-        if let Some(id) = self.settings.audio.ui.resolve(sound, true) {
-            self.dreamz_ding_at = Some(now);
+        // that person's own ringtone, or the chosen default sound,
+        // for a private conversation only: groups, teleports and
+        // every other notification are silent
+        let tone = self
+            .settings
+            .person_ringtones
+            .get(&person)
+            .copied()
+            .unwrap_or(self.settings.default_ringtone);
+        if let Some(id) = self.settings.audio.ui.resolve(tone.sound(), true) {
+            self.dreamz_ding_at = Some((person, now));
             self.scene.sounds.want_kept(id);
             self.scene
                 .sounds
@@ -7548,13 +7558,13 @@ impl App {
         let now = self.egui_ctx.input(|i| i.time);
         // DREAMZ iMessage sound waiting to play (private messages
         // only); played once below, after the world borrow ends
-        let mut ding = false;
+        let mut ding: Option<uuid::Uuid> = None;
         for m in std::mem::take(&mut w.im_messages) {
             let front = in_front && ((self.panels.chat && self.chat_ui.selected == Some(m.session)) || in_sight.contains(&Some(m.session)));
             if !dnd && self.settings.dreamz_notification_sound && !front && matches!(m.kind, crate::ui_sound::ImKind::Private) {
                 // the phone's iMessage sound, every private message;
                 // group messages stay silent behind the badge
-                ding = true;
+                ding = Some(m.session);
             } else if !dnd && let Some(s) = ui.im_sound(m, front) {
                 w.ui_sounds.push(s);
             }
@@ -7639,8 +7649,8 @@ impl App {
         // listed notifications (groups, teleports, alerts...) never
         // ding: silent behind the badge, teleports pop at the top
         // right where they are seen without a sound
-        if !dnd && ding {
-            self.dreamz_ding();
+        if !dnd && let Some(person) = ding {
+            self.dreamz_ding(person);
         }
         // others starting to type: a sound at the avatar (LLVOAvatar, SFX)
         let typing: Vec<uuid::Uuid> = std::mem::take(&mut self.world.typing_started);
@@ -18860,6 +18870,7 @@ impl App {
                 }
             }
             BarAction::ToggleHuds => self.set_show_huds(!self.settings.show_huds),
+            BarAction::RefreshTextures => self.refresh_textures_around(),
             BarAction::HudZoom(zoom) => self.world.hud_zoom = zoom.clamp(self.world.hud_zoom_min(), 1.0),
             BarAction::None => {}
             BarAction::IkEdit => self.ik_editor.toggle_ik(&self.egui_ctx),
@@ -22608,6 +22619,7 @@ impl App {
                 let mut contact_actions = Vec::new();
                 self.chat_ui.set_style(self.settings.chat_style);
                 self.chat_ui.pinned.clone_from(&self.settings.pinned_conversations);
+                self.chat_ui.ringtones.clone_from(&self.settings.person_ringtones);
                 self.chat_ui.voice_on = self.settings.audio.voice_enabled;
                 self.chat_ui.conversation_voice_indicator = self.settings.audio.conversation_voice_indicator;
                 self.chat_ui.mic = (!self.settings.audio.mic_hold).then_some(self.mic_on);
@@ -22902,6 +22914,27 @@ impl App {
                             }
                             self.chat_ui.pinned.clone_from(&self.settings.pinned_conversations);
                             self.settings.save();
+                        }
+                        ui::chat::ConvAction::SetRingtone(id, tone) => {
+                            // DREAMZ per-person ringtone: save their
+                            // sound and preview it so she hears the pick
+                            match tone {
+                                Some(tone) => {
+                                    self.settings.person_ringtones.insert(id, tone);
+                                }
+                                None => {
+                                    self.settings.person_ringtones.remove(&id);
+                                }
+                            }
+                            self.chat_ui.ringtones.clone_from(&self.settings.person_ringtones);
+                            self.settings.save();
+                            let play = tone.unwrap_or(self.settings.default_ringtone);
+                            if let Some(asset) = self.settings.audio.ui.resolve(play.sound(), true) {
+                                self.scene.sounds.want_kept(asset);
+                                self.scene
+                                    .sounds
+                                    .play_ui_gain(self.audio_engine.as_ref(), asset, self.settings.dreamz_notification_volume);
+                            }
                         }
                         ui::chat::ConvAction::Local(out) => a.chat = Some(out),
                         ui::chat::ConvAction::Im { to, text } => a.ims.push((to, text)),

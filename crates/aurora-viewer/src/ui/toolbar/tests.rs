@@ -2467,6 +2467,86 @@ fn radar_button_is_added_next_to_people_once() {
     assert_eq!(commands(placed.buttons.as_ref().expect("custom toolbar")), ["people"]);
 }
 
+#[test]
+fn huds_button_is_added_next_to_appearance_once() {
+    let commands = |bar: &[ToolButton]| bar.iter().map(|b| b.command.clone()).collect::<Vec<_>>();
+    // the default (bottom) bar already has it, right after Appearance
+    let default = commands(&Layout::default().toolbar);
+    let appearance = default.iter().position(|c| c == "appearance").expect("appearance button");
+    assert_eq!(default[appearance + 1], "huds");
+    // a bar that follows the skin is left as it is
+    let mut skin = ToolbarSettings::default();
+    assert!(skin.migrate_huds_button());
+    assert!(skin.buttons.is_none());
+    // an arranged bottom bar: after Appearance, once; removal stays
+    let mut settings = ToolbarSettings {
+        buttons: Some(vec![button("conversations"), button("appearance"), button("search")]),
+        ..Default::default()
+    };
+    assert!(settings.migrate_huds_button());
+    let bottom = settings.buttons.as_mut().expect("custom toolbar");
+    assert_eq!(commands(bottom), ["conversations", "appearance", "huds", "search"]);
+    bottom.retain(|b| b.command != "huds");
+    assert!(!settings.migrate_huds_button(), "a removed HUDs button stays removed");
+    // no Appearance button: at the end of the bottom bar
+    let mut none = ToolbarSettings {
+        buttons: Some(vec![button("conversations")]),
+        ..Default::default()
+    };
+    none.migrate_huds_button();
+    assert_eq!(commands(none.buttons.as_ref().expect("custom toolbar")), ["conversations", "huds"]);
+    // an emptied bottom bar and an already placed HUDs button are left alone
+    let mut empty = ToolbarSettings {
+        buttons: Some(vec![]),
+        ..Default::default()
+    };
+    empty.migrate_huds_button();
+    assert!(empty.buttons.expect("explicit empty toolbar").is_empty());
+    let mut placed = ToolbarSettings {
+        buttons: Some(vec![button("appearance")]),
+        left: vec![button("huds")],
+        ..Default::default()
+    };
+    placed.migrate_huds_button();
+    assert_eq!(commands(placed.buttons.as_ref().expect("custom toolbar")), ["appearance"]);
+}
+
+#[test]
+fn refresh_textures_button_is_added_next_to_huds_once() {
+    let commands = |bar: &[ToolButton]| bar.iter().map(|b| b.command.clone()).collect::<Vec<_>>();
+    // the default (bottom) bar already has it, right after HUDs
+    let default = commands(&Layout::default().toolbar);
+    let huds = default.iter().position(|c| c == "huds").expect("huds button");
+    assert_eq!(default[huds + 1], "refresh_textures");
+    // a bar that follows the skin is left as it is
+    let mut skin = ToolbarSettings::default();
+    assert!(skin.migrate_refresh_textures_button());
+    assert!(skin.buttons.is_none());
+    // an arranged bottom bar: after HUDs, once; removal stays
+    let mut settings = ToolbarSettings {
+        buttons: Some(vec![button("appearance"), button("huds"), button("search")]),
+        ..Default::default()
+    };
+    assert!(settings.migrate_refresh_textures_button());
+    let bottom = settings.buttons.as_mut().expect("custom toolbar");
+    assert_eq!(commands(bottom), ["appearance", "huds", "refresh_textures", "search"]);
+    bottom.retain(|b| b.command != "refresh_textures");
+    assert!(
+        !settings.migrate_refresh_textures_button(),
+        "a removed Refresh textures button stays removed"
+    );
+    // no anchor button: at the end of the bottom bar
+    let mut none = ToolbarSettings {
+        buttons: Some(vec![button("conversations")]),
+        ..Default::default()
+    };
+    none.migrate_refresh_textures_button();
+    assert_eq!(
+        commands(none.buttons.as_ref().expect("custom toolbar")),
+        ["conversations", "refresh_textures"]
+    );
+}
+
 /// Floating blocks (human request, 2026-11-25): the catalogue's entry makes
 /// one with its button, its buttons follow the one-place rule, it outlives
 /// its button, and only the user's own can be deleted.

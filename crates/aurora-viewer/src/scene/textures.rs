@@ -2132,6 +2132,26 @@ impl TextureStreamer {
         true
     }
 
+    /// DREAMZ .19 (Kela: "easy Refresh textures button"): refresh
+    /// the textures actually on screen -- the ones a blurry walk
+    /// leaves coarse -- largest on screen first, at most `cap` of
+    /// them, so one tap cannot start a re-download storm of every
+    /// texture the region holds. Each goes through `refresh`
+    /// (forgotten, disk-cache files dropped, downloaded again at
+    /// the level its size on screen asks). Returns how many were
+    /// asked.
+    pub fn refresh_in_view(&mut self, cap: usize) -> usize {
+        let mut ids: Vec<(Uuid, f32)> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.refs > 0 && e.px_now() > 0.0)
+            .map(|(id, e)| (*id, e.px_now()))
+            .collect();
+        ids.sort_by(|a, b| b.1.total_cmp(&a.1));
+        ids.truncate(cap);
+        ids.iter().filter(|(id, _)| self.refresh(id)).count()
+    }
+
     /// The GPU device is lost (app/gpu_recovery.rs): the slots of the old
     /// renderer are gone. Every texture keeps its bytes, its cache state and
     /// its users, gets a slot of `new` and is uploaded again as it was: from

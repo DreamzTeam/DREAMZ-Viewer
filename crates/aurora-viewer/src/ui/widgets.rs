@@ -1291,6 +1291,7 @@ impl<'a> Floater<'a> {
             ctx.data_mut(|d| {
                 d.remove::<bool>(min_id);
                 d.remove::<Vec2>(egui::Id::unique(self.id).with("expanded_size"));
+                d.remove::<Vec2>(window_id.with("user_size"));
                 d.remove::<f32>(window_id.with("compact_width"));
             });
             if let Some(group) = self.cascade {
@@ -1407,6 +1408,15 @@ impl<'a> Floater<'a> {
         let expanded_id = window_id.with("expanded_size");
         let restore_id = window_id.with("restore_size");
         let expanded = ctx.data_mut(|d| d.get_persisted::<Vec2>(expanded_id)).unwrap_or(self.default_size);
+        // DREAMZ (.19, Kela: minimizing/resizing the camera control got
+        // back bigger; "whenever we resize something... I want it to
+        // stay how we put it"): the size the user last dragged this
+        // window to, persisted with the layout and enforced exactly
+        // below, so content measuring wider can never grow it back.
+        let user_size = (!reset)
+            .then(|| ctx.data_mut(|d| d.get_persisted::<Vec2>(window_id.with("user_size"))))
+            .flatten()
+            .filter(|size| size.is_finite() && size.x > 0.0 && size.y > 0.0);
         let restore = ctx.data_mut(|d| d.remove_temp::<bool>(restore_id)).unwrap_or(false) || (reset && self.resizable);
         // a compact body the user may resize keeps its edge handles
         let compact_resizable = compact && self.compact_resizable;
@@ -1475,7 +1485,9 @@ impl<'a> Floater<'a> {
         if self.auto_height && !minimized {
             // `width_only`: the width the user left it at, or the one it is
             // restored to
-            let width = if !self.width_only {
+            let width = if let Some(user) = user_size.filter(|_| self.width_only) {
+                user.x
+            } else if !self.width_only {
                 self.default_size.x
             } else if restore {
                 expanded.x
@@ -1503,10 +1515,10 @@ impl<'a> Floater<'a> {
             // the given width until they do
             let width = if compact_resizable {
                 ctx.data_mut(|d| d.get_persisted::<f32>(window_id.with("compact_width")))
-                    .unwrap_or(width)
+                    .unwrap_or_else(|| width.min(user_size.map_or(expanded.x, |user| user.x)))
                     .clamp(self.min_size.x, self.max_size.map_or(f32::INFINITY, |max| max.x))
             } else {
-                width
+                width.min(user_size.map_or(expanded.x, |user| user.x))
             };
             w = w.auto_sized().min_width(width).max_width(width);
         } else if minimized {
@@ -1514,6 +1526,11 @@ impl<'a> Floater<'a> {
                 minimized_width(expanded.x),
                 if self.framed_header.is_some() { 40.0 } else { 38.0 },
             ));
+        } else if let Some(user) = user_size.filter(|_| self.resizable && !self.auto_height && !restore) {
+            // stay exactly how the user put it (clamped only to the
+            // window's own limits and the room, never grown by content)
+            let size = user.max(self.min_size).min(self.max_size.unwrap_or(work.size())).min(work.size());
+            w = w.fixed_size(size);
         } else if let Some(size) = opening.as_ref().and_then(|o| o.size).filter(|_| !self.auto_height) {
             // a stacked window made smaller to keep its step
             // (`cascade::Group::keeps_step`) stops at its least size
@@ -2017,6 +2034,18 @@ impl<'a> Floater<'a> {
                     ctx.request_repaint();
                 }
                 attention_mark(&painter, p, response.response.rect, radius, wash);
+            }
+            if !compact && let Some(requested) = resized {
+                // the exact size asked for, not what content measured:
+                // this is what stays, this session and the next
+                let size = if self.width_only {
+                    egui::vec2(requested.width(), response.response.rect.height())
+                } else if self.height_only {
+                    egui::vec2(response.response.rect.width(), requested.height())
+                } else {
+                    requested.size()
+                };
+                ctx.data_mut(|d| d.insert_persisted(window_id.with("user_size"), size));
             }
             if compact_resizable && let Some(requested) = resized {
                 ctx.data_mut(|d| {
@@ -3127,6 +3156,7 @@ pub fn place_floater(ctx: &egui::Context, id: &str, pos: egui::Pos2, size: Vec2)
     ctx.data_mut(|d| {
         d.insert_persisted(egui::Id::unique((id, "minimized")), false);
         d.insert_persisted(window_id.with("expanded_size"), size);
+        d.insert_persisted(window_id.with("user_size"), size);
         d.insert_temp(window_id.with("restore_size"), true);
         d.insert_temp(window_id.with(PLACE_POS), pos);
     });
@@ -3226,6 +3256,7 @@ pub fn size_floater(ctx: &egui::Context, id: &str, size: Vec2) {
     }
     ctx.data_mut(|d| {
         d.insert_persisted(window_id.with("expanded_size"), size);
+        d.insert_persisted(window_id.with("user_size"), size);
         d.insert_temp(window_id.with("restore_size"), true);
     });
 }
