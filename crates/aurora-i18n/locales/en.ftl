@@ -15259,7 +15259,7 @@ received-delivery-notify = Notify Marketplace deliveries
 received-delivery-notify-help = Show a notification for each Marketplace purchase or gift that arrives in Received items, and keep it in the notification history.
 received-delivery-title = Marketplace delivery
 received-auto-accept = Automatically accept offered inventory items
-received-auto-accept-help = Accept items and folders from residents and objects without asking. Special RLVa offers still ask for confirmation.
+received-auto-accept-help = Accept items and folders from residents and objects, and attachments on group notices, without asking. Special RLVa offers still ask for confirmation.
 received-auto-accept-chat = Log automatically accepted items to nearby chat
 received-auto-accept-chat-help = Show a private system message with the sender, item type and name. This does not send a message to nearby residents.
 received-auto-accept-notify = Show a notification for automatically accepted items
@@ -17934,6 +17934,16 @@ received-auto-accept-group = Automatically accept free group invitations
 received-auto-accept-group-help = Join groups with no membership fee without asking. An invitation that costs L$ always asks first; nothing is ever paid automatically.
 
 received-auto-accepted-group-title = Joined group
+
+received-auto-accept-friendship = Automatically accept friendship and calling card offers
+
+received-auto-accept-friendship-help = Add new friends and calling cards without asking. Blocked residents are still refused, and teleport offers, script permissions and anything that costs L$ still ask first.
+
+received-auto-accepted-friendship-title = Friend added
+
+received-auto-accepted-friendship = { $name } is now your friend.
+
+received-auto-accepted-calling-card = Calling card from { $name } added to your inventory.
 ui-chat-phone-messages = Messages
 ui-chat-phone-no-current-messages-tabs = No current messages yet. Tap Contacts below for your friends, or the compose icon to start a message.
 ui-chat-phone-calls = Calls

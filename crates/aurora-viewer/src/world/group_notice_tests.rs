@@ -109,6 +109,21 @@ fn an_attachment_is_saved_from_the_card_and_the_notice_stays() {
     assert!(answer(&cmds).is_none());
 }
 
+/// DREAMZ .23 auto-accept everything: with inventory auto-accept on,
+/// a notice's attachment saves itself and the notice stays, shown
+/// saved, with nothing left to answer.
+#[test]
+fn an_attachment_saves_itself_when_auto_accept_is_on() {
+    let mut world = world();
+    world.inventory_offers.auto_accept = true;
+    world.apply(NetEvent::InstantMessage(notice(Some(("Texture kit", 6)))));
+    let cmds = world.take_social_commands();
+    assert_eq!(answer(&cmds).map(|a| a.0), Some(33));
+    let n = world.notifications.list.last().expect("notice kept");
+    assert!(matches!(&n.data, Data::GroupNotice { attachment: Some(a), .. } if a.saved));
+    assert!(!n.interactive() && !n.close_declines());
+}
+
 #[test]
 fn closing_a_notice_declines_its_attachment() {
     let mut world = world();

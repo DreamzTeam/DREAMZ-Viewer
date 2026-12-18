@@ -458,6 +458,10 @@ struct Entry {
     refresh: bool,
     /// Bumped by each refresh: an upload decoded before it is dropped.
     epoch: u32,
+    /// DREAMZ .23: the Refresh textures button asked this in-view texture
+    /// to sharpen until then: memory pressure does not coarsen its want
+    /// and it is not lowered, so the finer level it loads stays.
+    sharpen_until: Option<Instant>,
 }
 
 /// `Entry::counted`.
@@ -545,6 +549,7 @@ impl Entry {
             counted: 0,
             refresh: false,
             epoch: 0,
+            sharpen_until: None,
         }
     }
 
@@ -648,6 +653,12 @@ impl Entry {
     /// A disk read, a decode or a download of it is under way.
     fn busy(&self) -> bool {
         self.cache_state == 1 || self.decoding || self.fetching
+    }
+
+    /// DREAMZ .23: sharpening asked by the Refresh textures button and
+    /// not yet lapsed.
+    fn sharpening(&self, now: Instant) -> bool {
+        self.sharpen_until.is_some_and(|until| until > now)
     }
 
     /// Never loaded and not coming for now: missing on the asset server
@@ -2132,14 +2143,22 @@ impl TextureStreamer {
         true
     }
 
-    /// DREAMZ .19 (Kela: "easy Refresh textures button"): refresh
-    /// the textures actually on screen -- the ones a blurry walk
-    /// leaves coarse -- largest on screen first, at most `cap` of
-    /// them, so one tap cannot start a re-download storm of every
-    /// texture the region holds. Each goes through `refresh`
-    /// (forgotten, disk-cache files dropped, downloaded again at
-    /// the level its size on screen asks). Returns how many were
-    /// asked.
+    /// DREAMZ .19/.23: the toolbar's easy Refresh textures button
+    /// (Kela: skin and tattoos keep getting blurry, Refresh is "not
+    /// grasping to fix it", and it lags). The blur is almost never a
+    /// stale file: under video-memory pressure the want itself is
+    /// coarsened (`texture_budget::dropped`), so the .19 button
+    /// forgetting and re-downloading 512 textures brought the same
+    /// coarse level back, and the re-download/decode storm fed the lag.
+    /// Now the button sharpens instead: the largest in-view textures
+    /// (at most `cap`) are marked sharpening for a while, which takes
+    /// the pressure divisor off their want and keeps them from being
+    /// lowered, so the finer level loads -- from the bytes or cache
+    /// already held first, downloading only what is missing -- and
+    /// stays. Only a texture that is failing or gone is forgotten and
+    /// downloaded again, as `refresh` does. Tapping again while they
+    /// sharpen starts no new storm. Returns how many were coarse (or
+    /// failing) and are now sharpening.
     pub fn refresh_in_view(&mut self, cap: usize) -> usize {
         let mut ids: Vec<(Uuid, f32)> = self
             .entries
@@ -2149,7 +2168,32 @@ impl TextureStreamer {
             .collect();
         ids.sort_by(|a, b| b.1.total_cmp(&a.1));
         ids.truncate(cap);
-        ids.iter().filter(|(id, _)| self.refresh(id)).count()
+        let until = Instant::now() + Duration::from_secs(90);
+        let mut asked = 0;
+        for (id, _) in ids {
+            let failing = self.entries.get(&id).is_some_and(|e| e.gone || e.failures > 0);
+            if failing {
+                // nothing usable held: forgetting and downloading again
+                // is the fix, as a right-click Refresh does
+                asked += usize::from(self.refresh(&id));
+                continue;
+            }
+            let Some(e) = self.entries.get_mut(&id) else {
+                continue;
+            };
+            let full_px = full_size(e).map_or(512, |(w, h)| w.max(h)) as f32;
+            let (target, _) = wanted(full_px, e.info.map(|i| i.levels), e, (1.0, 1.0));
+            let coarse = e.decoded.is_none_or(|d| d > target);
+            e.sharpen_until = Some(until);
+            if coarse {
+                // ask for the finer level now, not at the next wants
+                // pass, and list it so `update` loads it
+                e.want = e.want.min(target);
+                asked += 1;
+            }
+            Self::settle(&mut self.todo, &mut self.counts, id, e);
+        }
+        asked
     }
 
     /// The GPU device is lost (app/gpu_recovery.rs): the slots of the old
@@ -3112,6 +3156,7 @@ impl TextureStreamer {
             ..
         } = self;
         reductions.clear();
+        let now = Instant::now();
         let mut bytes_below = 0;
         let mut pending = 0;
         for (id, e) in entries.iter_mut() {
@@ -3123,7 +3168,24 @@ impl TextureStreamer {
             }
             let full_px = full_size(e).map_or(512, |(w, h)| w.max(h)) as f32;
             let levels = e.info.map(|i| i.levels);
-            let (want, keep) = wanted(full_px, levels, e, dropped);
+            // DREAMZ .23: our own bakes (skin, tattoos -- the urgent
+            // lane, as Firestorm's BOOST_AVATAR_BAKED_SELF) and what the
+            // Refresh textures button is sharpening are never coarsened
+            // by memory pressure while the world is drawn: pressure
+            // dividing their size on screen was the blurry skin that
+            // Refresh could not fix, because it re-downloaded the same
+            // coarse want. Paused behind / gaming mode still drops
+            // everything (`drops_all`), bakes included.
+            if e.sharpen_until.is_some_and(|until| until <= now) {
+                e.sharpen_until = None;
+            }
+            let sharpening = e.sharpening(now);
+            let press = if drops_all || !(e.urgent || sharpening) {
+                dropped
+            } else {
+                (1.0, 1.0)
+            };
+            let (want, keep) = wanted(full_px, levels, e, press);
             let in_view = e.need_px > 0.0 || e.fixed_px > 0.0;
             e.want = if full && in_view && e.source == TexSource::Asset { 0 } else { want };
             // (still on its way: there is somewhere to download it from, or
@@ -3142,7 +3204,7 @@ impl TextureStreamer {
             {
                 pending += 1;
             }
-            e.seen_px = e.fixed_px.max(e.capped(e.need_px / dropped.0));
+            e.seen_px = e.fixed_px.max(e.capped(e.need_px / press.0));
             // Lowered to the maximum resolution, under memory pressure or
             // not, as LLViewerLODTexture::processTextureStats scales a
             // texture down once it holds a finer level than it wants (the
@@ -3176,6 +3238,7 @@ impl TextureStreamer {
                     && keep > d
                     && e.refs > 0
                     && !e.decoding
+                    && (drops_all || !(e.urgent || sharpening))
                     && (e.source == TexSource::Asset || (drops_all && matches!(e.source, TexSource::Bake { .. })))
                     && !ui_wanted.contains(id)
                 {
@@ -5405,6 +5468,7 @@ mod tests {
             counted: 0,
             refresh: false,
             epoch: 0,
+            sharpen_until: None,
         }
     }
 
@@ -5701,6 +5765,49 @@ mod tests {
             let (want, _) = wanted(2048.0, None, &s.entries[&id], texture_budget::dropped(step));
             assert_eq!(want, discard_for(2048.0, 256.0, None), "pressure step {step}");
         }
+    }
+
+    /// DREAMZ .23 (Kela: skin/tattoos blurry, Refresh not grasping, lag):
+    /// our own bakes are never coarsened by memory pressure, and the
+    /// Refresh textures button sharpens a coarse in-view texture by
+    /// lifting its want instead of forgetting and re-downloading it at
+    /// the same coarse level.
+    #[test]
+    fn own_bakes_stay_sharp_under_pressure_and_refresh_sharpens() {
+        let bake = Uuid::from_u128(0xba1e);
+        let world = Uuid::from_u128(0xbeef);
+        let mut s = pressed(
+            texture_budget::MAX_PRESSURE,
+            vec![
+                (
+                    bake.as_u128(),
+                    Entry {
+                        urgent: true,
+                        ..large(Some(2))
+                    },
+                ),
+                (world.as_u128(), large(Some(2))),
+            ],
+        );
+        for id in [bake, world] {
+            s.note_usage(&id, 2048.0);
+        }
+        s.recompute_wants();
+        assert_eq!(s.entries[&bake].want, 0, "own bake at full want under pressure");
+        assert!(s.entries[&world].want > 0, "ordinary texture still pressed");
+        assert!(s.reductions.iter().all(|&(id, _, _)| id != bake), "own bake never lowered");
+        // Refresh sharpens the coarse world texture in place: finer
+        // want, no forget/re-download, and a second tap counts nothing
+        // new while it is already sharpening at that want.
+        s.note_usage(&world, 2048.0);
+        assert_eq!(s.refresh_in_view(128), 1);
+        let e = &s.entries[&world];
+        assert_eq!(e.want, 0);
+        assert!(!e.refresh && e.sharpen_until.is_some(), "sharpened, not forgotten");
+        s.note_usage(&world, 2048.0);
+        s.recompute_wants();
+        assert_eq!(s.entries[&world].want, 0, "sharpening holds under pressure");
+        assert!(s.reductions.iter().all(|&(id, _, _)| id != world));
     }
 
     #[test]

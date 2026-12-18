@@ -1060,9 +1060,14 @@ pub struct World {
     /// Residents' inventory offers, as cards in their conversations.
     pub inventory_offers: inventory_offers::InventoryOffers,
     /// DREAMZ: accept group invitations with no fee automatically
-    /// (Preferences, off by default; a fee always asks), given every
-    /// frame by the app.
+    /// (Preferences, on by default since .23; a fee -- or a fee that
+    /// cannot be read -- always asks), given every frame by the app.
     pub auto_accept_group_invites: bool,
+    /// DREAMZ .23: accept friendship and calling-card offers
+    /// automatically (Preferences, on by default), given every frame
+    /// by the app. Blocked residents and the reject-friendship status
+    /// mode refuse them before this is reached.
+    pub auto_accept_friendship: bool,
     /// Residents' direct payments, as cards in their conversations.
     pub payments: payments::Payments,
     /// The content rating chosen during the session and its sync with the
@@ -1529,6 +1534,7 @@ impl World {
             teleport_invites: teleport_invites::TeleportInvites::default(),
             inventory_offers: inventory_offers::InventoryOffers::default(),
             auto_accept_group_invites: false,
+            auto_accept_friendship: false,
             payments: payments::Payments::default(),
             maturity: maturity::MaturityPreference::default(),
             teleport_access: Default::default(),
@@ -6247,7 +6253,7 @@ impl World {
             d::LURE_DECLINED => self.on_teleport_offer_answered(im, false),
             d::FRIENDSHIP_OFFERED => {
                 self.ui_sounds.push(UiSound::FriendshipOffer);
-                n.push(
+                let offer = n.push(
                     Kind::Friendship,
                     aurora_i18n::tr!("world-mod-offers-you-friendship", from = from.to_string()),
                     im.message.clone(),
@@ -6257,6 +6263,21 @@ impl World {
                         offline: im.offline,
                     },
                 );
+                // DREAMZ .23 auto-accept everything: the friendship
+                // forms at once (respond_notification's formFriendship)
+                // and a plain notice says who was added. Blocked
+                // residents and reject-friendship mode already refused
+                // the offer before it reached here.
+                if self.auto_accept_friendship {
+                    let (commands, _) = self.respond_notification(offer, notifications::Response::Accept);
+                    self.groups.out.extend(commands);
+                    self.notifications.push(
+                        Kind::Friendship,
+                        aurora_i18n::tr!("received-auto-accepted-friendship-title"),
+                        aurora_i18n::tr!("received-auto-accepted-friendship", name = from.clone()),
+                        Data::None,
+                    );
+                }
             }
             d::TASK_INVENTORY_OFFERED => {
                 if self.on_task_inventory_offer(im, &from) {
@@ -6329,8 +6350,10 @@ impl World {
                 // invite_bucket_t: the membership fee, shown with the
                 // invitation and confirmed on Accept (send_join_group_response).
                 // A bucket of another size is dropped there; kept here with
-                // no fee, as before.
-                let fee = notifications::group_invite_fee(&im.binary_bucket).unwrap_or_else(|| {
+                // no fee, as before -- but an unreadable fee is not a free
+                // group, so auto-accept below only trusts a fee it read.
+                let known_fee = notifications::group_invite_fee(&im.binary_bucket);
+                let fee = known_fee.unwrap_or_else(|| {
                     log::info!("group invitation without its fee ({}-byte bucket)", im.binary_bucket.len());
                     0
                 });
@@ -6352,8 +6375,10 @@ impl World {
                         confirming: false,
                     },
                 );
-                // DREAMZ auto-accept: free groups only, never a fee
-                if self.auto_accept_group_invites && fee <= 0 {
+                // DREAMZ auto-accept: free groups only, never a fee --
+                // and never an unreadable one, which could hide a fee
+                // the simulator would charge on joining.
+                if self.auto_accept_group_invites && known_fee.is_some_and(|fee| fee <= 0) {
                     let (commands, _) = self.respond_notification(invite, notifications::Response::Accept);
                     self.groups.out.extend(commands);
                     self.notifications.push(
@@ -6532,6 +6557,20 @@ impl World {
         if Some(im.from_agent_id) != group {
             self.notifications
                 .link_name(id, im.from_name.clone(), NameTarget::Avatar(im.from_agent_id));
+        }
+        // DREAMZ .23 auto-accept everything: a notice's attachment is
+        // a delivery, so it saves itself into the folder of its type
+        // (the same answer as "Save to inventory" on the card, which
+        // then shows it saved) instead of waiting for a click.
+        if self.inventory_offers.auto_accept
+            && self
+                .notifications
+                .list
+                .iter()
+                .any(|n| n.id == id && n.offered_attachment().is_some_and(|a| !a.saved))
+        {
+            let (commands, _) = self.respond_notification(id, notifications::Response::Accept);
+            self.groups.out.extend(commands);
         }
     }
 

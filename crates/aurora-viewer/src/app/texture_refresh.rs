@@ -47,28 +47,32 @@ impl App {
     /// Avatar.TexRefresh (avatar_tex_refresh): its bakes are downloaded
     /// again, and the simulator is asked for its appearance anew
     /// (sendAvatarTexturesRequest).
-    pub(super) fn refresh_avatar_textures(&mut self, id: Uuid) {
+    pub(super) fn refresh_avatar_textures(&mut self, id: Uuid) -> usize {
         let Some(idx) = self.world.objects.index_of_uuid(&id) else {
-            return;
+            return 0;
         };
         let bakes = avatar::refreshable_bakes(|te| self.world.bake_texture(idx, te));
         let asked = bakes.iter().filter(|t| self.scene.textures.refresh(t)).count();
         log::info!("refresh textures of avatar {id}: {asked} bakes");
         self.send(NetCommand::AvatarTexturesRequest(id));
+        asked
     }
 
-    /// DREAMZ .19: the toolbar's easy Refresh textures button
-    /// (Kela: blurry textures while walking, one tap to fix).
-    /// Refreshes the textures on screen, largest first, capped,
-    /// plus our own bakes, and says in nearby chat how many are
-    /// downloading again so she knows the tap landed.
+    /// DREAMZ .19/.23: the toolbar's easy Refresh textures button
+    /// (Kela: blurry skin/tattoos, Refresh not grasping, bad lag).
+    /// Sharpens the largest textures on screen (see
+    /// `TextureStreamer::refresh_in_view`: no 512-texture
+    /// re-download storm, which fed the lag and brought the same
+    /// coarse level back), downloads our own bakes again at their
+    /// full want, and says in nearby chat how many are sharpening
+    /// so she knows the tap landed.
     pub(super) fn refresh_textures_around(&mut self) {
         if !self.in_world() {
             return;
         }
-        let asked = self.scene.textures.refresh_in_view(512);
+        let sharpened = self.scene.textures.refresh_in_view(128);
         let me = self.world.agent_id;
-        self.refresh_avatar_textures(me);
+        let asked = sharpened + self.refresh_avatar_textures(me);
         log::info!("refresh textures button: {asked} textures on screen");
         self.world
             .system_message(aurora_i18n::tr!("app-refresh-textures-notice", count = asked));

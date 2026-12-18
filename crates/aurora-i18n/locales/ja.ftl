@@ -15052,7 +15052,7 @@ received-delivery-notify = マーケットプレイスの配送を通知
 received-delivery-notify-help = 受け取ったアイテムに届いたマーケットプレイスの購入品や贈り物ごとに通知を表示し、通知の履歴に残します。
 received-delivery-title = マーケットプレイスの配送
 received-auto-accept = 提供されたインベントリアイテムを自動的に受け取る
-received-auto-accept-help = 住人やオブジェクトから提供されたアイテムとフォルダを確認なしで受け取ります。RLVaの特別な提供では引き続き確認が必要です。
+received-auto-accept-help = 住人やオブジェクトから提供されたアイテムとフォルダ、およびグループ通知の添付を確認なしで受け取ります。RLVaの特別な提供では引き続き確認が必要です。
 received-auto-accept-chat = 自動的に受け取ったアイテムを近くのチャットに記録
 received-auto-accept-chat-help = 送り主、種類、名前を自分だけに表示するシステムメッセージです。近くの住人には送信されません。
 received-auto-accept-notify = 自動的に受け取ったアイテムの通知を表示
@@ -17693,6 +17693,16 @@ received-auto-accept-group = 無料のグループ招待を自動的に受け取
 received-auto-accept-group-help = 入会費のないグループに確認なしで参加します。L$がかかる招待は必ず確認します。自動で支払うことはありません。
 
 received-auto-accepted-group-title = グループに参加しました
+
+received-auto-accept-friendship = フレンド申請とコーリングカードを自動的に受け取る
+
+received-auto-accept-friendship-help = 新しいフレンドとコーリングカードを確認なしで追加します。ブロックした住人は引き続き拒否され、テレポートの誘い、スクリプトの許可、L$がかかるものは必ず確認します。
+
+received-auto-accepted-friendship-title = フレンドを追加しました
+
+received-auto-accepted-friendship = { $name } がフレンドになりました。
+
+received-auto-accepted-calling-card = { $name } のコーリングカードをインベントリに追加しました。
 ui-chat-phone-messages = メッセージ
 ui-chat-phone-no-current-messages-tabs = 現在のメッセージはまだありません。フレンドは下の「連絡先」を、新しいメッセージは作成アイコンをタップしてください。
 ui-chat-phone-calls = 通話

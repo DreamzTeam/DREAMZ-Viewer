@@ -12520,6 +12520,7 @@ impl App {
         self.world.inventory_offers.auto_accept_notify = self.settings.auto_accept_inventory_notify;
         self.world.inventory_offers.show_accepted = self.settings.show_accepted_in_inventory;
         self.world.auto_accept_group_invites = self.settings.auto_accept_group_invites;
+        self.world.auto_accept_friendship = self.settings.auto_accept_friendship;
         self.world.payments.open_received = self.settings.payment_received_opens;
         self.world.payments.open_sent = self.settings.payment_sent_opens;
         let ((direct, toast), rows) = match self.demo_money_notices {

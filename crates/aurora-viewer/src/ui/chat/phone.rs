@@ -528,6 +528,25 @@ enum RowAct {
     Call,
 }
 
+/// Diameter of a Contacts / Calls row's round message / call button.
+const ACTION_BTN: f32 = 36.0;
+/// Gap between those two buttons.
+const ACTION_GAP: f32 = 8.0;
+
+/// The two button cells of a Contacts / Calls row, message then call,
+/// flush to the row's right edge with an 8-point margin. The row's
+/// name and status get only the room left of these cells, so the
+/// buttons never sit on top of the text (Kela: "a call button and
+/// message button over the contacts in the phone which looks weird").
+fn action_cells(rect: egui::Rect) -> [egui::Rect; 2] {
+    let call = egui::Rect::from_center_size(
+        egui::pos2(rect.right() - 8.0 - ACTION_BTN * 0.5, rect.center().y),
+        egui::Vec2::splat(ACTION_BTN),
+    );
+    let message = call.translate(egui::vec2(-(ACTION_BTN + ACTION_GAP), 0.0));
+    [message, call]
+}
+
 /// A row with message and voice-call buttons at its right; the call
 /// button is dimmed (and dead) while `callable` is false.
 fn action_entry(
@@ -548,40 +567,46 @@ fn action_entry(
         super::super::widgets::avatar_disc(ui, p, disc, tex, who, false);
         presence::paint_dot(ui.painter(), p, disc, status, p.panel);
     }
-    let painter = ui.painter().with_clip_rect(rect);
-    painter.text(
-        egui::pos2(disc.right() + 12.0, rect.center().y - 11.0),
-        egui::Align2::LEFT_CENTER,
+    // the buttons own the row's right end; the name and status are
+    // elided into the room before them, never painted underneath
+    let cells = action_cells(rect);
+    let text_x = disc.right() + 12.0;
+    let room = (cells[0].left() - 10.0 - text_x).max(0.0);
+    super::super::widgets::paint_elided(
+        ui,
         name,
+        egui::pos2(text_x, rect.center().y - 11.0),
+        room,
         egui::FontId::proportional(15.0),
         p.ink,
     );
-    painter.text(
-        egui::pos2(disc.right() + 12.0, rect.center().y + 12.0),
-        egui::Align2::LEFT_CENTER,
+    super::super::widgets::paint_elided(
+        ui,
         preview,
+        egui::pos2(text_x, rect.center().y + 12.0),
+        room,
         egui::FontId::proportional(12.5),
         p.muted,
     );
-    ui.painter().hline(
-        disc.right() + 12.0..=rect.right() - 8.0,
-        rect.bottom() - 0.5,
-        egui::Stroke::new(0.5, p.raised),
-    );
+    ui.painter()
+        .hline(text_x..=rect.right() - 8.0, rect.bottom() - 0.5, egui::Stroke::new(0.5, p.raised));
     let mut act = if resp.clicked() { RowAct::Open } else { RowAct::None };
     for (i, (icon, is_call)) in [("message-circle-filled", false), ("phone-filled", true)].into_iter().enumerate() {
-        let cell = egui::Rect::from_center_size(
-            egui::pos2(rect.right() - 78.0 + i as f32 * 44.0, rect.center().y),
-            egui::Vec2::splat(38.0),
-        );
+        let cell = cells[i];
         let btn = ui.interact(cell, egui::Id::unique(("phone_row_btn", name, i)), egui::Sense::click());
         let live = !is_call || callable;
-        ui.painter()
-            .circle_filled(cell.center(), 18.0, if live { p.violet.gamma_multiply(0.30) } else { p.field });
+        let fill = if !live {
+            p.field
+        } else if btn.hovered() {
+            p.violet.gamma_multiply(0.45)
+        } else {
+            p.violet.gamma_multiply(0.30)
+        };
+        ui.painter().circle_filled(cell.center(), ACTION_BTN * 0.5 - 1.0, fill);
         super::thread::paint_icon(
             ui.painter(),
             icon,
-            cell.shrink(10.0),
+            cell.shrink(9.0),
             if live { p.violet_light } else { p.muted_dim },
         );
         if btn.clicked() && live {
@@ -747,19 +772,25 @@ fn entry(
             super::super::widgets::avatar_disc(ui, p, disc, None, name, false);
         }
     }
-    let painter = ui.painter().with_clip_rect(rect);
-    painter.text(
-        egui::pos2(disc.right() + 12.0, rect.center().y - 11.0),
-        egui::Align2::LEFT_CENTER,
+    // name and preview stop before the unread badge / chevron, the
+    // same reserved right end as the Contacts buttons
+    let text_x = disc.right() + 12.0;
+    let limit = if unread > 0 { rect.right() - 47.0 } else { rect.right() - 24.0 };
+    let room = (limit - text_x).max(0.0);
+    super::super::widgets::paint_elided(
+        ui,
         name,
+        egui::pos2(text_x, rect.center().y - 11.0),
+        room,
         egui::FontId::proportional(15.0),
         p.ink,
     );
     if !preview.is_empty() {
-        painter.text(
-            egui::pos2(disc.right() + 12.0, rect.center().y + 12.0),
-            egui::Align2::LEFT_CENTER,
+        super::super::widgets::paint_elided(
+            ui,
             preview,
+            egui::pos2(text_x, rect.center().y + 12.0),
+            room,
             egui::FontId::proportional(12.5),
             p.muted,
         );
@@ -848,6 +879,22 @@ mod tests {
         note_recent(&mut recent, mk(2, true, None));
         note_recent(&mut recent, mk(1, false, Some(80)));
         assert_eq!(recent.iter().map(|r| r.conversation).collect::<Vec<_>>(), vec![id(1), id(2)]);
+    }
+
+    #[test]
+    fn contact_buttons_sit_clear_of_the_text() {
+        // a phone-width row: both buttons inside it, side by side
+        // with a gap, flush right, and the text room (from after the
+        // picture to 10 points before the first button) never
+        // reaches under them
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(356.0, ROW_H));
+        let [message, call] = action_cells(rect);
+        assert!(rect.contains_rect(message) && rect.contains_rect(call));
+        assert_eq!(call.right(), rect.right() - 8.0);
+        assert_eq!(call.left() - message.right(), ACTION_GAP);
+        assert_eq!(message.width(), ACTION_BTN);
+        let text_x = 8.0 + 48.0 + 12.0;
+        assert!(message.left() - 10.0 > text_x, "room for the name before the buttons");
     }
 
     #[test]

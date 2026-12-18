@@ -15262,7 +15262,7 @@ received-delivery-notify = Signaler les livraisons Marketplace
 received-delivery-notify-help = Affiche une notification pour chaque achat ou cadeau Marketplace qui arrive dans Éléments reçus, et la garde dans l’historique des notifications.
 received-delivery-title = Livraison Marketplace
 received-auto-accept = Accepter automatiquement les éléments offerts
-received-auto-accept-help = Accepter les éléments et dossiers offerts par les résidents et les objets sans confirmation. Les offres spéciales RLVa demandent toujours une confirmation.
+received-auto-accept-help = Accepter les éléments et dossiers offerts par les résidents et les objets, ainsi que les pièces jointes des avis de groupe, sans confirmation. Les offres spéciales RLVa demandent toujours une confirmation.
 received-auto-accept-chat = Signaler les éléments acceptés automatiquement dans le chat local
 received-auto-accept-chat-help = Afficher un message système privé avec l’expéditeur, le type et le nom de l’élément. Aucun message n’est envoyé aux résidents autour de vous.
 received-auto-accept-notify = Afficher une notification pour les éléments acceptés automatiquement
@@ -17940,6 +17940,16 @@ received-auto-accept-group = Accepter automatiquement les invitations de groupe 
 received-auto-accept-group-help = Rejoindre sans confirmation les groupes sans frais d'adhésion. Une invitation payante en L$ demande toujours confirmation; rien n'est jamais payé automatiquement.
 
 received-auto-accepted-group-title = Groupe rejoint
+
+received-auto-accept-friendship = Accepter automatiquement les demandes d'amitié et les cartes de visite
+
+received-auto-accept-friendship-help = Ajouter les nouveaux amis et cartes de visite sans confirmation. Les résidents bloqués sont toujours refusés, et les offres de téléportation, les permissions de script et tout ce qui coûte des L$ demandent toujours confirmation.
+
+received-auto-accepted-friendship-title = Ami ajouté
+
+received-auto-accepted-friendship = { $name } est maintenant votre ami.
+
+received-auto-accepted-calling-card = Carte de visite de { $name } ajoutée à votre inventaire.
 ui-chat-phone-messages = Messages
 ui-chat-phone-no-current-messages-tabs = Aucun message en cours. Touchez Contacts ci-dessous pour vos amis, ou l'icône de rédaction pour commencer un message.
 ui-chat-phone-calls = Appels

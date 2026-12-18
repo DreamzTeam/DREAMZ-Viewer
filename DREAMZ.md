@@ -178,7 +178,7 @@ filenames), as do the macOS bundle executable and bundle identifier.
   waits in the bell). Offered inventory is accepted automatically by
   default with one small "Inventory received" toast (Preferences >
   Inventory can turn it off; RLVa special offers still ask). Group
-  invitations can auto-accept only when free (toggle off by default; a
+  invitations auto-accept only when free (on by default since .23; a
   membership fee always asks, L$ is never paid automatically).
   Conversations default to the DREAMZ phone style: conversation column,
   pinned people at the top (right-click a conversation to pin/unpin,
@@ -1571,3 +1571,73 @@ and readable; right-click ground, an object and another avatar
 -- same compact pie, labels inside their slices; open More and
 Appearance -- submenus the same small size, center Back/Close
 still easy to hit.
+
+### .23 Phone Contacts buttons no longer over the contacts
+
+Kela: "THERE IS A CALL BUTTOM AND MESSAGE BUTTON OVER THE CONTACTS
+IN THE PHONE WHICH LOOKS WEIRD". The Contacts (and Calls recent)
+row painted the name and status across the whole row and then drew
+the round message and call buttons on top of the right end, so a
+long name ran underneath the buttons. The buttons now own a
+reserved zone flush to the row's right edge -- two 36-point round
+buttons with an 8-point gap, brightening on hover -- and the name
+and status are elided into the room before them, ending with an
+ellipsis instead of disappearing under a button. The Messages
+rows got the same reserved right end before the unread badge and
+chevron. Nothing moved: row tap still opens the thread, message
+button still messages, call button still voice-calls (dimmed and
+dead while offline). Test: open Conversations, Contacts tab --
+every contact's name and Online/Offline stop clear of the two
+round buttons at the right, long names end with ...; tap the
+message button -- thread opens; tap the call button on an online
+friend -- voice call starts; Calls tab recents look the same way.
+
+### .23 Skin/tattoos stay sharp; Refresh textures sharpens, less lag
+
+Kela: "ITS A BAD LAG FOR SOME REASON AND MY SKIN AND TATTOOS KEEP
+GETTING BLURRY AND WHEN I CLICK THE REFRESH TEXTURES ITS NOT
+GRASPING TO FIX IT". Diagnosis: the blur was not a stale file.
+Under video-memory pressure the texture want itself was coarsened,
+own bakes included, so Refresh forgetting and re-downloading 512
+textures brought the same coarse level back -- and that
+re-download/decode storm fed the lag. Now our own bakes (skin and
+tattoos, Firestorm's BOOST_AVATAR_BAKED_SELF lane) are never
+coarsened or lowered by memory pressure while the world is drawn
+(paused-behind/gaming mode still drops everything). The Refresh
+textures button sharpens instead: the 128 largest in-view textures
+get the pressure divisor lifted off their want for 90 seconds and
+cannot be lowered meanwhile, so the finer level loads from bytes
+or cache already held first and stays; only failing/gone textures
+are forgotten and downloaded again. Own bakes still download again
+on the tap, now at full want, and the nearby-chat count includes
+them. Test: busy place, skin/tattoos blurry -- tap Refresh
+textures: count in nearby chat, skin and tattoos sharpen and stay
+sharp, no long lag spike; tap again, no new storm. A single wrong
+or stale texture still wants right-click Refresh textures on it.
+
+### .23 Auto accept everything (never auto-pay)
+
+Kela: "AUTO ACCEPT EVERYTHING AND FIX IT". Inventory offers were
+already accepted by default, but free group invitations were behind
+an off-by-default toggle, and friendship offers, calling cards and
+group-notice attachments still waited for a click. Now every safe
+offer accepts itself, on by default and turned on once for existing
+profiles (settings v73; turning any of them off in Preferences >
+Inventory afterwards stays): items and folders from residents and
+objects, attachments on group notices (saved into the folder of
+their type, the notice staying in the bell shown saved), group
+invitations read as free, and friendship and calling-card offers
+(a plain "Friend added" / calling-card notice says who). The
+never-pay line is harder than before: a group invitation whose fee
+cannot be read no longer counts as free -- it asks, like one with a
+fee, so a hidden fee can never be charged by joining. Teleport
+offers, script and experience permissions, RLVa special offers and
+anything costing L$ still ask first; blocked residents, muted
+givers, do-not-disturb calling cards and the reject-friendship /
+reject-group-invites status modes still refuse before auto-accept
+is reached. Test: have a friend send an item, a friendship offer
+and a calling card, join a free group from its invitation, and
+receive a group notice with an attachment -- all land with no
+click and a small notice; a group invitation with a fee still
+asks and names the cost; a teleport offer and a script permission
+question still pop up to answer.

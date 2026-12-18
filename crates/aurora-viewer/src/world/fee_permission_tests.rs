@@ -197,6 +197,68 @@ fn a_free_or_unreadable_invitation_joins_at_once_and_a_fee_too_high_waits() {
     ));
 }
 
+/// DREAMZ .23 auto-accept everything: a group invitation read as
+/// free joins at once; one with a fee, and one whose fee cannot be
+/// read, both wait for her -- nothing is ever paid by itself.
+#[test]
+fn auto_accept_joins_only_a_group_read_as_free() {
+    let mut world = world();
+    world.auto_accept_group_invites = true;
+    world.apply(invitation(Some(0), TX, false));
+    let cmds = world.take_social_commands();
+    assert!(matches!(
+        &cmds[..],
+        [NetCommand::SendImDialog {
+            dialog: d::GROUP_INVITATION_ACCEPT,
+            ..
+        }]
+    ));
+    assert!(world.notifications.list.iter().all(|n| !matches!(n.data, Data::Group { .. })));
+    for fee in [Some(50), None] {
+        world.apply(invitation(fee, TX, false));
+        assert!(world.take_social_commands().is_empty(), "fee {fee:?} waits");
+        let card = group_card(&world);
+        let id = card.id;
+        world.respond_notification(id, Response::Dismiss);
+        world.take_social_commands();
+    }
+}
+
+/// DREAMZ .23: a friendship offer forms the friendship at once and
+/// leaves a plain notice, with no card left to answer.
+#[test]
+fn auto_accept_forms_a_friendship_at_once() {
+    let mut world = world();
+    world.auto_accept_friendship = true;
+    world.apply(NetEvent::InstantMessage(InstantMessage {
+        from_agent_id: JANE,
+        from_name: "Jane Doe".into(),
+        to_agent_id: Uuid::from_u128(9),
+        dialog: d::FRIENDSHIP_OFFERED,
+        session_id: TX,
+        message: "be my friend".into(),
+        offline: false,
+        from_group: false,
+        binary_bucket: Vec::new(),
+        timestamp: 0,
+    }));
+    let cmds = world.take_social_commands();
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, NetCommand::AcceptFriendship { transaction, .. } if *transaction == TX)),
+        "{cmds:?}"
+    );
+    assert!(world.is_friend(&JANE));
+    assert!(world.notifications.list.iter().all(|n| !matches!(n.data, Data::Friend { .. })));
+    assert!(
+        world
+            .notifications
+            .list
+            .iter()
+            .any(|n| n.title == aurora_i18n::tr!("received-auto-accepted-friendship-title"))
+    );
+}
+
 #[test]
 fn a_question_to_take_money_warns_and_its_answer_is_told_in_the_chat() {
     let mut world = world();

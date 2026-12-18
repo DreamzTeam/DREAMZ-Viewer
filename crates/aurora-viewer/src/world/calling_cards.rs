@@ -78,6 +78,25 @@ impl World {
             self.calling_card_declined(from);
             return;
         }
+        // DREAMZ .23 auto-accept everything: the card goes into the
+        // Calling Cards folder at once, with a plain notice saying so.
+        if self.auto_accept_friendship {
+            let folder = self.calling_card_folder();
+            self.groups.out.push(NetCommand::AnswerCallingCard {
+                handle: region,
+                transaction: tx,
+                folder: Some(folder),
+            });
+            let id = self.notifications.push(
+                Kind::Friendship,
+                aurora_i18n::tr!("world-calling-card-title"),
+                aurora_i18n::tr!("received-auto-accepted-calling-card", name = name.clone()),
+                Data::None,
+            );
+            self.notifications
+                .link_name(id, name, super::notifications::NameTarget::Avatar(from));
+            return;
+        }
         let id = self.notifications.push(
             Kind::Friendship,
             aurora_i18n::tr!("world-calling-card-offer", name = name.clone()),
@@ -188,5 +207,31 @@ mod tests {
             sent.iter()
                 .any(|c| matches!(c, NetCommand::SendImDialog { to, dialog: 20, .. } if *to == wolf))
         );
+    }
+
+    /// DREAMZ .23 auto-accept everything: the card is accepted into
+    /// the Calling Cards folder at once, no card left to answer.
+    #[test]
+    fn an_offer_accepts_itself_when_auto_accept_is_on() {
+        let mut w = world();
+        let wolf = crate::demo::DEMO_LOUP;
+        if w.mutes.text_muted(&wolf, "") {
+            w.unblock(wolf, "", 0);
+            w.take_social_commands();
+        }
+        w.auto_accept_friendship = true;
+        let tx = Uuid::from_u128(6);
+        w.on_calling_card_offer(wolf, tx, 7);
+        let folder = w.calling_card_folder();
+        let sent = w.take_social_commands();
+        assert!(
+            sent.iter().any(|c| matches!(
+                c,
+                NetCommand::AnswerCallingCard { handle: 7, transaction, folder: Some(f) }
+                    if *transaction == tx && *f == folder
+            )),
+            "{sent:?}"
+        );
+        assert!(!w.notifications.list.iter().any(|n| matches!(n.data, Data::CallingCard { .. })));
     }
 }

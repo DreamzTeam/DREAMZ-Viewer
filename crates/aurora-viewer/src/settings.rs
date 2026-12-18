@@ -1849,15 +1849,21 @@ pub struct Settings {
     /// inbox new; #752). On by default: nothing else tells about a gift.
     pub notify_deliveries: bool,
     /// AutoAcceptNewInventory: accept new resident/object inventory offers
-    /// without a prompt. Off by default; give-to-RLVa offers still ask.
+    /// and group-notice attachments without a prompt. On by default
+    /// (DREAMZ .23 "auto accept everything"); give-to-RLVa offers still ask.
     pub auto_accept_inventory: bool,
     /// FSLogAutoAcceptInventoryToChat / FSShowAutoAcceptInventoryInNotifications:
     /// independent receipt feedback, both on by default as in the Legacy Viewer.
     pub auto_accept_inventory_chat: bool,
     pub auto_accept_inventory_notify: bool,
     /// DREAMZ: automatically accept group invitations with no membership
-    /// fee. Off by default; an invitation that costs L$ always asks.
+    /// fee. On by default (.23); an invitation that costs L$ -- or whose
+    /// fee cannot be read -- always asks, so nothing is ever paid by itself.
     pub auto_accept_group_invites: bool,
+    /// DREAMZ .23: automatically accept friendship and calling-card
+    /// offers. On by default; blocked residents and the reject-friendship
+    /// status mode still refuse them before this is reached.
+    pub auto_accept_friendship: bool,
     /// DREAMZ phone chat: conversations pinned at the top of the column,
     /// in pin order (iMessage-style pinned people).
     pub pinned_conversations: Vec<uuid::Uuid>,
@@ -2641,7 +2647,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 72;
+const SETTINGS_VERSION: u32 = 73;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3399,7 +3405,8 @@ impl Default for Settings {
             auto_accept_inventory: true,
             auto_accept_inventory_chat: false,
             auto_accept_inventory_notify: true,
-            auto_accept_group_invites: false,
+            auto_accept_group_invites: true,
+            auto_accept_friendship: true,
             pinned_conversations: Vec::new(),
             person_ringtones: std::collections::HashMap::new(),
             default_ringtone: DreamzRingtone::Imessage,
@@ -4692,6 +4699,20 @@ impl Settings {
             {
                 crate::graphics_presets::Preset::Realistic.apply(&mut self);
             }
+        }
+        if self.settings_version < 73 {
+            // DREAMZ .23 (Kela: "AUTO ACCEPT EVERYTHING AND FIX IT"):
+            // every safe offer accepts itself once for existing
+            // profiles -- inventory deliveries and group-notice
+            // attachments, free group invitations, friendship and
+            // calling cards. Anything that costs L$ still asks (a
+            // group fee, or a fee that cannot be read), and teleport
+            // offers and script/experience permissions still ask:
+            // nothing ever pays, teleports or grants by itself.
+            // Turning any of these off in Preferences afterwards stays.
+            self.auto_accept_inventory = true;
+            self.auto_accept_group_invites = true;
+            self.auto_accept_friendship = true;
         }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13
@@ -6329,6 +6350,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// DREAMZ .23 "auto accept everything": inventory, free group
+    /// invitations and friendship/calling cards are on by default and
+    /// come on once for an existing profile (version 73); a choice
+    /// made since stays.
+    #[test]
+    fn auto_accept_everything_comes_on_once() {
+        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
+        let fresh = Settings::default().sanitized();
+        assert!(fresh.auto_accept_inventory && fresh.auto_accept_group_invites && fresh.auto_accept_friendship);
+        for version in [0, 72] {
+            let former = read(serde_json::json!({
+                "settings_version": version,
+                "auto_accept_inventory": false,
+                "auto_accept_group_invites": false,
+                "auto_accept_friendship": false
+            }));
+            assert!(
+                former.auto_accept_inventory && former.auto_accept_group_invites && former.auto_accept_friendship,
+                "version {version}"
+            );
+        }
+        let chosen = read(serde_json::json!({
+            "settings_version": SETTINGS_VERSION,
+            "auto_accept_inventory": false,
+            "auto_accept_group_invites": false,
+            "auto_accept_friendship": false
+        }));
+        assert!(!chosen.auto_accept_inventory && !chosen.auto_accept_group_invites && !chosen.auto_accept_friendship);
     }
 
     #[test]
