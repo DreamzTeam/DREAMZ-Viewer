@@ -1412,3 +1412,141 @@ open -- only nearby and current conversations, no friend list
 underneath; search a friend you are not talking to -- no row;
 tap People -- People opens on Friends; close every conversation
 -- Messages shows the no-current-messages note, not everyone.
+
+### .21 Phone works like an iPhone: Contacts, Messages, Calls
+
+Kela: "i love the phone but can we also have it to where it works
+like a iphone. itll show contacts, messages, calls when it comes
+to the conversation tab". The phone now has iPhone bottom tabs
+inside it -- Contacts, Messages, Calls -- always in sight, lit for
+the tab shown; Messages carries its unread count and Calls a badge
+while a call rings or runs. Messages is unchanged: only current
+messages, nearby and open conversations, no friend list underneath.
+Contacts is every friend, online first then by name, searchable;
+tapping a contact (or its message button) opens their thread in
+the phone, and its phone button voice-calls them (dimmed while
+they are offline). Calls shows a ringing invitation with Answer /
+Decline right there, the call in progress with its time and Leave
+call, and Recent: the voice calls made or received this session,
+newest first, with direction, time and length, each with message
+and call-again buttons. Recent is this session only -- Second Life
+keeps no call history to read -- and a call nobody made is never
+listed. Test: open Conversations -- bottom tabs Contacts /
+Messages / Calls; Messages still only current chats; Contacts --
+friends online first, search one, tap message (thread opens),
+tap phone on an online friend (voice call starts); Calls -- while
+it rings Answer/Decline show, in a call the time runs and Leave
+call hangs up, after hanging up the call sits in Recent and its
+phone button calls back.
+
+### .21 Draw distance stays where Kela sets it
+
+Kela: "when i fix the draw distance it automatically goes down
+that needs to be fixed". Continuous Autotune (on by default since
+.18 for crowded regions) stepped the draw distance down 10 m at a
+time in a busy place once avatars in full hit their floor, so a
+distance she set did not stay. Autotune no longer touches the
+draw distance at all, whatever the saved tuning strategy or
+minimum distance says: the down step is gone, and the hold that
+writes Autotune's values writes her distance exactly, never
+below it. A busy place now costs avatars in full and impostors
+only; if that cannot reach the target frame rate, Autotune says
+so instead of shortening her view. The Performance window's
+"Avatars and scene (draw distance)" choice and "Lowest draw
+distance" slider are gone, and its text says her draw distance
+stays. The saved strategy/minimum fields still load, inert.
+Draw distance stepping after a teleport (its own Preferences
+option, off unless she turned it on) is unchanged: it climbs
+back up to her distance. Test: set draw distance high (say
+320 m), go somewhere busy and wait a minute -- the distance in
+Preferences / quick settings still reads 320 m and the view
+stays that far, while avatars in full may drop; raise it again
+in the crowd -- it stays raised.
+
+### .21 Nearby chat lines only when clicked into nearby chat
+
+Kela: "WHEN IM NOT CLICKED ON 'NEARBY CHAT' IT STILL TAKES UP MY
+SCREEN I DONT LIKE THAT". The floating nearby-chat lines over the
+world now show only while she is clicked into nearby chat -- the
+chat bar holds the keyboard, is taking it (Enter / a letter key /
+the Chat bar button), or one of the bar's pickers is open. Not
+clicked on it, they take no screen at all: clicking away into the
+world hides them at once, and hovering the bar, a draft left in it,
+or the Conversations window open on another tab do not bring them
+back. While the nearby panel itself is shown the lines are in it,
+so the overlay stays off either way, and with "Conversations
+window only" the floating lines never stand over the world. The
+lines are not lost -- they stay in the nearby history, and radar
+join/leave notices still land there; they just no longer float
+over the screen uninvited. Test: stand somewhere busy without
+clicking nearby chat -- no chat lines over the world; click into
+the chat bar -- recent nearby lines show above it; click back into
+the world -- they are gone; open Conversations on Messages -- no
+nearby lines over the screen; open the Nearby tab -- lines are in
+the panel as before.
+
+### .21 Profile background behind the profile, more detailed
+
+Kela: "THE PROFILE IS STILL HAVING A WEIRD OUTLINE. I WANT IT TO
+BE A BACKGROUND BEHIND THE PROFILE, NOT LAYING ON TOP OF IT", and
+backgrounds more detailed. The themed overlay that painted last,
+over the cards -- colour wash, pattern, accent bands, corner
+diamonds and the glowing frame stroke (the weird outline) -- is
+gone entirely. Nothing themed paints over the profile any more;
+only the big close X stays on top. The whole design is painted
+once, behind everything, on every tab, and is more detailed: a
+three-stop gradient, soft colour glows, diagonal sheen bands, her
+own texture when chosen (filter strength sets its veil), the wash
+tint in the background, the theme pattern at two scales, a
+vignette, and the animation drifting behind the cards. Profile
+cards are translucent now, so the background shows through behind
+them instead of being covered. Test: open a themed profile --
+no outline/frame over it, no wash or pattern over the text; the
+detailed background stands behind the header, tabs and cards on
+every tab and shows through the cards; scroll bar and big X
+still reachable.
+
+### .21 Private messages pop at the top, for real
+
+Kela: "ALSO I WANT MY MESSAGES TO ALSO POP UP AT THE TOP ITS
+NOT". The .19 banner existed but never showed in her hands:
+the entry it follows was dropped whenever the conversation
+was in sight (the phone open on that person), the IM-toast
+preference was off, or do not disturb was on in the classic
+style; the conversation in sight also marked the text read
+the frame it landed and the banner required unread; and the
+per-frame acknowledge deleted a read conversation's entry
+before the banner drew. Now a private message always gets
+its entry, the banner pops read or not like a teleport, and
+a young read entry is kept (marked read, badge not counting
+it) until the banner has had its shown time. It folds on
+its time or its cross and never re-pops; a newer text pops
+again. Group chats keep every gate: silent behind the
+flashing badge. Do not disturb still holds the message
+banner (not consumed) and it pops when do not disturb ends.
+Test: with the phone open on a friend, have them text --
+small banner top right with their picture, name and text,
+click opens the conversation; close the phone and text
+again -- banner pops; group message -- no banner, badge
+only; do not disturb on, text, then off -- banner pops then.
+
+### .21 HUD clicks grasp (dance HUD)
+
+Kela: "WHEN IM CLICKING MY DANCE HUD ON MY VIEWER OR CLICKING MY
+HUDS ITS NOT GRASPING IM CLICKING IT". Two stacked gates swallowed
+the press silently. Object view (left on from the camera controls)
+made every HUD click focus-only, so the dance HUD never got its
+touch; and a HUD button whose script lives in a controller prim --
+neither the button clicked nor the root -- carried no touch flag
+where the click looked, so the press found no target at all. Now a
+HUD always takes its click: Object view stays focus-only for worn
+items in the world (Detach is still the explicit menu entry), but
+never blocks a HUD, and a HUD prim always takes the touch,
+addressed to the prim clicked so its link number and face reach
+the script. Alt still drags a HUD to move it, Ctrl and the Build
+tools keep their meanings, and clicking worn clothing still fires
+no touch by accident. Test: wear the dance HUD, click a dance --
+it starts; turn Object view on in Controls and click the HUD
+again -- it still answers; Alt-drag still moves the HUD; click a
+worn item in the world with Object view on -- camera focuses, item
+stays on.

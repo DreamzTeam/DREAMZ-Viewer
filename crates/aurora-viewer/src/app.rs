@@ -6704,11 +6704,16 @@ impl App {
             && !(self.alt && self.world.hud_move_locked(idx))
         {
             self.media.build_mode = self.build.open;
-            // DREAMZ: Object view is focus-only -- a click on a HUD while
-            // it is on never touches it (a touch script must not detach
-            // what she only meant to look at). Detach stays the explicit
-            // Detach menu entry.
-            if !self.object_view && !self.alt && !self.ctrl && !self.build.open {
+            // DREAMZ (.21, Kela: "when im clicking my dance hud or
+            // clicking my huds its not grasping im clicking it"): a HUD
+            // always takes its click, Object view or not. Object view
+            // stays focus-only for worn items in the world (a touch
+            // script must not detach what she only meant to look at;
+            // Detach stays the explicit Detach menu entry), but a HUD's
+            // whole job is being clicked, and Object view left on
+            // silently swallowed every dance-HUD press. Alt (drag the
+            // HUD), Ctrl and the Build tools keep their meanings.
+            if !self.alt && !self.ctrl && !self.build.open {
                 // the page gets the held Shift, as on the release and on a
                 // world face (LLToolPie::handleMediaClick passes the mask)
                 let mods = aurora_media::Modifiers {
@@ -22494,8 +22499,14 @@ impl App {
                         painter.text(at, egui::Align2::CENTER_BOTTOM, &text, font, p.ink.gamma_multiply(0.6));
                     }
                 }
+                // DREAMZ: the floating nearby-chat lines stand over the
+                // world only while Kela is clicked into nearby chat
+                // (`nearby_lines_wanted`); not clicked on it, they take
+                // no screen. While the nearby panel itself is shown the
+                // lines are in it, so the overlay stays off either way.
                 if self.skin.layout.chat_toasts
-                    && (crate::demo::chat_volume_comparison() || !ui::chat::nearby_chat_shown(&ctx, &self.chat_ui, self.panels.chat))
+                    && (crate::demo::chat_volume_comparison()
+                        || (self.chat_ui.nearby_lines_wanted() && !ui::chat::nearby_chat_shown(&ctx, &self.chat_ui, self.panels.chat)))
                 {
                     // FSBubblesHideConsoleAndToasts: the residents' lines are
                     // in their bubbles

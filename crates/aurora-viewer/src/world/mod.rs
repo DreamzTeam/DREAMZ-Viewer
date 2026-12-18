@@ -7121,9 +7121,19 @@ impl World {
                 ImKind::Group => prefs.group_im,
                 ImKind::Private | ImKind::Conference => prefs.im,
             };
+        // DREAMZ .21: a private message ALWAYS gets its entry, so
+        // its top banner can pop (Kela: "I WANT MY MESSAGES TO
+        // ALSO POP UP AT THE TOP ITS NOT"). The .19 banner never
+        // showed in her hands because this gate dropped the entry
+        // whenever the conversation was in sight (the phone open
+        // on that person), the IM-toast preference was off, or do
+        // not disturb was on in the classic style -- the banner
+        // follows the entry, so no entry meant no pop, silently.
+        // Group chats keep every gate: silent behind the badge.
+        let private = m.kind != ImKind::Group;
         // Aurora's paused bell still keeps them in "To do", silently; a
         // toast alone has nothing to show then
-        if !wanted || in_sight || (self.status.dnd && !(self.notifications.aurora && prefs.im_in_bell)) {
+        if !private && (!wanted || in_sight || (self.status.dnd && !(self.notifications.aurora && prefs.im_in_bell))) {
             return;
         }
         let Some(line) = self.resident_line(m) else {

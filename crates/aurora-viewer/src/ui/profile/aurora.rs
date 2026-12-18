@@ -448,8 +448,8 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) -> bool {
     }
     let compact = ui.available_width() < COMPACT_W;
     let full_rect = ui.max_rect();
-    // her texture + colour filter BEHIND everything (it used to lay
-    // over the text); frame/animation stay on top, light
+    // the whole themed design BEHIND everything, painted first;
+    // nothing themed is painted over the profile afterwards
     if let Some(style) = &dreamz::parse(&w.about.text) {
         let own_texture = profile
             .map(|pr| pr.sl_image)
@@ -509,7 +509,7 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) -> bool {
             .id_salt(("profile-card-body", w.id, w.tab))
             // Kela could not find the scroll on a themed profile: the
             // bar is always there to grab, not only while overflowing
-            // is noticed, and the theme overlay stops short of it
+            // is noticed, and nothing themed paints over it
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
             .auto_shrink([false, false])
             .show(&mut child, |ui| match w.tab {
@@ -538,28 +538,17 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) -> bool {
         unsaved_bar(&mut bottom, env, w, closing);
     }
     if let Some(style) = &style {
-        // the resident's own profile texture (banner blur first, then
-        // the picture itself) as the themed background when they chose it
-        let own_texture = profile
-            .map(|pr| pr.sl_image)
-            .filter(|i| !i.is_nil())
-            .and_then(|i| env.banners.get(&i))
-            .or_else(|| env.pics.get(&w.id));
-        // The themed frame sits INSIDE the window, clear of its edges
-        // and of the scroll bar's strip on the right (Kela: "the
-        // border is not attached to like the edges", no scroll to
-        // grab -- the overlay used to paint its bands and pattern
-        // right over the bar). The background gradient still fills
-        // the whole window behind everything.
-        let frame_rect = Rect::from_min_max(
-            pos2(full_rect.left() + 10.0, full_rect.top() + 10.0),
-            pos2(full_rect.right() - 24.0, full_rect.bottom() - 10.0),
-        );
-        theme_overlay(ui, frame_rect, style, own_texture);
-        // A big X of the profile's own, inside the frame's top right
-        // and painted after the theme, so a themed profile can always
-        // be closed from its face -- not only from the title bar.
-        let x_rect = Rect::from_min_size(pos2(frame_rect.right() - 38.0, frame_rect.top() + 6.0), Vec2::splat(32.0));
+        // NOTHING themed paints over the profile any more (Kela:
+        // "the profile is still having a weird outline. I want it
+        // to be a background behind the profile, not laying on top
+        // of it"): the wash, pattern, accent bands, corner diamonds
+        // and glowing frame stroke that theme_overlay used to lay
+        // over the cards are gone. The whole design -- gradient,
+        // glows, pattern, her own texture, animation -- is painted
+        // once, behind everything, by theme_background above.
+        // Only the big X stays on top, so a themed profile can
+        // always be closed from its face.
+        let x_rect = Rect::from_min_size(pos2(full_rect.right() - 48.0, full_rect.top() + 10.0), Vec2::splat(32.0));
         let x = ui.put(
             x_rect,
             egui::Button::new(RichText::new("✕").size(18.0).strong().color(style.theme.accent2))
@@ -573,43 +562,113 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) -> bool {
     false
 }
 
-/// DREAMZ theme overlay: a translucent colour wash, a glowing accent
-/// frame and twinkling sparkles over the whole profile window. Painted
-/// last, never interactive; animation honours Reduce animations through
-/// the login clock flag (still pretty frame, no repaints, when reduced).
 fn theme_background(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_texture: Option<&egui::TextureHandle>) {
-    // The MySpace page background: a full-window gradient in the
-    // theme colour with its pattern scattered over it, painted
-    // before the header/tabs/cards of EVERY tab (body() runs per
-    // tab), so Picks/Classifieds/First Life/Feed/Notes wear the
-    // same background as the Profile tab. Kela: "pink glitter but
-    // there's no pink or glitter, it's just pink outline... I want
-    // that background to be on every tab".
+    // The MySpace page background, painted BEHIND the whole profile
+    // and nothing else: a detailed full-window design on every tab
+    // (body() runs per tab), with the header/tabs/cards standing on
+    // it. Kela: background behind the profile, not laying on top,
+    // and more detailed -- so the detail lives here: a three-stop
+    // gradient, soft colour glows, diagonal sheen bands, her own
+    // texture when chosen, the theme pattern at two scales, a
+    // vignette, and the animation drifting behind the cards.
     let painter = ui.painter().with_clip_rect(rect);
-    let (accent, deep) = (style.theme.accent, style.theme.deep);
-    // diagonal gradient deep -> theme colour (darkened for text)
-    let mid = deep.lerp_to_gamma(accent, 0.45);
+    let (accent, accent2, deep) = (style.theme.accent, style.theme.accent2, style.theme.deep);
+    // three-stop diagonal gradient: accent glow top-left, deep
+    // middle, accent-tinted bottom-right (3x3 vertex mesh)
+    let stops = [
+        [deep.lerp_to_gamma(accent, 0.55), deep.lerp_to_gamma(accent, 0.35), deep],
+        [deep.lerp_to_gamma(accent, 0.30), deep, deep.lerp_to_gamma(accent2, 0.18)],
+        [deep, deep.lerp_to_gamma(accent, 0.22), deep.lerp_to_gamma(accent, 0.45)],
+    ];
     let mut mesh = egui::Mesh::default();
-    for (pos, col) in [
-        (rect.left_top(), mid),
-        (rect.right_top(), deep),
-        (rect.right_bottom(), deep.lerp_to_gamma(accent, 0.25)),
-        (rect.left_bottom(), deep),
-    ] {
-        mesh.colored_vertex(pos, col);
+    for (row, cols) in stops.iter().enumerate() {
+        for (col, colour) in cols.iter().enumerate() {
+            mesh.colored_vertex(
+                pos2(
+                    rect.left() + rect.width() * col as f32 / 2.0,
+                    rect.top() + rect.height() * row as f32 / 2.0,
+                ),
+                *colour,
+            );
+        }
     }
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(0, 2, 3);
+    for r in 0..2u32 {
+        for c in 0..2u32 {
+            let i = r * 3 + c;
+            mesh.add_triangle(i, i + 1, i + 4);
+            mesh.add_triangle(i, i + 4, i + 3);
+        }
+    }
     painter.add(egui::Shape::mesh(mesh));
+    // soft colour glows (concentric translucent discs, no blur pass)
+    for (centre, radius, colour) in [
+        (
+            pos2(rect.left() + rect.width() * 0.12, rect.top() + rect.height() * 0.08),
+            rect.width() * 0.55,
+            accent,
+        ),
+        (
+            pos2(rect.right() - rect.width() * 0.08, rect.bottom() - rect.height() * 0.05),
+            rect.width() * 0.50,
+            accent2,
+        ),
+        (pos2(rect.center().x, rect.center().y), rect.width() * 0.42, accent),
+    ] {
+        for step in (1..=6).rev() {
+            let f = step as f32 / 6.0;
+            painter.circle_filled(centre, radius * f, colour.gamma_multiply(0.045));
+        }
+    }
+    // diagonal sheen bands across the design
+    for i in 0..5 {
+        let x = rect.left() - rect.height() * 0.4 + i as f32 * rect.width() * 0.34;
+        let w = 26.0 + (i % 2) as f32 * 34.0;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(x, rect.bottom()),
+                pos2(x + w, rect.bottom()),
+                pos2(x + w + rect.height() * 0.55, rect.top()),
+                pos2(x + rect.height() * 0.55, rect.top()),
+            ],
+            accent2.gamma_multiply(0.05),
+            egui::Stroke::NONE,
+        ));
+    }
     if style.background
         && let Some(tex) = own_texture
     {
-        // her own texture covering the WHOLE window (not just a
-        // header band), under a theme veil so text stays readable
-        paint_cover(ui, rect, tex, 175);
-        painter.rect_filled(rect, 0.0, deep.gamma_multiply(0.45));
+        // her own texture covering the WHOLE window behind the
+        // profile, under a theme veil so text stays readable;
+        // filter strength now sets how strong the veil is
+        paint_cover(ui, rect, tex, 215);
+        let veil = 0.62 - style.background_alpha() as f32 / 255.0 * 0.35;
+        painter.rect_filled(rect, 0.0, deep.gamma_multiply(veil));
     }
-    theme_pattern(&painter, rect, style, 0.85);
+    // wash tint in the background too (filter Off drops it): the
+    // theme colour deepens behind the cards, never over the text
+    if style.wash_alpha() > 0 {
+        let wash = style.theme.wash_color();
+        painter.rect_filled(
+            rect,
+            0.0,
+            Color32::from_rgba_unmultiplied(wash.r(), wash.g(), wash.b(), style.wash_alpha()),
+        );
+    }
+    // pattern at two scales: bold scatter, then a finer offset pass
+    theme_pattern(&painter, rect, style, 1.0, 0);
+    theme_pattern(&painter, rect, style, 0.55, 40);
+    // vignette: edges fall to deep so the middle stands forward
+    for (band, alpha) in [
+        (Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 42.0)), 0.35),
+        (Rect::from_min_max(pos2(rect.left(), rect.bottom() - 42.0), rect.max), 0.35),
+        (Rect::from_min_max(rect.min, pos2(rect.left() + 30.0, rect.bottom())), 0.28),
+        (Rect::from_min_max(pos2(rect.right() - 30.0, rect.top()), rect.max), 0.28),
+    ] {
+        painter.rect_filled(band, 0.0, deep.gamma_multiply(alpha));
+    }
+    // the animation drifts behind the profile too
+    let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
+    dreamz_animation(&painter, rect, style, t);
 }
 
 /// `tex` covering `rect` (centre-cropped), at `alpha`.
@@ -633,9 +692,9 @@ fn paint_cover(ui: &egui::Ui, rect: Rect, tex: &egui::TextureHandle, alpha: u8) 
 /// The theme's pattern scattered over the whole rect: glitter
 /// crosses/dots, petals, diamonds, stars, bubbles, hearts, diagonal
 /// stripes or a grid, in the accent colours. Deterministic lanes,
-/// cheap shapes, no texture. Painted in the background AND (lighter)
-/// in the overlay, so it shows over the opaque cards too.
-fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, strength: f32) {
+/// cheap shapes, no texture. Painted only in the background,
+/// behind the cards (two seeded passes for detail).
+fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, strength: f32, seed: u32) {
     use dreamz::Pattern as P;
     let (accent, accent2) = (style.theme.accent, style.theme.accent2);
     match style.theme.pattern {
@@ -672,17 +731,20 @@ fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, str
                 _ => 56,
             };
             for i in 0..count {
-                let c = pos2(rect.left() + lane(i, 11) * rect.width(), rect.top() + lane(i, 12) * rect.height());
-                let col = (if i % 3 == 0 { accent2 } else { accent }).gamma_multiply((0.35 + 0.5 * lane(i, 13)) * strength);
+                let c = pos2(
+                    rect.left() + lane(i + seed, 11) * rect.width(),
+                    rect.top() + lane(i + seed, 12) * rect.height(),
+                );
+                let col = (if i % 3 == 0 { accent2 } else { accent }).gamma_multiply((0.35 + 0.5 * lane(i + seed, 13)) * strength);
                 match pattern {
                     P::Glitter => {
-                        let r = 2.5 + lane(i, 14) * 4.5;
+                        let r = 2.5 + lane(i + seed, 14) * 4.5;
                         painter.line_segment([pos2(c.x - r, c.y), pos2(c.x + r, c.y)], egui::Stroke::new(1.3, col));
                         painter.line_segment([pos2(c.x, c.y - r), pos2(c.x, c.y + r)], egui::Stroke::new(1.3, col));
                         painter.circle_filled(c, 1.5, accent2.gamma_multiply(0.9 * strength));
                     }
                     P::Diamonds => {
-                        let r = 3.5 + lane(i, 14) * 4.5;
+                        let r = 3.5 + lane(i + seed, 14) * 4.5;
                         painter.add(egui::Shape::convex_polygon(
                             vec![
                                 pos2(c.x, c.y - r),
@@ -695,7 +757,7 @@ fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, str
                         ));
                     }
                     P::Stars => {
-                        let r = 3.0 + lane(i, 14) * 5.0;
+                        let r = 3.0 + lane(i + seed, 14) * 5.0;
                         painter.add(egui::Shape::convex_polygon(
                             vec![
                                 pos2(c.x, c.y - r),
@@ -712,7 +774,7 @@ fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, str
                         ));
                     }
                     P::Bubbles => {
-                        let r = 3.0 + lane(i, 14) * 9.0;
+                        let r = 3.0 + lane(i + seed, 14) * 9.0;
                         painter.circle_stroke(c, r, egui::Stroke::new(1.3, col));
                         painter.circle_filled(
                             pos2(c.x - r * 0.35, c.y - r * 0.35),
@@ -721,7 +783,7 @@ fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, str
                         );
                     }
                     P::Hearts => {
-                        let r = 3.5 + lane(i, 14) * 4.5;
+                        let r = 3.5 + lane(i + seed, 14) * 4.5;
                         painter.circle_filled(pos2(c.x - r * 0.5, c.y - r * 0.3), r * 0.55, col);
                         painter.circle_filled(pos2(c.x + r * 0.5, c.y - r * 0.3), r * 0.55, col);
                         painter.add(egui::Shape::convex_polygon(
@@ -732,8 +794,8 @@ fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, str
                     }
                     _ => {
                         // petals
-                        let r = 4.0 + lane(i, 14) * 5.0;
-                        let a = lane(i, 15) * 6.28;
+                        let r = 4.0 + lane(i + seed, 14) * 5.0;
+                        let a = lane(i + seed, 15) * 6.28;
                         let (dx, dy) = (a.cos() * r, a.sin() * r * 0.55);
                         painter.add(egui::Shape::convex_polygon(
                             vec![
@@ -750,66 +812,6 @@ fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, str
             }
         }
     }
-}
-
-fn theme_overlay(ui: &egui::Ui, rect: Rect, style: &dreamz::Style, own_texture: Option<&egui::TextureHandle>) {
-    // The design over the opaque cards/header/tabs, on every tab:
-    // her own texture across the whole window, the theme tint, and
-    // the pattern again (lighter), so the background is everywhere
-    // -- not a pink outline around a plain window. Translucent, so
-    // text stays readable; filter Off drops the tint only.
-    let painter = ui.painter().with_clip_rect(rect);
-    let (accent, accent2) = (style.theme.accent, style.theme.accent2);
-    if style.background
-        && let Some(tex) = own_texture
-    {
-        paint_cover(ui, rect, tex, style.background_alpha());
-    }
-    let wash = style.theme.wash_color();
-    if style.wash_alpha() > 0 {
-        painter.rect_filled(
-            rect,
-            0.0,
-            Color32::from_rgba_unmultiplied(wash.r(), wash.g(), wash.b(), style.wash_alpha()),
-        );
-    }
-    theme_pattern(&painter, rect, style, 0.55);
-    // slim accent frame (the background is the design now)
-    for (band, a) in [
-        (Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 6.0)), 0.95),
-        (Rect::from_min_max(pos2(rect.left(), rect.bottom() - 6.0), rect.max), 0.95),
-        (Rect::from_min_max(rect.min, pos2(rect.left() + 4.0, rect.bottom())), 0.8),
-        (Rect::from_min_max(pos2(rect.right() - 4.0, rect.top()), rect.max), 0.8),
-    ] {
-        painter.rect_filled(band, 0.0, accent.gamma_multiply(a));
-    }
-    for c in [
-        pos2(rect.left() + 16.0, rect.top() + 16.0),
-        pos2(rect.right() - 16.0, rect.top() + 16.0),
-        pos2(rect.left() + 16.0, rect.bottom() - 16.0),
-        pos2(rect.right() - 16.0, rect.bottom() - 16.0),
-    ] {
-        let r = 7.0;
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                pos2(c.x, c.y - r),
-                pos2(c.x + r * 0.75, c.y),
-                pos2(c.x, c.y + r),
-                pos2(c.x - r * 0.75, c.y),
-            ],
-            accent2.gamma_multiply(0.95),
-            egui::Stroke::new(1.0, accent),
-        ));
-    }
-    let t = crate::ui::login::dreamz_time(ui.ctx(), crate::ui::login::dreamz_animate(ui.ctx()));
-    let glow = 0.75 + 0.25 * (t * 1.4).sin();
-    painter.rect_stroke(
-        rect.shrink(1.5),
-        8.0,
-        egui::Stroke::new(3.0, accent.gamma_multiply(glow)),
-        egui::StrokeKind::Inside,
-    );
-    dreamz_animation(&painter, rect, style, t);
 }
 
 /// Deterministic 0..1 hash so particles keep their lanes frame to frame.
@@ -2318,8 +2320,10 @@ fn card(
     body: impl FnOnce(&mut egui::Ui),
 ) -> bool {
     let mut clicked = false;
+    // translucent fill: the themed background stands BEHIND the
+    // cards and shows through them, never painted over the text
     let resp = egui::Frame::new()
-        .fill(p.field)
+        .fill(p.field.gamma_multiply(0.82))
         .corner_radius(ui.visuals().window_corner_radius)
         .inner_margin(egui::Margin {
             left: if note { 15 } else { 12 },
@@ -3066,7 +3070,7 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
             let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 58.0), Sense::hover());
             let painter = ui.painter().with_clip_rect(rect);
             painter.rect_filled(rect, 8.0, s.theme.deep.lerp_to_gamma(s.theme.accent, 0.45));
-            theme_pattern(&painter, rect, s, 0.9);
+            theme_pattern(&painter, rect, s, 0.9, 0);
             painter.rect_filled(
                 Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 7.0)),
                 0.0,

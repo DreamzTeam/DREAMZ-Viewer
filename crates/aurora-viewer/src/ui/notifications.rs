@@ -1139,10 +1139,10 @@ fn script_button(ui: &mut egui::Ui, p: &Palette, emoji: &mut super::emoji::Emoji
 /// the sender's conversation was in sight, the list was open, in
 /// mouselook, in do-not-disturb, or with popups turned back on):
 /// any unanswered lure/request pops (read or not, whatever the
-/// no-popups and do-not-disturb settings), and any unread private
-/// message pops whatever the no-popups setting -- but never in
-/// do not disturb, and never once read (seen in the list or the
-/// conversation), so a stale text does not pop after the fact.
+/// no-popups and do-not-disturb settings), and any private
+/// message pops read or not (.21: in-sight marking read ate it)
+/// whatever the no-popups setting -- held only in do not
+/// disturb, and never re-popping once folded or crossed.
 /// Held back only while the list is open or the view must stay
 /// clear (a message also while do not disturb lasts), then shown
 /// as soon as that ends; the ordinary toast/card paths skip top
@@ -1158,9 +1158,14 @@ fn top_banner_is_message(n: &Notification) -> bool {
 }
 
 /// A top banner that may show now: a teleport always, a private
-/// message only while unread and not in do not disturb.
+/// message whenever not in do not disturb. DREAMZ .21: read or
+/// not, like a teleport -- the conversation in sight marks a
+/// text read the frame it lands, and requiring unread meant the
+/// banner never popped for the person she was looking at (Kela:
+/// "I WANT MY MESSAGES TO ALSO POP UP AT THE TOP ITS NOT"). It
+/// folds on its shown time or its cross, never re-pops after.
 fn top_banner_live(n: &Notification, dnd: bool) -> bool {
-    n.dreamz_top_banner() && (!top_banner_is_message(n) || (!n.read && !dnd))
+    n.dreamz_top_banner() && (!top_banner_is_message(n) || !dnd)
 }
 
 fn banner_seconds(n: &Notification, message_seconds: f64) -> f64 {
@@ -1195,11 +1200,8 @@ pub(super) fn teleport_banner(
     // place and pops when it ends, still unread
     nui.teleport_done
         .retain(|id| list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner()));
-    nui.teleport_banners.retain(|(id, _)| {
-        list.list
-            .iter()
-            .any(|n| n.id == *id && n.dreamz_top_banner() && (!top_banner_is_message(n) || !n.read))
-    });
+    nui.teleport_banners
+        .retain(|(id, _)| list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner()));
     let seconds_of = |list: &Notifications, id: u64| {
         list.list
             .iter()
@@ -1846,14 +1848,17 @@ mod tests {
             frame(&mut list, &mut nui, false);
             let popped: Vec<u64> = nui.teleport_banners.iter().map(|(id, _)| *id).collect();
             assert_eq!(popped, vec![again], "a new text pops again");
-            // read (seen in the list/conversation): the banner goes
+            // read (the conversation in sight marked it the frame
+            // it landed): the banner stays up its shown time --
+            // .21, requiring unread is why Kela never saw it pop
             for n in &mut list.list {
                 if n.id == again {
                     n.read = true;
                 }
             }
             frame(&mut list, &mut nui, false);
-            assert!(nui.teleport_banners.is_empty(), "a read message does not pop");
+            let popped: Vec<u64> = nui.teleport_banners.iter().map(|(id, _)| *id).collect();
+            assert_eq!(popped, vec![again], "a read private message still pops at the top");
         }
     }
 

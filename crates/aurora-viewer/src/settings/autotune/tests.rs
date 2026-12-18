@@ -153,30 +153,32 @@ fn nothing_changes_before_the_resume_wait_and_enough_frames() {
 }
 
 #[test]
-fn too_slow_lowers_the_avatars_first_then_the_draw_distance_down_to_the_floors() {
+fn too_slow_lowers_the_avatars_only_and_never_the_draw_distance() {
+    // DREAMZ .21 (Kela: "when i fix the draw distance it automatically
+    // goes down that needs to be fixed"): even with the saved strategy
+    // that used to allow it, and a minimum far under hers, the distance
+    // she set stays -- a busy place costs avatars in full only.
     let mut r = Run::new(256.0, 16);
+    assert_eq!(r.config.strategy, Strategy::AvatarsAndScene);
+    r.config.min_draw_distance = 32.0;
     r.run(SLOW, 120.0);
-    // ours and the five nearest stay in full, the distance at its minimum
     assert_eq!(
         r.live(),
         Tuned {
-            draw_distance: 32.0,
+            draw_distance: 256.0,
             max_avatars: AVATAR_FLOOR
         }
     );
-    assert_eq!(r.tuner.status, Status::CannotReach, "never reached: it stops at the floors");
-    // the avatars went first, one at a time
-    let first_dd = r
-        .changes
-        .iter()
-        .position(|(_, t)| t.draw_distance < 256.0)
-        .expect("draw distance lowered");
-    assert!(r.changes[..first_dd].iter().all(|(_, t)| t.draw_distance == 256.0));
-    assert_eq!(r.changes[first_dd - 1].1.max_avatars, AVATAR_FLOOR);
-    // 10 m steps, a change interval apart at least
+    assert_eq!(
+        r.tuner.status,
+        Status::CannotReach,
+        "avatars at the floor, still slow: it stops there"
+    );
+    assert!(r.changes.iter().all(|(_, t)| t.draw_distance == 256.0), "{:?}", r.changes);
+    // the avatars went one at a time, a change interval apart at least
     for w in r.changes.windows(2) {
         assert!(w[1].0 - w[0].0 >= CHANGE_INTERVAL, "{w:?}");
-        assert!(w[0].1.draw_distance - w[1].1.draw_distance <= DD_STEP);
+        assert_eq!(w[0].1.max_avatars - w[1].1.max_avatars, 1);
     }
     // the user's values are untouched
     assert_eq!(
@@ -186,10 +188,25 @@ fn too_slow_lowers_the_avatars_first_then_the_draw_distance_down_to_the_floors()
             max_avatars: 16
         }
     );
-    // never reached: no more changes, no loop
+    // never reached: no more changes, no loop, distance still hers
     let n = r.changes.len();
     r.run(SLOW, 60.0);
     assert_eq!(r.changes.len(), n);
+    assert_eq!(r.live().draw_distance, 256.0);
+}
+
+#[test]
+fn a_draw_distance_the_user_raises_mid_run_stays_raised() {
+    // Kela fixes her distance while Autotune runs in a busy place: the
+    // new value is hers and the tuner does not pull it back down.
+    let mut r = Run::new(128.0, 16);
+    r.run(SLOW, 10.0);
+    assert!(r.live().max_avatars < 16);
+    r.s.draw_distance = 320.0;
+    r.run(SLOW, 120.0);
+    assert_eq!(r.live().draw_distance, 320.0);
+    assert_eq!(r.user().draw_distance, 320.0);
+    assert_eq!(r.live().max_avatars, AVATAR_FLOOR);
 }
 
 #[test]
@@ -199,34 +216,6 @@ fn a_crowd_smaller_than_the_limit_goes_straight_to_what_changes_something() {
     r.run(SLOW, 6.5);
     // 16 in full with 9 around is 9 in full: the first step draws 8
     assert_eq!(r.changes[0].1.max_avatars, 8);
-}
-
-#[test]
-fn the_avatars_only_strategy_never_touches_the_draw_distance() {
-    let mut r = Run::new(256.0, 16);
-    r.config.strategy = Strategy::AvatarsOnly;
-    r.run(SLOW, 60.0);
-    assert_eq!(
-        r.live(),
-        Tuned {
-            draw_distance: 256.0,
-            max_avatars: AVATAR_FLOOR
-        }
-    );
-    assert_eq!(r.tuner.status, Status::CannotReach);
-}
-
-#[test]
-fn the_minimum_draw_distance_is_kept_and_never_raises_a_shorter_users() {
-    let mut r = Run::new(256.0, 16);
-    r.config.min_draw_distance = 128.0;
-    r.run(SLOW, 120.0);
-    assert_eq!(r.live().draw_distance, 128.0);
-    // a user distance under the minimum is never raised to it
-    let mut r = Run::new(64.0, 16);
-    r.config.min_draw_distance = 128.0;
-    r.run(SLOW, 120.0);
-    assert_eq!(r.live().draw_distance, 64.0);
 }
 
 #[test]
@@ -399,7 +388,7 @@ fn a_change_by_the_user_while_it_runs_is_theirs() {
 }
 
 #[test]
-fn the_hold_never_writes_above_the_users_values_nor_outside_the_bounds() {
+fn the_hold_writes_the_users_draw_distance_exactly_and_never_above_their_avatars() {
     let mut s = Settings {
         draw_distance: 200.0,
         max_avatars: 10,
@@ -414,7 +403,8 @@ fn the_hold_never_writes_above_the_users_values_nor_outside_the_bounds() {
                 max_avatars: n,
             },
         );
-        assert!((DD_FLOOR..=200.0).contains(&s.draw_distance), "{dd} -> {}", s.draw_distance);
+        // DREAMZ .21: never below the user's either -- exactly theirs
+        assert_eq!(s.draw_distance, 200.0, "{dd} -> {}", s.draw_distance);
         assert!((1..=10).contains(&s.max_avatars), "{n} -> {}", s.max_avatars);
     }
     // a user distance under Aurora's floor is not raised either

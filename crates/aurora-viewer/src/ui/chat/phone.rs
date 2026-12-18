@@ -1,13 +1,16 @@
-//! DREAMZ phone conversations: the Conversations window as an iPhone.
-//! The phone shows a Messages list first -- only current messages:
-//! nearby chat and every open conversation (pinned first) with its
-//! last message and unread count. People are separate: contacts and
-//! friends live in the People window (the header's People button
-//! opens its friends tab), never as rows of Messages. Tapping a
-//! conversation opens its iMessage thread inside the same phone,
-//! with a back chevron to the list. The thread itself is the classic
-//! pane (`super::classic_pane`): the same bubbles, receipts, typing
-//! bubble, call strip and field.
+//! DREAMZ phone conversations: the Conversations window as an iPhone,
+//! with iPhone bottom tabs -- Contacts, Messages, Calls -- inside the
+//! phone. Messages shows only current messages: nearby chat and every
+//! open conversation (pinned first) with its last message and unread
+//! count, never the friend list. Contacts is the friend list
+//! (online first, searchable, message or voice-call from the row).
+//! Calls shows a ringing invitation (answer / decline), the call in
+//! progress (tap to open it, hang up), and the voice calls seen this
+//! session, newest first, each callable again. Tapping a conversation
+//! or a contact opens its iMessage thread inside the same phone, with
+//! a back chevron to Messages; the bottom tabs stay in sight. The
+//! thread itself is the classic pane (`super::classic_pane`): the same
+//! bubbles, receipts, typing bubble, call strip and field.
 
 use super::{ChatUi, ConvAction, presence, sidebar};
 use crate::theme::Palette;
@@ -19,6 +22,62 @@ use uuid::Uuid;
 const PHONE_W: f32 = 392.0;
 /// Height of one Messages row.
 const ROW_H: f32 = 64.0;
+/// Height of the iPhone bottom tab bar.
+const TAB_H: f32 = 56.0;
+
+/// The phone's bottom tabs, iPhone-style.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PhoneTab {
+    Contacts,
+    #[default]
+    Messages,
+    Calls,
+}
+
+/// One voice call seen this session, for the Calls tab. Recorded from
+/// the real call / invitation while the phone is drawn; a call nobody
+/// made or received is never listed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RecentCall {
+    /// The conversation it belongs to (the resident for a 1:1 call).
+    pub conversation: Uuid,
+    pub incoming: bool,
+    pub at: std::time::SystemTime,
+    /// Connected length in seconds, once it connected.
+    pub secs: Option<u64>,
+}
+
+/// Note a call at the front of the recent list: the same conversation
+/// and direction already at the front only gains its connected length
+/// (the phone redraws every frame); anything else moves to the front,
+/// one entry per conversation and direction, capped.
+fn note_recent(recent: &mut Vec<RecentCall>, call: RecentCall) {
+    if let Some(front) = recent.first_mut()
+        && front.conversation == call.conversation
+        && front.incoming == call.incoming
+    {
+        if call.secs.is_some() {
+            front.secs = call.secs;
+        }
+        return;
+    }
+    recent.retain(|r| !(r.conversation == call.conversation && r.incoming == call.incoming));
+    recent.insert(0, call);
+    recent.truncate(30);
+}
+
+/// Contacts in order: online first, then by name; `filter` keeps only
+/// names containing it (case-insensitive).
+fn contact_rows(filter: &str, friends: &[(Uuid, bool)], name_of: impl Fn(&Uuid) -> String) -> Vec<(Uuid, bool, String)> {
+    let filter = filter.trim().to_lowercase();
+    let mut out: Vec<(Uuid, bool, String)> = friends
+        .iter()
+        .map(|(id, online)| (*id, *online, name_of(id)))
+        .filter(|(_, _, name)| filter.is_empty() || name.to_lowercase().contains(&filter))
+        .collect();
+    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.2.to_lowercase().cmp(&b.2.to_lowercase())));
+    out
+}
 
 /// One row of the phone's Messages list.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -133,14 +192,45 @@ pub(super) fn show(
         p.muted,
     );
 
+    // the Calls tab's recents: the real invitation / call, noted once
+    for invite in &world.calls.invites {
+        note_recent(
+            &mut st.phone_recent_calls,
+            RecentCall {
+                conversation: invite.conversation(),
+                incoming: true,
+                at: std::time::SystemTime::now(),
+                secs: None,
+            },
+        );
+    }
+    if let Some(call) = &world.calls.active {
+        note_recent(
+            &mut st.phone_recent_calls,
+            RecentCall {
+                conversation: call.conversation(),
+                incoming: call.incoming,
+                at: std::time::SystemTime::now(),
+                secs: call.connected_at.map(|t| t.elapsed().as_secs()),
+            },
+        );
+    }
     let body = egui::Rect::from_min_max(
         egui::pos2(screen.left() + 8.0, screen.top() + 34.0),
+        egui::pos2(screen.right() - 8.0, screen.bottom() - 16.0 - TAB_H),
+    );
+    let tabs = egui::Rect::from_min_max(
+        egui::pos2(screen.left() + 8.0, screen.bottom() - 16.0 - TAB_H),
         egui::pos2(screen.right() - 8.0, screen.bottom() - 16.0),
     );
     ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
         ui.set_clip_rect(body);
         if st.phone_list {
-            list(ui, p, pics, world, st, actions);
+            match st.phone_tab {
+                PhoneTab::Contacts => contacts(ui, p, pics, world, st, actions),
+                PhoneTab::Messages => list(ui, p, pics, world, st, actions),
+                PhoneTab::Calls => calls(ui, p, pics, world, st, actions),
+            }
         } else {
             // back chevron to the Messages list, like iPhone
             let back = ui.interact(
@@ -172,6 +262,333 @@ pub(super) fn show(
             super::classic_pane(ui, p, icons, emoji, pics, gestures, world, st, actions, inner_h, own_name);
         }
     });
+    tab_bar(ui, p, world, st, tabs);
+}
+
+/// The iPhone bottom tab bar: Contacts, Messages, Calls, always in
+/// sight inside the phone. The lit tab is the one shown; Messages
+/// carries the unread count, Calls a dot while a call rings or runs.
+fn tab_bar(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut ChatUi, rect: egui::Rect) {
+    ui.painter()
+        .hline(rect.left()..=rect.right(), rect.top() + 0.5, egui::Stroke::new(0.5, p.raised));
+    let unread: usize = world.social.ims.iter().map(|s| s.unread).sum::<usize>() + world.chat_badge;
+    let ringing = !world.calls.invites.is_empty() || world.calls.active.is_some();
+    let tabs = [
+        (PhoneTab::Contacts, "users", aurora_i18n::tr!("common-contacts"), 0usize),
+        (
+            PhoneTab::Messages,
+            "message-circle-filled",
+            aurora_i18n::tr!("ui-chat-phone-messages"),
+            unread,
+        ),
+        (
+            PhoneTab::Calls,
+            "phone-filled",
+            aurora_i18n::tr!("ui-chat-phone-calls"),
+            usize::from(ringing),
+        ),
+    ];
+    let w = rect.width() / 3.0;
+    for (i, (tab, icon, label, badge)) in tabs.into_iter().enumerate() {
+        let cell = egui::Rect::from_min_size(egui::pos2(rect.left() + w * i as f32, rect.top()), egui::vec2(w, rect.height()));
+        let resp = ui.interact(cell, egui::Id::unique(("phone_tab", i)), egui::Sense::click());
+        let lit = st.phone_list && st.phone_tab == tab;
+        let color = if lit { p.violet_light } else { p.muted };
+        super::thread::paint_icon(
+            ui.painter(),
+            icon,
+            egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 20.0), egui::Vec2::splat(24.0)),
+            color,
+        );
+        ui.painter().text(
+            egui::pos2(cell.center().x, cell.top() + 42.0),
+            egui::Align2::CENTER_CENTER,
+            label,
+            egui::FontId::proportional(11.5),
+            color,
+        );
+        if badge > 0 {
+            let at = egui::pos2(cell.center().x + 16.0, cell.top() + 12.0);
+            ui.painter().circle_filled(at, 9.0, p.violet);
+            ui.painter().text(
+                at,
+                egui::Align2::CENTER_CENTER,
+                badge.min(99).to_string(),
+                egui::FontId::proportional(10.0),
+                p.on_accent,
+            );
+        }
+        if resp.clicked() {
+            st.phone_tab = tab;
+            st.phone_list = true;
+            st.phone_contacts = tab == PhoneTab::Contacts;
+            st.contacts = false;
+        }
+    }
+}
+
+/// Open a resident's thread inside the phone (Messages tab lit).
+fn open_thread(st: &mut ChatUi, actions: &mut Vec<ConvAction>, id: Uuid) {
+    st.phone_tab = PhoneTab::Messages;
+    st.phone_list = false;
+    st.phone_contacts = false;
+    st.select_tab(Some(id));
+    actions.push(ConvAction::OpenIm(id));
+}
+
+/// The Contacts tab: every friend, online first, searchable; the row
+/// opens the thread, its buttons message or voice-call.
+fn contacts(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    pics: &HashMap<Uuid, egui::TextureHandle>,
+    world: &mut World,
+    st: &mut ChatUi,
+    actions: &mut Vec<ConvAction>,
+) {
+    ui.label(
+        egui::RichText::new(aurora_i18n::tr!("common-contacts"))
+            .size(26.0)
+            .strong()
+            .color(p.ink),
+    );
+    ui.add_space(4.0);
+    ui.add(
+        egui::TextEdit::singleline(&mut st.phone_contact_search)
+            .hint_text(aurora_i18n::tr!("common-search"))
+            .desired_width(f32::INFINITY),
+    );
+    ui.add_space(6.0);
+    let friends: Vec<(Uuid, bool)> = world.social.friends.iter().map(|f| (f.id, f.online)).collect();
+    let filter = st.phone_contact_search.clone();
+    let rows = contact_rows(&filter, &friends, |id| {
+        world.social.name_in(crate::world::names::NameScope::Roster, id)
+    });
+    if rows.is_empty() {
+        ui.add_space(10.0);
+        ui.label(
+            egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-no-contacts"))
+                .size(13.5)
+                .color(p.muted),
+        );
+        return;
+    }
+    let height = ui.available_height();
+    egui::ScrollArea::vertical()
+        .id_salt("phone_contacts")
+        .max_height(height)
+        .animated(false)
+        .show(ui, |ui| {
+            for (id, online, name) in rows {
+                st.wanted_pics.insert(id);
+                let status = presence::of(world, &id);
+                let sub = if online {
+                    aurora_i18n::tr!("ui-chat-phone-online")
+                } else {
+                    aurora_i18n::tr!("common-offline")
+                };
+                let pic = Some((pics.get(&id), name.as_str(), status));
+                let act = action_entry(ui, p, pic, &name, sub, online);
+                match act {
+                    RowAct::Open | RowAct::Message => open_thread(st, actions, id),
+                    RowAct::Call => actions.push(ConvAction::Call(id)),
+                    RowAct::None => {}
+                }
+            }
+        });
+}
+
+/// The Calls tab: a ringing invitation to answer, the call in
+/// progress, then this session's voice calls, newest first.
+fn calls(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    pics: &HashMap<Uuid, egui::TextureHandle>,
+    world: &mut World,
+    st: &mut ChatUi,
+    actions: &mut Vec<ConvAction>,
+) {
+    ui.label(
+        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-calls"))
+            .size(26.0)
+            .strong()
+            .color(p.ink),
+    );
+    ui.add_space(6.0);
+    let height = ui.available_height();
+    egui::ScrollArea::vertical()
+        .id_salt("phone_calls")
+        .max_height(height)
+        .animated(false)
+        .show(ui, |ui| {
+            // ringing: answer or decline right here
+            let invites: Vec<(Uuid, Uuid, String)> = world
+                .calls
+                .invites
+                .iter()
+                .map(|inv| {
+                    let name = if inv.invite.from_name.is_empty() {
+                        world.social.name_in(crate::world::names::NameScope::Roster, &inv.invite.from)
+                    } else {
+                        inv.invite.from_name.clone()
+                    };
+                    (inv.conversation(), inv.invite.session, name)
+                })
+                .collect();
+            for (conversation, session, name) in invites {
+                st.wanted_pics.insert(conversation);
+                let status = presence::of(world, &conversation);
+                let pic = Some((pics.get(&conversation), name.as_str(), status));
+                let sub = aurora_i18n::tr!("ui-call-calls-you", name = name.as_str());
+                if entry(ui, p, pic, &name, &sub, 1, None) {
+                    open_thread(st, actions, conversation);
+                }
+                ui.horizontal(|ui| {
+                    if ui.button(aurora_i18n::tr!("ui-call-answer")).clicked() {
+                        actions.push(ConvAction::AnswerCall {
+                            session,
+                            answer: crate::world::calls::InviteAnswer::Accept,
+                        });
+                    }
+                    if ui.button(aurora_i18n::tr!("ui-notifications-decline")).clicked() {
+                        actions.push(ConvAction::AnswerCall {
+                            session,
+                            answer: crate::world::calls::InviteAnswer::Decline,
+                        });
+                    }
+                });
+                ui.add_space(6.0);
+            }
+            // the call in progress
+            if let Some(call) = &world.calls.active {
+                let conversation = call.conversation();
+                let name = sidebar::tab_title(world, &conversation);
+                let secs = call.connected_at.map(|t| t.elapsed().as_secs());
+                let sub = match secs {
+                    Some(s) => aurora_i18n::tr!("ui-call-connected", time = super::call::duration(s)),
+                    None if call.incoming => aurora_i18n::tr!("ui-call-connecting").to_owned(),
+                    None => aurora_i18n::tr!("ui-call-calling").to_owned(),
+                };
+                st.wanted_pics.insert(conversation);
+                let status = presence::of(world, &conversation);
+                let pic = Some((pics.get(&conversation), name.as_str(), status));
+                if entry(ui, p, pic, &name, &sub, 0, None) {
+                    open_thread(st, actions, conversation);
+                }
+                if ui.button(aurora_i18n::tr!("ui-call-hang-up")).clicked() {
+                    actions.push(ConvAction::HangUp);
+                }
+                ui.add_space(6.0);
+            }
+            ui.label(
+                egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-recent"))
+                    .size(13.0)
+                    .strong()
+                    .color(p.muted),
+            );
+            ui.add_space(4.0);
+            if st.phone_recent_calls.is_empty() {
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-no-recent-calls"))
+                        .size(13.5)
+                        .color(p.muted),
+                );
+                return;
+            }
+            let recent = st.phone_recent_calls.clone();
+            for call in recent {
+                let name = sidebar::tab_title(world, &call.conversation);
+                let dir = if call.incoming {
+                    aurora_i18n::tr!("ui-chat-phone-incoming")
+                } else {
+                    aurora_i18n::tr!("ui-chat-phone-outgoing")
+                };
+                let mut sub = format!("{dir} · {}", super::hhmm(call.at));
+                if let Some(s) = call.secs {
+                    sub.push_str(&format!(" · {}", super::call::duration(s)));
+                }
+                st.wanted_pics.insert(call.conversation);
+                let status = presence::of(world, &call.conversation);
+                let pic = Some((pics.get(&call.conversation), name.as_str(), status));
+                match action_entry(ui, p, pic, &name, &sub, true) {
+                    RowAct::Open | RowAct::Message => open_thread(st, actions, call.conversation),
+                    RowAct::Call => actions.push(ConvAction::Call(call.conversation)),
+                    RowAct::None => {}
+                }
+            }
+        });
+}
+
+/// What a Contacts / Calls row asked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum RowAct {
+    None,
+    Open,
+    Message,
+    Call,
+}
+
+/// A row with message and voice-call buttons at its right; the call
+/// button is dimmed (and dead) while `callable` is false.
+fn action_entry(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    pic: Option<(Option<&egui::TextureHandle>, &str, presence::Status)>,
+    name: &str,
+    preview: &str,
+    callable: bool,
+) -> RowAct {
+    let width = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, ROW_H), egui::Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(14), p.field); // theme-guard: content — iPhone row shape
+    }
+    let disc = egui::Rect::from_min_size(egui::pos2(rect.left() + 8.0, rect.center().y - 24.0), egui::Vec2::splat(48.0));
+    if let Some((tex, who, status)) = pic {
+        super::super::widgets::avatar_disc(ui, p, disc, tex, who, false);
+        presence::paint_dot(ui.painter(), p, disc, status, p.panel);
+    }
+    let painter = ui.painter().with_clip_rect(rect);
+    painter.text(
+        egui::pos2(disc.right() + 12.0, rect.center().y - 11.0),
+        egui::Align2::LEFT_CENTER,
+        name,
+        egui::FontId::proportional(15.0),
+        p.ink,
+    );
+    painter.text(
+        egui::pos2(disc.right() + 12.0, rect.center().y + 12.0),
+        egui::Align2::LEFT_CENTER,
+        preview,
+        egui::FontId::proportional(12.5),
+        p.muted,
+    );
+    ui.painter().hline(
+        disc.right() + 12.0..=rect.right() - 8.0,
+        rect.bottom() - 0.5,
+        egui::Stroke::new(0.5, p.raised),
+    );
+    let mut act = if resp.clicked() { RowAct::Open } else { RowAct::None };
+    for (i, (icon, is_call)) in [("message-circle-filled", false), ("phone-filled", true)].into_iter().enumerate() {
+        let cell = egui::Rect::from_center_size(
+            egui::pos2(rect.right() - 78.0 + i as f32 * 44.0, rect.center().y),
+            egui::Vec2::splat(38.0),
+        );
+        let btn = ui.interact(cell, egui::Id::unique(("phone_row_btn", name, i)), egui::Sense::click());
+        let live = !is_call || callable;
+        ui.painter()
+            .circle_filled(cell.center(), 18.0, if live { p.violet.gamma_multiply(0.30) } else { p.field });
+        super::thread::paint_icon(
+            ui.painter(),
+            icon,
+            cell.shrink(10.0),
+            if live { p.violet_light } else { p.muted_dim },
+        );
+        if btn.clicked() && live {
+            act = if is_call { RowAct::Call } else { RowAct::Message };
+        }
+    }
+    act
 }
 
 /// The Messages list: title, search, pinned people, then the rows.
@@ -182,7 +599,7 @@ fn list(
     pics: &HashMap<Uuid, egui::TextureHandle>,
     world: &mut World,
     st: &mut ChatUi,
-    actions: &mut Vec<ConvAction>,
+    _actions: &mut Vec<ConvAction>,
 ) {
     ui.horizontal(|ui| {
         ui.label(
@@ -200,33 +617,6 @@ fn list(
             super::thread::paint_icon(ui.painter(), "edit", compose.rect.shrink(5.0), p.violet_light);
             if compose.clicked() {
                 st.start_picker(super::Start::Im);
-            }
-            // People are separate from Messages: contacts and friends
-            // live in the People window, one tap away, never as rows
-            // of this list.
-            let people = ui.interact(
-                egui::Rect::from_min_size(ui.cursor().min, egui::vec2(92.0, 30.0)),
-                egui::Id::unique("phone_people"),
-                egui::Sense::click(),
-            );
-            if people.hovered() {
-                ui.painter().rect_filled(people.rect, egui::CornerRadius::same(14), p.field); // theme-guard: content — iPhone row shape
-            }
-            super::thread::paint_icon(
-                ui.painter(),
-                "users",
-                egui::Rect::from_min_size(people.rect.min + egui::vec2(8.0, 5.0), egui::Vec2::splat(20.0)),
-                p.violet_light,
-            );
-            ui.painter().text(
-                people.rect.min + egui::vec2(34.0, 15.0),
-                egui::Align2::LEFT_CENTER,
-                aurora_i18n::tr!("common-people"),
-                egui::FontId::proportional(14.0),
-                p.violet_light,
-            );
-            if people.clicked() {
-                actions.push(ConvAction::OpenPeople(1));
             }
         });
     });
@@ -286,7 +676,7 @@ fn list(
     if no_current {
         ui.add_space(10.0);
         ui.label(
-            egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-no-current-messages"))
+            egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-no-current-messages-tabs"))
                 .size(13.5)
                 .color(p.muted),
         );
@@ -425,6 +815,39 @@ mod tests {
             ]
         );
         assert_eq!(rows("", &[], &[], names), vec![Row::Nearby]);
+    }
+
+    #[test]
+    fn contacts_online_first_then_name_and_search() {
+        let friends = vec![(id(1), false), (id(2), true), (id(3), true)];
+        let names = |i: &Uuid| match i.as_u128() {
+            1 => "Ann".to_owned(),
+            2 => "Zoe".to_owned(),
+            _ => "Bea".to_owned(),
+        };
+        let rows = contact_rows("", &friends, names);
+        assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), vec![id(3), id(2), id(1)]);
+        assert_eq!(contact_rows("zo", &friends, names).len(), 1);
+        assert!(contact_rows("nobody", &friends, names).is_empty());
+    }
+
+    #[test]
+    fn recent_calls_newest_first_one_entry_each() {
+        let at = std::time::SystemTime::now();
+        let mk = |n: u128, incoming: bool, secs: Option<u64>| RecentCall {
+            conversation: id(n),
+            incoming,
+            at,
+            secs,
+        };
+        let mut recent = Vec::new();
+        note_recent(&mut recent, mk(1, false, None));
+        note_recent(&mut recent, mk(1, false, Some(75)));
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].secs, Some(75));
+        note_recent(&mut recent, mk(2, true, None));
+        note_recent(&mut recent, mk(1, false, Some(80)));
+        assert_eq!(recent.iter().map(|r| r.conversation).collect::<Vec<_>>(), vec![id(1), id(2)]);
     }
 
     #[test]

@@ -197,6 +197,16 @@ pub fn target(world: &World, idx: usize, props: &HashMap<Uuid, ObjectProps>) -> 
         // Disabled suppresses touch / inheritance. Firestorm still allows
         // physical grabbing when no one-click action is active.
         code::DISABLED if use_action(world, idx) || flags & 1 == 0 => Action::Disabled,
+        // DREAMZ (.21, Kela's dance HUD not grasping her clicks): a HUD
+        // prim always takes the touch. The script often lives in a
+        // controller prim of the linkset -- neither the button clicked
+        // nor the root -- so neither carries HANDLE_TOUCH and the press
+        // used to find no target at all and die silently. The touch
+        // still addresses the prim clicked, so its link number and face
+        // reach the script as in Firestorm. Worn items that are not
+        // HUDs keep the script check below: clicking clothing must
+        // never fire a touch (or a detach) by accident.
+        _ if world.objects.worn_on_hud(idx) => Action::Touch,
         _ if flags & 1 != 0 => Action::Grab,
         _ if clicked.click_action != code::DISABLED && flags & (1 << 7) != 0 => Action::Touch,
         _ => return None,
@@ -771,6 +781,41 @@ mod tests {
         // no script anywhere: still no target, no popup, plain click
         w.objects.get_mut(child_idx).unwrap().update_flags = 0;
         assert!(target(&w, root_idx, &props).is_none());
+    }
+
+    #[test]
+    fn a_hud_button_takes_the_touch_even_with_the_script_in_another_prim() {
+        // Kela (.21): clicking her dance HUD was not grasped. Its script
+        // sits in a controller prim, so neither the button clicked nor
+        // the root carries HANDLE_TOUCH.
+        let mut w = world();
+        let root_idx = w.objects.index_of_uuid(&crate::demo::action_id(971)).unwrap();
+        let child_idx = w.objects.index_of_uuid(&crate::demo::action_id(974)).unwrap();
+        let props = HashMap::new();
+        let me = w.objects.index_of_uuid(&w.agent_id).unwrap();
+        let me = w.objects.get(me).unwrap().key.local_id;
+        let root = w.objects.get_mut(root_idx).unwrap();
+        root.parent_id = me;
+        root.state = 0xF1; // attachment point 31 (HUD centre), nibbles swapped
+        root.click_action = code::NONE;
+        root.update_flags = 0;
+        let child = w.objects.get_mut(child_idx).unwrap();
+        child.click_action = code::NONE;
+        child.update_flags = 0;
+        assert!(w.objects.worn_on_hud(child_idx));
+        let t = target(&w, child_idx, &props).expect("the HUD button grasps the click");
+        assert_eq!(t.action, Action::Touch);
+        assert_eq!(
+            t.object,
+            w.objects.get(child_idx).unwrap().full_id,
+            "the touch addresses the prim clicked, link and face intact"
+        );
+        assert_eq!(cursor_action(&w, child_idx, &props), Some(Action::Touch));
+        // the same linkset worn on the body, not a HUD: no script, no
+        // touch -- clicking clothing never fires one by accident
+        w.objects.get_mut(root_idx).unwrap().state = 0x10; // point 1, chest
+        assert!(!w.objects.worn_on_hud(child_idx));
+        assert!(target(&w, child_idx, &props).is_none());
     }
 
     #[test]

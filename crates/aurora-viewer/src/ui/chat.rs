@@ -229,13 +229,20 @@ pub struct ChatUi {
     /// DREAMZ per-person ringtones, given every frame by the app
     /// from `Settings::person_ringtones` (menu checkmarks).
     pub ringtones: HashMap<uuid::Uuid, crate::settings::DreamzRingtone>,
-    /// DREAMZ iPhone conversations: the phone shows its Messages list
-    /// (true) or the open thread / Contacts friend list (false).
+    /// DREAMZ iPhone conversations: the phone shows a tab list
+    /// (true) or the open thread (false).
     pub phone_list: bool,
     /// The phone's Contacts screen: the friend list, iPhone-style.
     pub phone_contacts: bool,
+    /// The phone's bottom tab: Contacts, Messages or Calls.
+    pub phone_tab: phone::PhoneTab,
     /// The phone Messages search text.
     pub phone_search: String,
+    /// The phone Contacts search text.
+    pub phone_contact_search: String,
+    /// Voice calls seen this session, newest first (the phone's
+    /// Calls tab): recorded while the phone is drawn, never faked.
+    pub phone_recent_calls: Vec<phone::RecentCall>,
     /// Avatars whose profile picture the conversation wants (filled while drawing).
     pub wanted_pics: HashSet<uuid::Uuid>,
     /// Textures the conversation wants by id (the groups' insignias), drawn
@@ -587,6 +594,7 @@ impl ChatUi {
     /// Show a conversation, its entry brought into the view of the list.
     pub fn open(&mut self, conversation: uuid::Uuid) {
         self.phone_list = false;
+        self.phone_tab = phone::PhoneTab::Messages;
         self.phone_contacts = false;
         self.selected = Some(conversation);
         self.reveal = Some(conversation);
@@ -760,6 +768,19 @@ impl ChatUi {
             return false;
         }
         self.focus_request || (self.bar_shown() && (self.has_focus || !self.input.trim().is_empty()))
+    }
+
+    /// DREAMZ: the floating nearby-chat lines over the world show only
+    /// while Kela is clicked into nearby chat -- the chat bar holds the
+    /// keyboard, is taking it, or one of its pickers is open. Not clicked
+    /// on it, they take no screen at all: hovering the bar, a draft left
+    /// in it, or the Conversations window open on another tab do not
+    /// bring them back. The lines themselves stay in the nearby history.
+    pub fn nearby_lines_wanted(&self) -> bool {
+        if self.bar_mode == crate::settings::ChatBar::ConversationsOnly {
+            return false;
+        }
+        self.focus_request || (self.bar_shown() && (self.has_focus || self.bar_emoji_open || self.bar_channel_open))
     }
 
     /// Enter from the world (start_chat, indra/newview/llviewerinput.cpp):
@@ -4572,6 +4593,7 @@ pub fn show(
     if style == crate::settings::ChatStyle::Bubbles && *open && !st.main_open && !opening_conversation {
         st.phone_list = true;
         st.phone_contacts = false;
+        st.phone_tab = phone::PhoneTab::Messages;
         st.contacts = false;
     }
     popout::pickers_follow_view(st);
@@ -4722,7 +4744,7 @@ pub fn show(
                 h,
                 &own_name,
             );
-            if !st.contacts && !st.phone_list && !st.phone_contacts && !minimized {
+            if !st.contacts && !st.phone_list && !minimized {
                 press_focuses_field(ui, focus_before, egui::Id::unique(("conv_input", st.selected)));
             }
             if outside {
@@ -6825,6 +6847,43 @@ mod tests {
         // the next click brings it back with the keyboard
         st.toggle_bar();
         assert!(st.focus_request && st.bar_shown());
+    }
+
+    #[test]
+    fn nearby_lines_show_only_when_clicked_into_nearby_chat() {
+        // not clicked on it: no lines over the world, even with a draft
+        // left in the bar or the pointer hovering it
+        let mut st = ChatUi {
+            input: "draft".into(),
+            bar_hovered: true,
+            ..Default::default()
+        };
+        assert!(!st.nearby_lines_wanted(), "not clicked: hidden");
+        // clicked in: the bar holds the keyboard
+        st.has_focus = true;
+        assert!(st.nearby_lines_wanted(), "clicked in: shown");
+        // clicked away again: gone at once, draft or not
+        st.has_focus = false;
+        assert!(!st.nearby_lines_wanted(), "clicked away: hidden");
+        // Enter / a letter key asking for the bar counts as clicking in,
+        // and so does opening one of the bar's pickers
+        st.focus_request = true;
+        assert!(st.nearby_lines_wanted(), "taking the keyboard: shown");
+        st.focus_request = false;
+        st.bar_emoji_open = true;
+        assert!(st.nearby_lines_wanted(), "picker open: shown");
+        // put away with the Chat bar button: hidden whatever was open
+        st.toggle_bar();
+        assert!(!st.nearby_lines_wanted(), "put away: hidden");
+        // Conversations window only: the nearby tab itself is the panel,
+        // the floating lines never stand over the world
+        let st = ChatUi {
+            bar_mode: crate::settings::ChatBar::ConversationsOnly,
+            has_focus: true,
+            focus_request: true,
+            ..Default::default()
+        };
+        assert!(!st.nearby_lines_wanted(), "window only: hidden");
     }
 
     #[test]

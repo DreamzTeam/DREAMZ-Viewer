@@ -211,8 +211,10 @@ impl App {
     /// the down step is gone entirely: the picture always draws
     /// at the resolution and FSR mode she chose. Autotune still
     /// protects the frame rate and crowded regions with its other
-    /// levers (avatars in full, draw distance, impostors), and
-    /// the texture budget still guards video memory silently.
+    /// levers (avatars in full, impostors -- DREAMZ .21 took the
+    /// draw distance out of Autotune too: the distance Kela sets
+    /// stays), and the texture budget still guards video memory
+    /// silently.
     /// What remains here only gives a stepped-down resolution
     /// back (a hold an earlier build left in this session), as
     /// soon as there is headroom.

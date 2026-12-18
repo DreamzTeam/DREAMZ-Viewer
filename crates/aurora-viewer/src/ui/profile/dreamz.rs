@@ -176,19 +176,19 @@ impl Style {
     /// cards, so only the animation showed); Full is stronger but
     /// still translucent enough to read text through.
     pub fn wash_alpha(&self) -> u8 {
-        // The tint that carries the theme colour over the opaque
-        // cards of every tab. Light must read as a real pink/blue/
-        // gold background (26/255 read as a bare outline -- Kela:
-        // "pink glitter but there's no pink or glitter"); Full is
-        // MySpace-bold. Off removes only this tint: the gradient,
-        // pattern and own texture behind the cards stay.
+        // The tint that deepens the theme colour in the background
+        // behind the cards of every tab (never over the profile --
+        // Kela: "a background behind the profile, not laying on
+        // top of it"). Light reads as a real pink/blue/gold design;
+        // Full is MySpace-bold. Off removes only this tint: the
+        // gradient, glows, pattern and own texture stay.
         match self.filter {
             0 => 0,
             2 => 104,
             _ => 58,
         }
     }
-    /// Own-texture background strength in the visible design layer.
+    /// Own-texture strength in the background layer (veil inverse).
     pub fn background_alpha(&self) -> u8 {
         // Own texture over the whole window, every tab.
         match self.filter {

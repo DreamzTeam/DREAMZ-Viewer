@@ -18,8 +18,10 @@
 
 //! Autotune: the Performance window's target frame rate. While it runs, the
 //! viewer lowers the number of avatars drawn in full (the others become
-//! impostors) and the draw distance until the frames come at the rate the
-//! user asked for, and gives them back when there is room.
+//! impostors) until the frames come at the rate the user asked for, and
+//! gives them back when there is room. DREAMZ .21: it never lowers the
+//! draw distance the user set (Kela: "when i fix the draw distance it
+//! automatically goes down that needs to be fixed").
 //!
 //! Port of the Legacy Viewer's Autotune: LLPerfStats::StatsRecorder::
 //! updateAvatarParams and LLPerfStats::Tunables (indra/newview/llperfstats.cpp,
@@ -39,21 +41,23 @@
 //! she walked through a busy place and stayed blurred, so the
 //! down step is gone: the picture always draws at the
 //! resolution and FSR mode she chose, and autotune protects the
-//! frame rate with avatars, draw distance and impostors only.
+//! frame rate with avatars and impostors only (.21: not the draw
+//! distance either).
 //! The hold below still knows how to give a stepped-down
 //! resolution back (app/autotune.rs), and its render-scale
 //! floor is 67%, never a blurry 50%.
 //!
 //! DREAMZ .18: on continuously by default (Kela crashed in a crowded
 //! region and wants no crash problems): a 30 fps floor, avatars past
-//! 64 m as impostors first, then draw distance, both given back when
+//! 64 m as impostors first, then fewer avatars in full, given back when
 //! there is room, so quiet places keep the full Vivid/Deluxe look.
+//! (.18 also stepped the draw distance down; .21 removed that.)
 //! Turning it off in the Performance window afterwards stays. The
 //! frame time is the median of the last 50
 //! frames, without the frame limiter's wait; a 10 % band around the target;
 //! one change at a time, the next one a while after; going back up only
-//! after three times that; the draw distance steps by 10 m (DD_STEP) down to
-//! the user's minimum; no tuning while the window is in the background, nor
+//! after three times that; the draw distance is never stepped down
+//! (.21); no tuning while the window is in the background, nor
 //! for 5 s after (target_fps * 5 frames); a teleport pauses it; the target
 //! is held under the frame rate cap; without "Continuous" it stops on its
 //! own once the target is held.
@@ -68,9 +72,10 @@
 //!   friends when friends are always shown fully, stay in full too (the
 //!   Legacy Viewer's lever spares them: LLVOAvatar::updateTooSlow), see
 //!   `scene::Scene::avatar_keep_full`.
-//! - It never sets anything costlier than the user's own value: the draw
-//!   distance never goes above the user's (the Legacy Viewer climbs to
-//!   AutoTuneRenderFarClipTarget, which may be higher), and the distance
+//! - It never sets anything costlier than the user's own value, and since
+//!   DREAMZ .21 it never sets the draw distance at all -- neither above
+//!   the user's (the Legacy Viewer climbs to AutoTuneRenderFarClipTarget,
+//!   which may be higher) nor below it. The distance
 //!   mode never draws more avatars in full than the user's limit (the Legacy
 //!   Viewer sets the limit to the avatars in range, "unlimited" from 100).
 //! - The user's own values are kept apart ([`Hold`]): the settings file
@@ -139,7 +144,9 @@ pub const IMPOSTOR_DISTANCE_MAX: f32 = 256.0;
 pub const MIN_DD_MAX: f32 = 256.0;
 
 /// What Autotune may change (TuningFPSStrategy; the Legacy Viewer's window
-/// offers these two, its "scene only" is not shown).
+/// offers these two, its "scene only" is not shown). DREAMZ .21: kept only
+/// so saved settings still load -- neither value lets Autotune touch the
+/// draw distance any more (see `Tuner::tick`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Strategy {
     /// The avatars drawn in full only (TUNE_AVATARS_ONLY).
@@ -160,15 +167,15 @@ pub struct Config {
     pub continuous: bool,
     /// KeepAutoTuneLock: "Continuous" starts again at the next login (on).
     pub keep_continuous: bool,
-    /// TuningFPSStrategy (avatars and scene).
+    /// TuningFPSStrategy, inert since DREAMZ .21 (saved settings only).
     pub strategy: Strategy,
     /// AutoTuneImpostorByDistEnabled: while it runs, avatars farther than
     /// `impostor_distance` are drawn as impostors (DREAMZ: on).
     pub by_distance: bool,
     /// AutoTuneImpostorFarAwayDistance (64 m, 16 to 256).
     pub impostor_distance: f32,
-    /// AutoTuneRenderFarClipMin: the lowest draw distance it may set (32 m,
-    /// 32 to 256).
+    /// AutoTuneRenderFarClipMin, inert since DREAMZ .21 (saved settings
+    /// only): Autotune never sets the draw distance at all.
     pub min_draw_distance: f32,
 }
 
@@ -384,9 +391,10 @@ impl Hold {
         }
     }
 
-    /// Writes `to`, held within the user's values and Aurora's bounds: never
-    /// above the user's, never under the floors. Does nothing while another
-    /// hold has the live values.
+    /// Writes `to`, held within the user's values: the draw distance is
+    /// written exactly as the user's, never above and never below it
+    /// (DREAMZ .21), the avatars never above theirs nor under one. Does
+    /// nothing while another hold has the live values.
     pub fn write(&mut self, s: &mut Settings, to: Tuned) {
         self.sync(s);
         if Self::others_hold(s) {
@@ -401,12 +409,10 @@ impl Hold {
     fn bounded(&self, to: Tuned) -> Tuned {
         let user = self.user;
         Tuned {
-            draw_distance: finite_clamp(
-                to.draw_distance,
-                DD_FLOOR.min(user.draw_distance),
-                user.draw_distance,
-                user.draw_distance,
-            ),
+            // DREAMZ .21 (Kela: "when i fix the draw distance it
+            // automatically goes down that needs to be fixed"): the
+            // draw distance she set stays, whatever a decision asks.
+            draw_distance: user.draw_distance,
             max_avatars: to.max_avatars.clamp(1, user.max_avatars.max(1)),
         }
     }
@@ -713,7 +719,6 @@ impl Tuner {
             return Decision::Keep;
         }
         let target_ms = 1000.0 / effective_target(config, frame.cap_fps);
-        let dd_floor = config.min_draw_distance.max(DD_FLOOR).min(user.draw_distance);
         // avatars in full now (a step only changes something when more are around)
         let shown = applied.max_avatars.min(frame.avatars.max(1));
 
@@ -738,11 +743,11 @@ impl Tuner {
                     },
                 );
             }
-            if config.strategy == Strategy::AvatarsAndScene && applied.draw_distance > dd_floor {
-                self.status = Status::Lowering;
-                let draw_distance = (applied.draw_distance - DD_STEP).max(dd_floor);
-                return self.change(frame.now, false, Tuned { draw_distance, ..applied });
-            }
+            // DREAMZ .21: no draw-distance step down, whatever the
+            // saved strategy says. Kela sets her draw distance and it
+            // stays; a busy place costs avatars in full and impostors
+            // only, and if that is not enough the target is simply not
+            // reached -- her distance is not the lever.
             self.status = Status::CannotReach;
             return Decision::Keep;
         }
@@ -769,7 +774,9 @@ impl Tuner {
                         },
                     );
                 }
-                if config.strategy == Strategy::AvatarsAndScene && applied.draw_distance < user.draw_distance {
+                if applied.draw_distance < user.draw_distance {
+                    // only ever giving back a distance an earlier build
+                    // lowered this session; never a step down
                     let draw_distance = (applied.draw_distance + DD_STEP).min(user.draw_distance);
                     return self.change(frame.now, true, Tuned { draw_distance, ..applied });
                 }

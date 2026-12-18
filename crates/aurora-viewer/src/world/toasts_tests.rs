@@ -262,10 +262,13 @@ fn messages_of_one_conversation_fill_one_entry_until_read() {
     assert!(m.contains(&(TOM, 1, "hi".into())), "{m:?}");
     // listed and counted under the bell, unlike a friend's notice
     assert_eq!(w.notifications.unread(), 2);
-    // Jane's conversation read in the Conversations window
+    // Jane's conversation read in the Conversations window: her
+    // young entry stays (marked read) for its top banner's shown
+    // time (DREAMZ .21), Tom's still waits unread
     w.social.ims.iter_mut().find(|s| s.other == JANE).unwrap().unread = 0;
     w.acknowledge_read_messages();
-    assert_eq!(messages(&w), vec![(TOM, 1, "hi".into())]);
+    assert_eq!(messages(&w).len(), 2);
+    assert_eq!(w.notifications.unread(), 1, "the read one no longer counts");
 }
 
 /// By default a message is a toast only, as the Legacy Viewer's
@@ -286,7 +289,9 @@ fn by_default_a_message_toasts_without_staying_under_the_bell() {
     assert!(w.notifications.take_departures().is_empty());
     w.social.ims.iter_mut().find(|s| s.other == JANE).unwrap().unread = 0;
     w.acknowledge_read_messages();
-    assert!(messages(&w).is_empty());
+    // DREAMZ .21: the young entry is kept read for its top
+    // banner; it is not in the history while it stands
+    assert_eq!(messages(&w).len(), 1);
     assert!(w.notifications.take_departures().is_empty());
 }
 
@@ -485,4 +490,25 @@ fn an_offer_is_told_to_the_system_as_one_and_an_alert_notice_or_answer_as_a_noti
         let causes: Vec<_> = w.attention.iter().map(|a| a.cause).collect();
         assert_eq!(causes, [cause], "dialog {dialog}");
     }
+}
+
+/// DREAMZ .21 (Kela: "I WANT MY MESSAGES TO ALSO POP UP AT THE
+/// TOP ITS NOT"): a private message always gets its entry for
+/// the top banner -- conversation in sight, IM-toast preference
+/// off, do not disturb on -- while a group chat in sight still
+/// gets none (silent behind the badge).
+#[test]
+fn a_private_message_always_gets_its_top_banner_entry() {
+    let mut w = world();
+    w.notifications.toasts.im = false;
+    w.notifications.toasts.no_popups = false;
+    receive(&mut w, JANE, JANE, "hey boo", ImKind::Private, true);
+    assert_eq!(messages(&w), vec![(JANE, 1, "hey boo".into())], "in sight still pops");
+    let mut w = world();
+    w.status.dnd = true;
+    receive(&mut w, JANE, JANE, "hey boo", ImKind::Private, false);
+    assert_eq!(messages(&w).len(), 1, "do not disturb holds the banner, not the entry");
+    let mut w = world();
+    receive(&mut w, GROUP, TOM, "meeting", ImKind::Group, true);
+    assert!(messages(&w).is_empty(), "a group chat in sight stays silent");
 }

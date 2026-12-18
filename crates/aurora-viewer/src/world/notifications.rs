@@ -608,9 +608,10 @@ impl Notification {
     /// the banner is drawn apart, in
     /// `ui::notifications::teleport_banner`, from the pending entry
     /// itself, so arriving while the list is open cannot lose it.
-    /// A teleport pops read or not (the sender's conversation in
-    /// sight marks it read); a message only while unread, and
-    /// never in do not disturb (the banner checks both).
+    /// Both pop read or not (.21: the sender's conversation in
+    /// sight marks either read the frame it lands, and requiring
+    /// unread meant Kela's messages never popped at the top);
+    /// a message banner is held in do not disturb.
     pub fn dreamz_top_banner(&self) -> bool {
         matches!(
             self.data,
@@ -1005,9 +1006,26 @@ impl Notifications {
 
     /// Forget the message entries of the conversations now read (opened in
     /// the Conversations window): the bell does not keep what was seen.
+    /// DREAMZ .21: except a young private message, kept (marked read, so
+    /// the badge does not count it) until its top banner has had its
+    /// full shown time -- this runs every frame, so deleting a text
+    /// the moment its conversation was in sight removed the entry
+    /// before the banner ever drew (Kela: messages not popping at
+    /// the top). The banner folds on its own clock or its cross;
+    /// after that the entry leaves here as before.
     pub fn acknowledge_messages(&mut self, read: impl Fn(&Uuid) -> bool) {
-        self.list
-            .retain(|n| !matches!(n.data, Data::Message { session, .. } if read(&session)));
+        let now = SystemTime::now();
+        for n in &mut self.list {
+            if matches!(n.data, Data::Message { session, group: false, .. } if read(&session)) {
+                n.read = true;
+            }
+        }
+        self.list.retain(|n| match n.data {
+            Data::Message { session, group, .. } if read(&session) => {
+                !group && now.duration_since(n.time).is_ok_and(|age| age < std::time::Duration::from_secs(25))
+            }
+            _ => true,
+        });
     }
 
     /// Close the script dialogs and text boxes that `closes` picks by their

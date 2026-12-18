@@ -15,15 +15,16 @@
 
 //! Target frame rate: the Legacy Viewer's Autotune (settings/autotune.rs),
 //! as its Performance window has it (floater_fs_performance.xml: Target
-//! Frame Rate, Start / Stop, Continuous, Tuning Strategy;
+//! Frame Rate, Start / Stop, Continuous;
 //! panel_fs_performance_autotune.xml: distance-based optimization, farthest
-//! full avatar, minimum distance). The "preferred distance" is the user's own
-//! draw distance here: Autotune never goes above it.
+//! full avatar). DREAMZ .21: no Tuning Strategy and no minimum distance --
+//! Autotune never changes the draw distance the user set, so the window
+//! offers no control that promises it might.
 
 use super::draw;
 use super::{Action, Monitor};
 use crate::settings::autotune::{
-    self, Config, IMPOSTOR_DISTANCE_MAX, IMPOSTOR_DISTANCE_MIN, MIN_DD_MAX, Status, Strategy, TARGET_FPS_MAX, TARGET_FPS_MIN, Tuned,
+    self, Config, IMPOSTOR_DISTANCE_MAX, IMPOSTOR_DISTANCE_MIN, Status, TARGET_FPS_MAX, TARGET_FPS_MIN, Tuned,
 };
 use crate::theme::Palette;
 use crate::ui::widgets::{self, ActionKind};
@@ -219,17 +220,9 @@ pub(super) fn show(ui: &mut egui::Ui, p: &Palette, m: &mut Monitor, out: &mut Ve
                 });
             }
 
-            // what it may change (Tuning Strategy, the autotune panel)
+            // what it may change: the avatars in full only (DREAMZ .21:
+            // the draw distance the user set is never Autotune's to move)
             ui.add_space(4.0);
-            draw::text(ui, tr!("autotune-strategy"), draw::BODY, p.ink);
-            widgets::radio_value(ui, p, &mut config.strategy, Strategy::AvatarsOnly, tr!("autotune-strategy-avatars"));
-            widgets::radio_value(
-                ui,
-                p,
-                &mut config.strategy,
-                Strategy::AvatarsAndScene,
-                tr!("autotune-strategy-both"),
-            );
             widgets::switch_labeled(ui, p, &mut config.by_distance, tr!("autotune-by-distance"))
                 .on_hover_text(tr!("autotune-by-distance-tip"));
             ui.add_enabled_ui(config.by_distance, |ui| {
@@ -240,17 +233,6 @@ pub(super) fn show(ui: &mut egui::Ui, p: &Palette, m: &mut Monitor, out: &mut Ve
                             .step_by(1.0)
                             .suffix(tr!("autotune-metre-suffix")),
                     );
-                });
-            });
-            ui.add_enabled_ui(config.strategy == Strategy::AvatarsAndScene, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(tr!("autotune-min-distance"));
-                    ui.add(
-                        egui::Slider::new(&mut config.min_draw_distance, autotune::DD_FLOOR..=MIN_DD_MAX)
-                            .step_by(1.0)
-                            .suffix(tr!("autotune-metre-suffix")),
-                    )
-                    .on_hover_text(tr!("autotune-min-distance-tip"));
                 });
             });
             ui.add_space(4.0);
