@@ -12,7 +12,7 @@
 //! thread itself is the classic pane (`super::classic_pane`): the same
 //! bubbles, receipts, typing bubble, call strip and field.
 
-use super::{ChatUi, ConvAction, presence, sidebar};
+use super::{ChatUi, ConvAction, PhoneApp, presence, sidebar};
 use crate::theme::Palette;
 use crate::world::World;
 use std::collections::HashMap;
@@ -28,6 +28,7 @@ const TAB_H: f32 = 56.0;
 /// The phone's bottom tabs, iPhone-style.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum PhoneTab {
+    Home,
     Contacts,
     #[default]
     Messages,
@@ -227,6 +228,7 @@ pub(super) fn show(
         ui.set_clip_rect(body);
         if st.phone_list {
             match st.phone_tab {
+                PhoneTab::Home => home(ui, p, world, st, actions),
                 PhoneTab::Contacts => contacts(ui, p, pics, world, st, actions),
                 PhoneTab::Messages => list(ui, p, pics, world, st, actions),
                 PhoneTab::Calls => calls(ui, p, pics, world, st, actions),
@@ -274,6 +276,7 @@ fn tab_bar(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut ChatUi, rect:
     let unread: usize = world.social.ims.iter().map(|s| s.unread).sum::<usize>() + world.chat_badge;
     let ringing = !world.calls.invites.is_empty() || world.calls.active.is_some();
     let tabs = [
+        (PhoneTab::Home, "home-filled", aurora_i18n::tr!("ui-chat-phone-home"), 0usize),
         (PhoneTab::Contacts, "users", aurora_i18n::tr!("common-contacts"), 0usize),
         (
             PhoneTab::Messages,
@@ -288,7 +291,7 @@ fn tab_bar(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut ChatUi, rect:
             usize::from(ringing),
         ),
     ];
-    let w = rect.width() / 3.0;
+    let w = rect.width() / 4.0;
     for (i, (tab, icon, label, badge)) in tabs.into_iter().enumerate() {
         let cell = egui::Rect::from_min_size(egui::pos2(rect.left() + w * i as f32, rect.top()), egui::vec2(w, rect.height()));
         let resp = ui.interact(cell, egui::Id::unique(("phone_tab", i)), egui::Sense::click());
@@ -336,6 +339,163 @@ fn open_thread(st: &mut ChatUi, actions: &mut Vec<ConvAction>, id: Uuid) {
     actions.push(ConvAction::OpenIm(id));
 }
 
+/// The Home screen: iPhone-style apps -- Contacts, Messages and
+/// Calls beside Map, Marketplace and Browser. The three viewer
+/// apps open their own small screens in the phone first (where
+/// she is, a search, an address), then hand off clearly to the
+/// viewer's Map / Marketplace / Browser window, which is where
+/// those pages can actually run; the phone stays open behind.
+fn home(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ChatUi, actions: &mut Vec<ConvAction>) {
+    if let Some(app) = st.phone_app {
+        app_screen(ui, p, world, st, actions, app);
+        return;
+    }
+    ui.label(
+        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-home"))
+            .size(26.0)
+            .strong()
+            .color(p.ink),
+    );
+    ui.add_space(10.0);
+    let apps: [(&str, &str, PhoneTab, Option<PhoneApp>); 6] = [
+        ("users", "common-contacts", PhoneTab::Contacts, None),
+        ("message-circle-filled", "ui-chat-phone-messages", PhoneTab::Messages, None),
+        ("phone-filled", "ui-chat-phone-calls", PhoneTab::Calls, None),
+        ("map-pin", "ui-chat-phone-map", PhoneTab::Home, Some(PhoneApp::Map)),
+        (
+            "shopping-cart",
+            "ui-chat-phone-marketplace",
+            PhoneTab::Home,
+            Some(PhoneApp::Marketplace),
+        ),
+        ("globe", "ui-chat-phone-browser", PhoneTab::Home, Some(PhoneApp::Browser)),
+    ];
+    let cell_w = (ui.available_width() / 3.0).max(64.0);
+    for row in apps.chunks(3) {
+        ui.horizontal(|ui| {
+            for (icon, label, tab, app) in row {
+                let (cell, resp) = ui.allocate_exact_size(egui::vec2(cell_w, 92.0), egui::Sense::click());
+                let tile = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 30.0), egui::Vec2::splat(56.0));
+                let fill = if resp.hovered() {
+                    p.violet.gamma_multiply(0.55)
+                } else {
+                    p.violet.gamma_multiply(0.35)
+                };
+                ui.painter().rect_filled(tile, egui::CornerRadius::same(16), fill); // theme-guard: content — iPhone app tile
+                ui.painter().rect_stroke(
+                    tile,
+                    egui::CornerRadius::same(16), // theme-guard: content — iPhone app tile
+                    egui::Stroke::new(1.0, p.violet_light.gamma_multiply(0.6)),
+                    egui::StrokeKind::Inside,
+                );
+                super::thread::paint_icon(ui.painter(), icon, tile.shrink(14.0), p.ink);
+                ui.painter().text(
+                    egui::pos2(cell.center().x, cell.top() + 72.0),
+                    egui::Align2::CENTER_CENTER,
+                    aurora_i18n::text(label),
+                    egui::FontId::proportional(12.0),
+                    p.ink,
+                );
+                if resp.clicked() {
+                    match app {
+                        Some(app) => st.phone_app = Some(*app),
+                        None => {
+                            st.phone_tab = *tab;
+                            st.phone_list = true;
+                            st.phone_contacts = *tab == PhoneTab::Contacts;
+                            st.contacts = false;
+                        }
+                    }
+                }
+            }
+        });
+        ui.add_space(6.0);
+    }
+}
+
+/// One app's screen inside the phone, with its hand-off button.
+fn app_screen(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ChatUi, actions: &mut Vec<ConvAction>, app: PhoneApp) {
+    let (title, icon) = match app {
+        PhoneApp::Map => (aurora_i18n::tr!("ui-chat-phone-map"), "map-pin"),
+        PhoneApp::Marketplace => (aurora_i18n::tr!("ui-chat-phone-marketplace"), "shopping-cart"),
+        PhoneApp::Browser => (aurora_i18n::tr!("ui-chat-phone-browser"), "globe"),
+    };
+    if ui.button(format!("< {}", aurora_i18n::tr!("ui-chat-phone-home"))).clicked() {
+        st.phone_app = None;
+        return;
+    }
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        let (tile, _) = ui.allocate_exact_size(egui::Vec2::splat(44.0), egui::Sense::hover());
+        ui.painter()
+            .rect_filled(tile, egui::CornerRadius::same(12), p.violet.gamma_multiply(0.4)); // theme-guard: content — iPhone app tile
+        super::thread::paint_icon(ui.painter(), icon, tile.shrink(10.0), p.ink);
+        ui.label(egui::RichText::new(title).size(24.0).strong().color(p.ink));
+    });
+    ui.add_space(10.0);
+    match app {
+        PhoneApp::Map => {
+            let region = world.region_name();
+            let pos = world.agent.position;
+            ui.label(
+                egui::RichText::new(if region.is_empty() {
+                    "—".to_owned()
+                } else {
+                    format!("{region}  ({:.0}, {:.0}, {:.0})", pos.x, pos.y, pos.z)
+                })
+                .size(15.0)
+                .color(p.ink),
+            );
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new("Opens the viewer's Map window; your phone stays open.")
+                    .size(12.5)
+                    .color(p.muted),
+            );
+            ui.add_space(10.0);
+            if ui.button(aurora_i18n::tr!("ui-chat-phone-map")).clicked() {
+                actions.push(ConvAction::PhoneApp(PhoneApp::Map, None));
+            }
+        }
+        PhoneApp::Marketplace => {
+            ui.add(
+                egui::TextEdit::singleline(&mut st.phone_market_text)
+                    .hint_text(aurora_i18n::tr!("common-search"))
+                    .desired_width(f32::INFINITY),
+            );
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new("Opens Second Life Marketplace in the viewer's Marketplace window, signed in; your phone stays open.")
+                    .size(12.5)
+                    .color(p.muted),
+            );
+            ui.add_space(10.0);
+            if ui.button(aurora_i18n::tr!("ui-chat-phone-marketplace")).clicked() {
+                let q = st.phone_market_text.trim().to_owned();
+                actions.push(ConvAction::PhoneApp(PhoneApp::Marketplace, (!q.is_empty()).then_some(q)));
+            }
+        }
+        PhoneApp::Browser => {
+            ui.add(
+                egui::TextEdit::singleline(&mut st.phone_browser_text)
+                    .hint_text("secondlife.com")
+                    .desired_width(f32::INFINITY),
+            );
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new("Opens in the viewer's Browser window; your phone stays open.")
+                    .size(12.5)
+                    .color(p.muted),
+            );
+            ui.add_space(10.0);
+            if ui.button(aurora_i18n::tr!("ui-chat-phone-browser")).clicked() {
+                let q = st.phone_browser_text.trim().to_owned();
+                actions.push(ConvAction::PhoneApp(PhoneApp::Browser, (!q.is_empty()).then_some(q)));
+            }
+        }
+    }
+}
+
 /// The Contacts tab: every friend, online first, searchable; the row
 /// opens the thread, its buttons message or voice-call.
 fn contacts(
@@ -359,11 +519,23 @@ fn contacts(
             .desired_width(f32::INFINITY),
     );
     ui.add_space(6.0);
-    let friends: Vec<(Uuid, bool)> = world.social.friends.iter().map(|f| (f.id, f.online)).collect();
-    let filter = st.phone_contact_search.clone();
-    let rows = contact_rows(&filter, &friends, |id| {
-        world.social.name_in(crate::world::names::NameScope::Roster, id)
+    // .24 lag: naming and sorting every friend every frame (and
+    // wanting every picture) made the phone heavy; the rows are
+    // rebuilt only when the friends or the search change, and
+    // only the rows on screen are drawn below
+    let sig = world.social.friends.iter().fold(world.social.friends.len() as u64, |a, f| {
+        a.wrapping_mul(1099511628211) ^ f.id.as_u128() as u64 ^ u64::from(f.online)
     });
+    let filter = st.phone_contact_search.clone();
+    let stale = st.phone_contacts_cache.as_ref().is_none_or(|(f, s, _)| *f != filter || *s != sig);
+    if stale {
+        let friends: Vec<(Uuid, bool)> = world.social.friends.iter().map(|f| (f.id, f.online)).collect();
+        let rows = contact_rows(&filter, &friends, |id| {
+            world.social.name_in(crate::world::names::NameScope::Roster, id)
+        });
+        st.phone_contacts_cache = Some((filter, sig, rows));
+    }
+    let rows = st.phone_contacts_cache.as_ref().map(|(_, _, r)| r.clone()).unwrap_or_default();
     if rows.is_empty() {
         ui.add_space(10.0);
         ui.label(
@@ -378,8 +550,8 @@ fn contacts(
         .id_salt("phone_contacts")
         .max_height(height)
         .animated(false)
-        .show(ui, |ui| {
-            for (id, online, name) in rows {
+        .show_rows(ui, ROW_H, rows.len(), |ui, range| {
+            for (id, online, name) in rows[range].iter().cloned() {
                 st.wanted_pics.insert(id);
                 let status = presence::of(world, &id);
                 let sub = if online {

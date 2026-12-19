@@ -1162,6 +1162,29 @@ fn notifications(cx: &mut Cx) {
                 },
             );
         });
+        // DREAMZ .24: Tab mode or Phone mode, and how a private
+        // message announces itself (sound + top pop by default;
+        // the pop goes only if Sound only is chosen)
+        use crate::settings::{ConversationsMode, MessageAlertMode};
+        cx.combo(
+            tr!("ui-options-conversations-mode"),
+            tr!("ui-options-conversations-mode-hint"),
+            &field!(conversations_mode),
+            &[
+                (ConversationsMode::Tab, tr!("ui-options-conversations-mode-tab")),
+                (ConversationsMode::Phone, tr!("ui-options-conversations-mode-phone")),
+            ],
+        );
+        cx.combo(
+            tr!("ui-options-message-alert"),
+            tr!("ui-options-message-alert-hint"),
+            &field!(message_alert_mode),
+            &[
+                (MessageAlertMode::SoundAndPop, tr!("ui-options-message-alert-both")),
+                (MessageAlertMode::SoundOnly, tr!("ui-options-message-alert-sound")),
+                (MessageAlertMode::PopOnly, tr!("ui-options-message-alert-pop")),
+            ],
+        );
         // DREAMZ ringtones: choose the default message sound (each
         // person can also get their own, right-click their
         // conversation > Ringtone); tapping one previews it

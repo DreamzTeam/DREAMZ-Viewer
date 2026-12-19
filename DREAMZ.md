@@ -1641,3 +1641,105 @@ receive a group notice with an attachment -- all land with no
 click and a small notice; a group invitation with a fee still
 asks and names the cost; a teleport offer and a script permission
 question still pop up to answer.
+
+### .24 Control panel like Firestorm's camera floater, much smaller
+
+Kela sent a screenshot of Firestorm's camera control panel and said
+that is exactly how she wants the DREAMZ control panel to look --
+the icons and movement set up that way are easier, it can adjust
+bigger and smaller, and the other way was still not getting small
+enough. The camera panel is now that layout in DREAMZ blue/diamond
+style: a top row of small icon buttons (front, side, rear and
+shoulder views, object view, mouselook, return to avatar, help at
+the right), the round orbit pad with curved roll arrows in its
+bottom corners, the centre zoom slider with + and - and an amber
+knob, the square pan cross, then the Position... bar with its pin
+(save this camera position) and the Use preset bar with its gear
+(close-up, full body and selfie views, save preset, level roll,
+reset camera). Every part scales with the panel width, so dragging
+any edge or corner makes the whole panel bigger or much smaller as
+one piece -- down to 124 wide, about 110 tall with its title --
+and the chosen size persists and stays where she puts it. Existing
+profiles move to the classic two-window controls in full form once
+(settings v74) so this panel is what opens; style and compact
+choices in Preferences afterwards stay. Test: open Camera controls
+-- it looks like the screenshot; drag a corner in -- the whole
+panel shrinks much smaller and stays that size after closing and
+reopening; drag it back out -- everything grows together; orbit,
+pan and zoom from the pads; Position... opens the camera position
+window; Use preset lists saved presets; the gear has close-up,
+full body and selfie.
+
+### .24 Phone mode or Tab mode, phone apps, message sound + pop
+
+Kela asked for a Conversations option: Tab mode or Phone mode.
+Phone mode is an actual small phone/handset on the viewer, not
+full screen, resizable with the size staying where she puts it
+(320x580 to start, 240x400 to 430x780; Tab mode keeps its own
+window size), operating like a phone: Home, Contacts, Messages
+and Calls along the bottom, message people from Contacts or
+Messages, private messages pop at the top and ring. The Home
+screen has iPhone-style apps: Contacts, Messages, Calls, Map
+(shows where she is, then opens the viewer's Map window),
+Marketplace (search in the phone, then Second Life Marketplace
+opens signed-in in the viewer's Marketplace window) and Browser
+(type an address, opens in the viewer's Browser window) -- the
+hand-off is said plainly on each app screen and the phone stays
+open behind. Choose in Preferences > Chat > Notifications:
+"Conversations: Tab mode or Phone mode". Bubbles profiles move
+to Phone mode once (settings v74); other styles keep tabs until
+chosen. The private-message ringtone she now hears is kept
+reliable and testable there too: sound and the top pop-up
+together by default, with Sound only / Pop-up only choices (the
+pop is removed only if Sound only is chosen), per-person
+ringtones preserved (right-click a conversation > Ringtone),
+groups silent behind the badge, do-not-disturb holds sound and
+pop until it ends, and tapping a ringtone in Preferences plays
+it at her volume. A notification volume left near-silent is
+lifted once; her own level is kept. Test: switch Tab/Phone in
+Preferences; drag the phone smaller/bigger, close and reopen --
+size stays; Home apps open; Map/Marketplace/Browser hand off;
+a private message rings and pops, a group message stays silent;
+Sound only rings with no pop.
+
+### .24 Less lag
+
+Kela noticed .23 was a little laggy. Auto-accept is
+event-driven (no polling was added). The heavy spots found:
+the phone Contacts named and sorted every friend and wanted
+every friend's picture every frame -- rows are now cached until
+friends/search change and only on-screen rows draw/load; the
+pinned list and per-person ringtones were cloned every frame --
+now copied only when changed; Refresh textures held the 128
+largest textures at their finest level for 90 seconds, feeding
+video-memory pressure -- now the 48 largest for 45 seconds,
+skin/tattoos still sharpen and stay sharp, draw distance still
+stays where she sets it. Honest limit: a busy region at a high
+draw distance can still dip frame rate; that trade-off is hers
+to set. Test: open phone Contacts with many friends, scroll;
+tap Refresh textures in a busy place -- skin/tattoos sharpen
+without the long lag spike.
+
+### .24 Profile backgrounds and masculine effects
+
+Kela asked for more profile background options beyond black,
+actual roses/butterflies and textures people can input/choose,
+detailed background behind the profile on every tab, and male
+profile animations/effects (butterflies/falling glitter felt
+female-only) without removing the female ones. New themes:
+Butterfly Garden, Rose Garden, Pearl Blush, Sky Diamond and
+Lavender Dream (actual rose/butterfly patterns, lighter
+designs), and for him Flame King, Lightning Storm, Smoke &
+Chains, Carbon Skull, Neon Crown, Skull & Rose and Smoke Neon
+(flame, lightning, smoke, chain, carbon and skull patterns).
+New animations for him: Flames, Lightning, Smoke, Chains,
+Crowns and Skulls; new avatar frames Chains, Lightning, Smoke
+and Skull; new name effects Flame, Lightning and Chrome; new
+badges lightning, chain and flame. A background texture can be
+chosen with the texture picker as before, or input by pasting
+its UUID in the profile theme card ("Background texture
+UUID") -- it travels in the profile marker (bgtex=) and draws
+behind the whole profile on every tab, under the theme veil so
+text stays readable. Test: edit own profile, pick Butterfly
+Garden / Flame King, try the new animations and frames, paste
+a texture UUID, save, and check every tab.

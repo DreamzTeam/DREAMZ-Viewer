@@ -126,6 +126,41 @@ pub enum ChatStyle {
     Legacy,
 }
 
+/// DREAMZ .24 Conversations option (Kela): Tab mode is the
+/// conversations window of tabs; Phone mode is an actual small
+/// phone/handset on the viewer -- not full screen -- resizable with
+/// the size staying where she puts it, working like a phone
+/// (Contacts / Messages / Calls and its apps).
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum ConversationsMode {
+    Tab,
+    #[default]
+    Phone,
+}
+
+/// DREAMZ .24: how a private message announces itself. Sound and
+/// the top pop-up together by default (Kela hears the sound now and
+/// wants it kept reliable, with the pop too); Sound only or Pop
+/// only when she chooses it -- the pop is never removed unless
+/// Sound only is chosen. Groups stay silent behind the badge in
+/// every mode, and do-not-disturb holds both until it ends.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum MessageAlertMode {
+    #[default]
+    SoundAndPop,
+    SoundOnly,
+    PopOnly,
+}
+
+impl MessageAlertMode {
+    pub fn sound(self) -> bool {
+        self != MessageAlertMode::PopOnly
+    }
+    pub fn pop(self) -> bool {
+        self != MessageAlertMode::SoundOnly
+    }
+}
+
 impl ChatStyle {
     /// Aurora's workspace (side column, head, members, call stage): the
     /// two first styles. Bubbles and Legacy keep Firestorm's window of
@@ -1955,6 +1990,14 @@ pub struct Settings {
     /// The lines of the Conversations window (`ui/chat/bubbles.rs` or the
     /// legacy lines).
     pub chat_style: ChatStyle,
+    /// DREAMZ .24: Tab mode or Phone mode for Conversations
+    /// (Preferences > Chat > Notifications area / Chat page).
+    #[serde(default)]
+    pub conversations_mode: ConversationsMode,
+    /// DREAMZ .24: private-message sound + top pop, sound only,
+    /// or pop only (Preferences > Chat > Notifications).
+    #[serde(default)]
+    pub message_alert_mode: MessageAlertMode,
     /// The column of the conversations' workspace stays a rail at any
     /// window width (its button; off, the column follows the window).
     pub chat_column_collapsed: bool,
@@ -2647,7 +2690,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 73;
+const SETTINGS_VERSION: u32 = 74;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3441,6 +3484,8 @@ impl Default for Settings {
             plate_shift_click: PlateClick::Nothing,
             plate_ctrl_click: PlateClick::Nothing,
             chat_style: ChatStyle::Bubbles,
+            conversations_mode: ConversationsMode::Phone,
+            message_alert_mode: MessageAlertMode::SoundAndPop,
             chat_column_collapsed: false,
             link_previews: Default::default(),
             gifs: Default::default(),
@@ -4713,6 +4758,37 @@ impl Settings {
             self.auto_accept_inventory = true;
             self.auto_accept_group_invites = true;
             self.auto_accept_friendship = true;
+        }
+        if self.settings_version < 74 {
+            // DREAMZ .24 (Kela's screenshot of Firestorm's camera
+            // floater: "that's exactly how I want the control panel
+            // thing to look on Dreamz viewer instead because the
+            // other way it's still not getting small enough"): the
+            // classic two-window controls once, full form (not the
+            // small/compact camera), so the screenshot panel -- icon
+            // row, round orbit pad, centre zoom, square pan cross,
+            // Position... and Use preset bars -- is what opens. It
+            // scales as one piece down to much smaller and stays
+            // the size she drags it to. Changing style or compact
+            // in Preferences afterwards stays.
+            self.classic_controls = true;
+            self.compact_controls = false;
+            // .24 phone: Bubbles profiles (the phone she loves)
+            // open as the small handset; other styles keep their
+            // tab window until Phone mode is chosen. The message
+            // sound she now hears stays on and audible: a volume
+            // left near-silent is lifted once, her own level above
+            // that is kept exactly.
+            self.conversations_mode = if self.chat_style == ChatStyle::Bubbles {
+                ConversationsMode::Phone
+            } else {
+                ConversationsMode::Tab
+            };
+            self.message_alert_mode = MessageAlertMode::SoundAndPop;
+            self.dreamz_notification_sound = true;
+            if self.dreamz_notification_volume < 0.15 {
+                self.dreamz_notification_volume = 0.35;
+            }
         }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13

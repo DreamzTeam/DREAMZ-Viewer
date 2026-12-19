@@ -7566,7 +7566,12 @@ impl App {
         let mut ding: Option<uuid::Uuid> = None;
         for m in std::mem::take(&mut w.im_messages) {
             let front = in_front && ((self.panels.chat && self.chat_ui.selected == Some(m.session)) || in_sight.contains(&Some(m.session)));
-            if !dnd && self.settings.dreamz_notification_sound && !front && matches!(m.kind, crate::ui_sound::ImKind::Private) {
+            if !dnd
+                && self.settings.dreamz_notification_sound
+                && self.settings.message_alert_mode.sound()
+                && !front
+                && matches!(m.kind, crate::ui_sound::ImKind::Private)
+            {
                 // the phone's iMessage sound, every private message;
                 // group messages stay silent behind the badge
                 ding = Some(m.session);
@@ -22630,8 +22635,15 @@ impl App {
                 let mut open = self.panels.chat;
                 let mut contact_actions = Vec::new();
                 self.chat_ui.set_style(self.settings.chat_style);
-                self.chat_ui.pinned.clone_from(&self.settings.pinned_conversations);
-                self.chat_ui.ringtones.clone_from(&self.settings.person_ringtones);
+                self.chat_ui.mode = self.settings.conversations_mode;
+                // .24 lag: these maps/lists were cloned every frame;
+                // copy only when they actually changed
+                if self.chat_ui.pinned != self.settings.pinned_conversations {
+                    self.chat_ui.pinned.clone_from(&self.settings.pinned_conversations);
+                }
+                if self.chat_ui.ringtones != self.settings.person_ringtones {
+                    self.chat_ui.ringtones.clone_from(&self.settings.person_ringtones);
+                }
                 self.chat_ui.voice_on = self.settings.audio.voice_enabled;
                 self.chat_ui.conversation_voice_indicator = self.settings.audio.conversation_voice_indicator;
                 self.chat_ui.mic = (!self.settings.audio.mic_hold).then_some(self.mic_on);
@@ -22908,6 +22920,30 @@ impl App {
                 }
                 for c in conversation_actions {
                     match c {
+                        ui::chat::ConvAction::PhoneApp(app, text) => {
+                            // DREAMZ phone apps hand off clearly to
+                            // the viewer's own windows (where the
+                            // map and web pages can run); the
+                            // phone stays open behind them
+                            match app {
+                                ui::chat::PhoneApp::Map => ui::widgets::show_floater(&self.egui_ctx, "worldmap", &mut self.panels.world_map),
+                                ui::chat::PhoneApp::Marketplace => {
+                                    let url = text.map(|q| {
+                                        format!(
+                                            "https://marketplace.secondlife.com/products/search?search%5Bkeywords%5D={}",
+                                            q.replace(' ', "+")
+                                        )
+                                    });
+                                    self.marketplace_ui.open(url);
+                                }
+                                ui::chat::PhoneApp::Browser => {
+                                    if let Some(address) = text {
+                                        self.web_browser_ui.go_to(&address);
+                                    }
+                                    self.panels.web_browser = true;
+                                }
+                            }
+                        }
                         ui::chat::ConvAction::ColumnCollapsed(collapsed) => {
                             // (demo mode: this session only, never the file)
                             if self
@@ -23724,6 +23760,7 @@ impl App {
                     classic_bars,
                     toast_gap: crate::settings::toast_gap(self.settings.toast_gap),
                     no_popups: self.settings.dreamz_no_popups,
+                    message_pop: self.settings.message_alert_mode.pop(),
                 };
                 // the cards read the world for their links' names (#898): the
                 // lists leave it while they are drawn, then come back

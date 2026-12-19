@@ -282,6 +282,8 @@ struct Window {
     /// DREAMZ profile theme: the marquee status being typed in the
     /// customize card (None until the card first shows).
     dreamz_status: Option<String>,
+    /// DREAMZ .24: the background texture UUID being typed.
+    dreamz_bgtex: Option<String>,
 }
 
 /// The longest pick name and description sent, in bytes of UTF-8: the name
@@ -416,6 +418,7 @@ impl Window {
             demo_new_pick: false,
             pick_saved_at: None,
             dreamz_status: None,
+            dreamz_bgtex: None,
         }
     }
 

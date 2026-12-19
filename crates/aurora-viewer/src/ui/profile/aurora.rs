@@ -451,10 +451,20 @@ fn body(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) -> bool {
     // the whole themed design BEHIND everything, painted first;
     // nothing themed is painted over the profile afterwards
     if let Some(style) = &dreamz::parse(&w.about.text) {
-        let own_texture = profile
-            .map(|pr| pr.sl_image)
-            .filter(|i| !i.is_nil())
-            .and_then(|i| env.banners.get(&i))
+        // a chosen background texture (bgtex=) wins over the
+        // profile picture; it is wanted by asset id so it loads
+        let chosen = style.background_texture.as_deref().and_then(|t| t.parse::<Uuid>().ok());
+        if let Some(id) = chosen {
+            env.wanted_images.insert(id);
+        }
+        let own_texture = chosen
+            .and_then(|id| env.images.get(&id))
+            .or_else(|| {
+                profile
+                    .map(|pr| pr.sl_image)
+                    .filter(|i| !i.is_nil())
+                    .and_then(|i| env.banners.get(&i))
+            })
             .or_else(|| env.pics.get(&w.id));
         theme_background(ui, full_rect, style, own_texture);
     }
@@ -792,6 +802,107 @@ fn theme_pattern(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, str
                             egui::Stroke::NONE,
                         ));
                     }
+                    P::Roses => {
+                        // an actual rose: five petals round a heart
+                        let r = 5.0 + lane(i + seed, 14) * 6.0;
+                        for k in 0..5u32 {
+                            let a = k as f32 / 5.0 * std::f32::consts::TAU + lane(i + seed, 15) * 3.0;
+                            painter.circle_filled(pos2(c.x + a.cos() * r * 0.55, c.y + a.sin() * r * 0.55), r * 0.52, col);
+                        }
+                        painter.circle_filled(c, r * 0.38, accent2.gamma_multiply(0.9 * strength));
+                        painter.circle_stroke(c, r * 0.2, egui::Stroke::new(1.2, col));
+                    }
+                    P::Butterflies => {
+                        let r = 6.0 + lane(i + seed, 14) * 6.0;
+                        for side in [-1.0f32, 1.0] {
+                            painter.add(egui::Shape::convex_polygon(
+                                vec![
+                                    c,
+                                    pos2(c.x + side * r, c.y - r * 0.8),
+                                    pos2(c.x + side * r * 0.85, c.y + r * 0.35),
+                                    pos2(c.x + side * r * 0.4, c.y + r * 0.9),
+                                ],
+                                col,
+                                egui::Stroke::new(0.8, accent2.gamma_multiply(0.7 * strength)),
+                            ));
+                        }
+                        painter.line_segment(
+                            [pos2(c.x, c.y - r * 0.55), pos2(c.x, c.y + r * 0.65)],
+                            egui::Stroke::new(1.6, accent2.gamma_multiply(0.9 * strength)),
+                        );
+                    }
+                    P::Flames => {
+                        let r = 6.0 + lane(i + seed, 14) * 8.0;
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(c.x - r * 0.55, c.y + r),
+                                pos2(c.x - r * 0.2, c.y + r * 0.1),
+                                pos2(c.x + r * 0.15, c.y - r),
+                                pos2(c.x + r * 0.45, c.y + r * 0.25),
+                                pos2(c.x + r * 0.55, c.y + r),
+                            ],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    P::Lightning => {
+                        let r = 7.0 + lane(i + seed, 14) * 8.0;
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(c.x + r * 0.25, c.y - r),
+                                pos2(c.x - r * 0.45, c.y + r * 0.15),
+                                pos2(c.x - r * 0.02, c.y + r * 0.15),
+                                pos2(c.x - r * 0.25, c.y + r),
+                                pos2(c.x + r * 0.5, c.y - r * 0.2),
+                                pos2(c.x + r * 0.05, c.y - r * 0.2),
+                            ],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    P::Smoke => {
+                        let r = 8.0 + lane(i + seed, 14) * 12.0;
+                        for k in 0..3u32 {
+                            painter.circle_filled(
+                                pos2(c.x + (k as f32 - 1.0) * r * 0.55, c.y + lane(i + seed, 15 + k) * r * 0.3),
+                                r * (0.55 + 0.18 * k as f32),
+                                col.gamma_multiply(0.35),
+                            );
+                        }
+                    }
+                    P::Chains => {
+                        let r = 5.0 + lane(i + seed, 14) * 5.0;
+                        for k in 0..3u32 {
+                            let at = pos2(c.x + (k as f32 - 1.0) * r * 1.15, c.y + (k as f32 - 1.0) * r * 0.5);
+                            painter.circle_stroke(at, r * 0.62, egui::Stroke::new(2.0, col));
+                        }
+                    }
+                    P::Carbon => {
+                        let r = 7.0;
+                        painter.rect_stroke(
+                            egui::Rect::from_center_size(c, egui::Vec2::splat(r * 2.0)),
+                            2.0,
+                            egui::Stroke::new(1.4, col),
+                            egui::StrokeKind::Inside,
+                        );
+                        painter.line_segment([pos2(c.x - r, c.y + r), pos2(c.x + r, c.y - r)], egui::Stroke::new(1.2, col));
+                    }
+                    P::Skulls => {
+                        let r = 6.0 + lane(i + seed, 14) * 6.0;
+                        painter.circle_filled(pos2(c.x, c.y - r * 0.15), r * 0.78, col);
+                        painter.rect_filled(
+                            egui::Rect::from_min_size(pos2(c.x - r * 0.45, c.y + r * 0.35), egui::vec2(r * 0.9, r * 0.55)),
+                            2.0,
+                            col,
+                        );
+                        for side in [-1.0f32, 1.0] {
+                            painter.circle_filled(
+                                pos2(c.x + side * r * 0.34, c.y - r * 0.2),
+                                r * 0.2,
+                                accent2.gamma_multiply(0.95 * strength),
+                            );
+                        }
+                    }
                     _ => {
                         // petals
                         let r = 4.0 + lane(i + seed, 14) * 5.0;
@@ -947,6 +1058,108 @@ fn dreamz_animation(painter: &egui::Painter, rect: Rect, style: &dreamz::Style, 
                     [pos2(x, y - 6.0), pos2(x, y + 7.0)],
                     egui::Stroke::new(2.0, accent2.gamma_multiply(0.9)),
                 );
+            }
+        }
+        A::Flames | A::Smoke => {
+            // rising from the bottom, flickering / drifting
+            let count = if style.animation == A::Flames { 30 } else { 18 };
+            for i in 0..count {
+                let x = rect.left() + lane(i, 1) * rect.width() + (t * 1.4 + lane(i, 2) * 6.28).sin() * 12.0;
+                let y = rect.bottom() - ((lane(i, 3) + t * 0.09 * (0.7 + lane(i, 4) * 0.6)) % 1.0) * rect.height();
+                let c = pos2(x, y);
+                if style.animation == A::Flames {
+                    let r = (5.0 + lane(i, 5) * 8.0) * (0.75 + 0.35 * (t * 7.0 + i as f32).sin().abs());
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![
+                            pos2(c.x - r * 0.55, c.y + r),
+                            pos2(c.x - r * 0.15, c.y),
+                            pos2(c.x + r * 0.2, c.y - r * 1.25),
+                            pos2(c.x + r * 0.5, c.y + r * 0.2),
+                            pos2(c.x + r * 0.55, c.y + r),
+                        ],
+                        mix(i).gamma_multiply(0.8),
+                        egui::Stroke::NONE,
+                    ));
+                } else {
+                    let r = 12.0 + lane(i, 5) * 22.0;
+                    for k in 0..3u32 {
+                        painter.circle_filled(
+                            pos2(c.x + (k as f32 - 1.0) * r * 0.5, c.y),
+                            r * (0.55 + 0.16 * k as f32),
+                            mix(i).gamma_multiply(0.16),
+                        );
+                    }
+                }
+            }
+        }
+        A::Lightning => {
+            for i in 0..10u32 {
+                // a strike flashes, rests, flashes elsewhere
+                let cycle = (t * 0.45 + lane(i, 1)) % 1.0;
+                if cycle > 0.16 {
+                    continue;
+                }
+                let alpha = 1.0 - cycle / 0.16;
+                let x = rect.left() + lane(i, 3) * rect.width();
+                let y = rect.top() + lane(i, 4) * rect.height() * 0.55;
+                let r = 26.0 + lane(i, 5) * 30.0;
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        pos2(x + r * 0.25, y - r),
+                        pos2(x - r * 0.45, y + r * 0.15),
+                        pos2(x - r * 0.02, y + r * 0.15),
+                        pos2(x - r * 0.25, y + r),
+                        pos2(x + r * 0.5, y - r * 0.2),
+                        pos2(x + r * 0.05, y - r * 0.2),
+                    ],
+                    mix(i).gamma_multiply(alpha),
+                    egui::Stroke::NONE,
+                ));
+            }
+        }
+        A::Chains => {
+            for i in 0..7u32 {
+                let x = rect.left() + (i as f32 + 0.5) / 7.0 * rect.width();
+                let sway = (t * 1.1 + i as f32 * 1.3).sin() * 14.0;
+                for k in 0..9u32 {
+                    let f = k as f32 / 8.0;
+                    let at = pos2(x + sway * f, rect.top() + f * rect.height() * 0.8);
+                    painter.circle_stroke(at, 7.0, egui::Stroke::new(2.2, mix(i).gamma_multiply(0.75)));
+                }
+            }
+        }
+        A::Crowns | A::Skulls => {
+            for i in 0..18u32 {
+                let x = rect.left() + lane(i, 1) * rect.width() + (t * 0.8 + lane(i, 2) * 6.28).sin() * 10.0;
+                let y = rect.top() + ((lane(i, 3) + t * 0.055 * (0.7 + lane(i, 4) * 0.6)) % 1.0) * rect.height();
+                let c = pos2(x, y);
+                let r = 7.0 + lane(i, 5) * 7.0;
+                let col = mix(i).gamma_multiply(0.85);
+                if style.animation == A::Crowns {
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![
+                            pos2(c.x - r, c.y + r * 0.6),
+                            pos2(c.x - r, c.y - r * 0.3),
+                            pos2(c.x - r * 0.45, c.y + r * 0.05),
+                            pos2(c.x, c.y - r * 0.75),
+                            pos2(c.x + r * 0.45, c.y + r * 0.05),
+                            pos2(c.x + r, c.y - r * 0.3),
+                            pos2(c.x + r, c.y + r * 0.6),
+                        ],
+                        col,
+                        egui::Stroke::new(1.0, accent2.gamma_multiply(0.8)),
+                    ));
+                } else {
+                    painter.circle_filled(pos2(c.x, c.y - r * 0.15), r * 0.78, col);
+                    painter.rect_filled(
+                        egui::Rect::from_min_size(pos2(c.x - r * 0.45, c.y + r * 0.35), egui::vec2(r * 0.9, r * 0.55)),
+                        2.0,
+                        col,
+                    );
+                    for side in [-1.0f32, 1.0] {
+                        painter.circle_filled(pos2(c.x + side * r * 0.34, c.y - r * 0.2), r * 0.2, accent2.gamma_multiply(0.95));
+                    }
+                }
             }
         }
     }
@@ -1256,6 +1469,11 @@ fn nameplate_text(name: &str, font: FontId, style: Option<&dreamz::Style>, plain
             .color(accent2)
             .background_color(deep.gamma_multiply(0.9))
             .into(),
+        N::Flame | N::Lightning | N::Chrome => RichText::new(format!(" {name} "))
+            .font(font)
+            .color(accent2)
+            .background_color(accent.gamma_multiply(0.55))
+            .into(),
         N::Gradient | N::Rainbow => {
             // letter-by-letter colour run, Discord gradient-name style
             let chars: Vec<char> = name.chars().collect();
@@ -1508,7 +1726,49 @@ fn avatar_frame(ui: &egui::Ui, rect: Rect, style: &dreamz::Style) {
         ));
     };
     match style.frame {
-        F::None | F::Neon => {}
+        F::None | F::Neon | F::Smoke => {
+            if style.frame == F::Smoke {
+                for i in 0..10u32 {
+                    let a = i as f32 / 10.0 * std::f32::consts::TAU + t * 0.18;
+                    let at = pos2(c.x + a.cos() * (r + 7.0), c.y + a.sin() * (r + 7.0));
+                    painter.circle_filled(at, r * 0.2, accent.gamma_multiply(0.28 * pulse));
+                }
+            }
+        }
+        F::Chains | F::Lightning | F::Skull => {
+            let n = 12u32;
+            for i in 0..n {
+                let a = i as f32 / n as f32 * std::f32::consts::TAU + t * 0.22;
+                let at = pos2(c.x + a.cos() * (r + 5.0), c.y + a.sin() * (r + 5.0));
+                let col = (if i % 2 == 0 { accent } else { accent2 }).gamma_multiply(0.9);
+                let rad = (r * 0.12).clamp(4.0, 10.0);
+                match style.frame {
+                    F::Chains => {
+                        painter.circle_stroke(at, rad * 0.75, egui::Stroke::new(2.2, col));
+                    }
+                    F::Lightning => {
+                        painter.add(egui::Shape::convex_polygon(
+                            vec![
+                                pos2(at.x + rad * 0.25, at.y - rad),
+                                pos2(at.x - rad * 0.45, at.y + rad * 0.15),
+                                pos2(at.x, at.y + rad * 0.15),
+                                pos2(at.x - rad * 0.25, at.y + rad),
+                                pos2(at.x + rad * 0.5, at.y - rad * 0.2),
+                                pos2(at.x + rad * 0.05, at.y - rad * 0.2),
+                            ],
+                            col,
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    _ => {
+                        painter.circle_filled(pos2(at.x, at.y - rad * 0.15), rad * 0.78, col);
+                        for side in [-1.0f32, 1.0] {
+                            painter.circle_filled(pos2(at.x + side * rad * 0.34, at.y - rad * 0.2), rad * 0.2, accent2);
+                        }
+                    }
+                }
+            }
+        }
         F::Diamonds | F::Stars | F::Hearts | F::Roses => {
             let n = 12u32;
             for i in 0..n {
@@ -3133,6 +3393,7 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                         badge: "crown".into(),
                         status: w.dreamz_status.clone().unwrap_or_default(),
                         background: true,
+                        background_texture: None,
                         filter: 1,
                         frame: dreamz::Frame::Diamonds,
                         name_fx: dreamz::NameFx::Gradient,
@@ -3156,6 +3417,7 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                         badge: "crown".into(),
                         status: w.dreamz_status.clone().unwrap_or_default(),
                         background: true,
+                        background_texture: None,
                         filter: 1,
                         frame: dreamz::Frame::Diamonds,
                         name_fx: dreamz::NameFx::Gradient,
@@ -3193,6 +3455,7 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                             badge: "crown".into(),
                             status: w.dreamz_status.clone().unwrap_or_default(),
                             background: true,
+                        background_texture: None,
                             filter: 1,
                             frame: dreamz::Frame::Diamonds,
                             name_fx: dreamz::NameFx::Gradient,
@@ -3264,6 +3527,27 @@ fn dreamz_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
                         .clicked()
                     {
                         s.name_fx = *fx;
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Background texture UUID:").size(12.5).color(p.muted));
+                let bgtex = w
+                    .dreamz_bgtex
+                    .get_or_insert_with(|| s.background_texture.clone().unwrap_or_default());
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(bgtex)
+                            .hint_text("Paste a texture UUID, or leave empty for your picture")
+                            .char_limit(36)
+                            .desired_width(280.0),
+                    )
+                    .changed()
+                {
+                    let v = bgtex.trim().to_ascii_lowercase();
+                    s.background_texture = (v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-')).then_some(v);
+                    if s.background_texture.is_some() {
+                        s.background = true;
                     }
                 }
             });

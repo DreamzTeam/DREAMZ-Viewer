@@ -42,16 +42,16 @@ pub const CLASSIC_MOVEMENT: &str = "movement_controls";
 /// fs_camera_floater_small, its own window with its own place, as there).
 pub const CLASSIC_CAMERA_SMALL: &str = "camera_controls_small";
 
-const WIDTH: f32 = 256.0;
-/// DREAMZ: the controls panel is resizable by its edges and corners
-/// (Kela: stuck at one size was frustrating, then still too big and
-/// would not get smaller); its height follows its content, the view
-/// chips wrap, the joysticks and movement pad shrink with the width,
-/// and the chosen width persists with the window layout. The least
-/// width is about the Classic small camera window's (165), so the
-/// panel can go properly small instead of stopping at 252.
-const MIN_WIDTH: f32 = 132.0;
-const MAX_WIDTH: f32 = 640.0;
+const WIDTH: f32 = 216.0;
+/// DREAMZ .24: the controls panel is Firestorm's camera floater from
+/// Kela's screenshot (icon row, round orbit pad, centre zoom, square
+/// pan cross, Position... and Use preset bars), in DREAMZ blue. Every
+/// part scales with the panel width, so dragging an edge or corner
+/// makes the whole panel bigger or much smaller -- down to 124 wide,
+/// about 110 tall with its title -- and the chosen width persists
+/// with the window layout, staying where she puts it.
+const MIN_WIDTH: f32 = 124.0;
+const MAX_WIDTH: f32 = 440.0;
 /// The body's width inside the window's margins (`widgets::Floater`).
 #[cfg(test)]
 const INNER: f32 = WIDTH - 24.0;
@@ -309,7 +309,7 @@ pub struct Output {
 fn controls_width(_ctx: &egui::Context, _view: &View, classic: bool) -> f32 {
     // DREAMZ: icon-only tabs, views and actions, so no label sets the
     // opening width any more; the edges still resize it either way
-    if classic { 220.0 } else { WIDTH }
+    if classic { WIDTH } else { WIDTH }
 }
 
 #[cfg(test)]
@@ -385,7 +385,7 @@ impl ControlsUi {
                 small.min_size = SMALL_MIN;
                 small.show(ctx, p, camera, |ui| small_camera(ui, p, view, &mut out));
             } else if *camera {
-                let size = Vec2::new(controls_width(ctx, view, true), 210.0);
+                let size = Vec2::new(controls_width(ctx, view, true), 196.0);
                 Floater::new(
                     CLASSIC_CAMERA,
                     aurora_i18n::tr!("controls-camera-title"),
@@ -393,7 +393,7 @@ impl ControlsUi {
                     size,
                 )
                 .width_only()
-                .size_limits(Vec2::new(MIN_WIDTH, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
+                .size_limits(Vec2::new(MIN_WIDTH, 80.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
                 .show(ctx, p, camera, |ui| classic_camera(ui, p, view, &mut self.naming, &mut out));
             }
             if *movement {
@@ -405,7 +405,7 @@ impl ControlsUi {
                     size,
                 )
                 .width_only()
-                .size_limits(Vec2::new(MIN_WIDTH, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
+                .size_limits(Vec2::new(MIN_WIDTH, 80.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
                 .show(ctx, p, movement, |ui| classic_movement(ui, p, view, &mut out));
             }
             self.was = (*camera, *movement);
@@ -468,7 +468,7 @@ impl ControlsUi {
                 Vec2::new(controls_width(ctx, view, false), 420.0),
             )
             .width_only()
-            .size_limits(Vec2::new(MIN_WIDTH, 120.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
+            .size_limits(Vec2::new(MIN_WIDTH, 80.0), Vec2::new(MAX_WIDTH, f32::INFINITY))
             .compact_when_minimized(COMPACT_WIDTH + 22.0)
             .compact_resizable()
             .show(ctx, p, &mut open, |ui| {
@@ -1319,50 +1319,307 @@ fn mode_locked(view: &View, action: &ControlAction) -> bool {
     }
 }
 
-/// Firestorm's camera window: views on top, the joysticks and the zoom,
-/// then its presets (floater_camera.xml).
+/// Firestorm's camera window exactly as Kela's screenshot lays it out
+/// (floater_camera.xml): a row of small icon buttons on top (the four
+/// views, object view, mouselook, return to avatar, help at the
+/// right), the round orbit pad with its roll arrows in the bottom
+/// corners, the zoom slider between the pads, the square pan cross,
+/// then the Position... bar with its pin and the Use preset bar with
+/// its gear. DREAMZ blue/diamond styling, and every part scales with
+/// the panel width so the whole panel resizes bigger and much
+/// smaller as one piece. The extra DREAMZ views (close-up, full
+/// body, selfie), saving a preset and levelling roll live in the
+/// gear menu; right-clicking a view still saves/restores it.
 fn classic_camera(ui: &mut egui::Ui, p: &Palette, view: &View, naming: &mut ShotNaming, out: &mut Output) {
-    ui.spacing_mut().item_spacing.y = 6.0;
-    // Firestorm's preset view buttons across the top, names showing
-    // (floater_camera.xml), DREAMZ's extra views after them; right-click
-    // still saves/restores a view.
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(ROW_GAP, ROW_GAP);
-        for (n, (preset, icon)) in VIEW_PRESETS.into_iter().enumerate() {
-            let label = short_view(preset);
-            let tip = format!("{label} (Alt+{})", n + 1);
-            let width = (label.len() as f32 * 7.0 + 34.0).clamp(52.0, 96.0);
-            let button = mode_button(ui, p, icon, label, view.preset == preset, true, width).on_hover_text(tip);
-            view_menu(&button, p, view, preset, out);
-            if button.clicked() {
+    let width = ui.available_width();
+    let at = FirestormCamera::sized(ui.cursor().min, width);
+    let (body, _) = ui.allocate_exact_size(Vec2::new(width, at.height), Sense::hover());
+    let at = FirestormCamera::sized(body.min, width);
+    let scale = width / 210.0;
+    // the top icon row
+    let views = &VIEW_PRESETS[..4];
+    for (n, (rect, &(preset, icon))) in at.top[..4].iter().zip(views).enumerate() {
+        let tip = format!("{} (Alt+{})", short_view(preset), n + 1);
+        let button = panel_button(ui, p, *rect, icon, &tip, view.preset == preset);
+        view_menu(&button, p, view, preset, out);
+        if button.clicked() {
+            out.actions.push(ControlAction::Preset(preset));
+        }
+    }
+    if panel_button(
+        ui,
+        p,
+        at.top[4],
+        "box",
+        aurora_i18n::tr!("controls-object-view-tip"),
+        view.object_view,
+    )
+    .clicked()
+    {
+        out.actions.push(ControlAction::ObjectView);
+    }
+    let look = match pad_binding(view.keys, Action::Mouselook) {
+        Some(b) => format!("{} ({})", aurora_i18n::tr!("common-mouselook"), b.label()),
+        None => aurora_i18n::tr!("common-mouselook").to_owned(),
+    };
+    if panel_button(ui, p, at.top[5], "eye-filled", &look, view.mouselook).clicked() {
+        out.actions.push(ControlAction::Mouselook);
+    }
+    if panel_button(ui, p, at.top[6], "refresh", aurora_i18n::tr!("controls-reset-view"), false).clicked() {
+        out.actions.push(ControlAction::ResetOrbit);
+    }
+    // help: what the pads do and that the edges resize the panel
+    let help = ui.interact(at.top[7], ui.scope_id().with("controls-help"), Sense::hover());
+    paint_icon(
+        ui,
+        "help-circle-filled",
+        at.top[7].center(),
+        (15.0 * scale).clamp(9.0, 22.0),
+        p.violet_light,
+    );
+    let _ = help.on_hover_text(aurora_i18n::tr!("controls-panel-help"));
+    // the pads: round orbit, centre zoom, square pan cross
+    let orbit = joystick_shape(
+        ui,
+        p,
+        at.orbit,
+        "rotate-360",
+        aurora_i18n::tr!("controls-orbit-tip"),
+        PadShape::Circle,
+    );
+    if orbit.center {
+        out.actions.push(ControlAction::ResetOrbit);
+    }
+    out.held.extend(orbit_actions(orbit.dir));
+    let pan = joystick_shape(ui, p, at.pan, "arrows-move", aurora_i18n::tr!("controls-pan-tip"), PadShape::Square);
+    out.held.extend(pan_actions(pan.dir));
+    // roll arrows in the orbit pad's bottom corners, as the screenshot
+    for (rect, icon, label, direction) in [
+        (at.roll_left, "rotate-2", aurora_i18n::tr!("controls-roll-left"), -1.0),
+        (at.roll_right, "rotate-clockwise-2", aurora_i18n::tr!("controls-roll-right"), 1.0),
+    ] {
+        let response = small_hold(ui, p, rect, icon, label, !view.mouselook);
+        if !view.mouselook {
+            roll_held(ui, &response, direction, out);
+        }
+    }
+    // zoom: + at the top, the slider, - at the bottom
+    let z = at.zoom;
+    let zb = (16.0 * scale).clamp(10.0, 26.0);
+    let plus = Rect::from_center_size(egui::pos2(z.center().x, z.top() + zb / 2.0), Vec2::splat(zb));
+    let minus = Rect::from_center_size(egui::pos2(z.center().x, z.bottom() - zb / 2.0), Vec2::splat(zb));
+    if hold_icon(ui, p, plus, "plus", &key_tip(view.keys, Action::CamZoomIn), false) {
+        out.held.push(Action::CamZoomIn);
+    }
+    if hold_icon(ui, p, minus, "minus", &key_tip(view.keys, Action::CamZoomOut), false) {
+        out.held.push(Action::CamZoomOut);
+    }
+    let rail = Rect::from_min_max(egui::pos2(z.left(), plus.bottom() + 1.0), egui::pos2(z.right(), minus.top() - 1.0));
+    if let Some(zoom) = small_zoom(ui, p, rail, view.zoom) {
+        out.actions.push(ControlAction::Zoom(zoom));
+    }
+    // Position... bar and its pin (save this camera position)
+    if panel_bar(ui, p, at.position, aurora_i18n::tr!("controls-position"), false)
+        .on_hover_text(aurora_i18n::tr!("controls-position-tip"))
+        .clicked()
+    {
+        out.actions.push(ControlAction::Position);
+    }
+    if panel_button(
+        ui,
+        p,
+        at.pin,
+        "map-pin-filled",
+        aurora_i18n::tr!("controls-shot-save-tip"),
+        naming.open,
+    )
+    .clicked()
+    {
+        naming.start();
+    }
+    // Use preset bar (or the name being typed) and its gear
+    if naming.open {
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(at.preset)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        if let Some(name) = name_row(&mut child, p, naming, at.preset.width() - control_height(ui) - ROW_GAP) {
+            out.actions.push(ControlAction::SaveShot(name));
+        }
+    } else {
+        let label = aurora_i18n::tr!("controls-use-preset");
+        let bar = panel_bar(ui, p, at.preset, label, true);
+        egui::Popup::menu(&bar).show(|ui| {
+            ui.set_min_width(180.0);
+            if view.shots.is_empty() {
+                let _ = super::menu::item_if(ui, p, "bookmark-filled", aurora_i18n::tr!("controls-shots-none"), false);
+            }
+            for (i, shot) in view.shots.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let room = ui.available_width() - ICON_BUTTON_W - ui.spacing().item_spacing.x;
+                    let used = ui.scope(|ui| {
+                        ui.set_max_width(room);
+                        super::menu::item(ui, p, super::viewfinder::anchor_icon(shot.anchor.as_ref()), &shot.name)
+                    });
+                    if used.inner {
+                        out.actions.push(ControlAction::UseShot(i));
+                    }
+                    if widgets::icon_button(ui, p, "trash-filled", aurora_i18n::tr!("controls-shot-delete"), true) {
+                        out.actions.push(ControlAction::DeleteShot(i));
+                    }
+                });
+            }
+        });
+    }
+    let gear = panel_button(ui, p, at.gear, "settings-filled", aurora_i18n::tr!("controls-panel-more"), false);
+    egui::Popup::menu(&gear).show(|ui| {
+        ui.set_min_width(190.0);
+        for &(preset, icon) in &VIEW_PRESETS[4..] {
+            if super::menu::item(ui, p, icon, short_view(preset)) {
                 out.actions.push(ControlAction::Preset(preset));
             }
         }
-    });
-    sticks(ui, p, view, out, ui.available_width());
-    roll_controls(ui, p, view, out);
-    // Object view / Mouselook / Return to avatar, named, as Firestorm's
-    // camera window names them.
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = ROW_GAP;
-        let w = (ui.available_width() - 2.0 * ROW_GAP) / 3.0;
-        if mode_button(ui, p, "box", aurora_i18n::tr!("controls-object-view"), view.object_view, true, w)
-            .on_hover_text(aurora_i18n::tr!("controls-object-view-tip"))
-            .clicked()
-        {
-            out.actions.push(ControlAction::ObjectView);
+        if super::menu::item(ui, p, "device-floppy-filled", aurora_i18n::tr!("controls-shot-save-tip")) {
+            naming.start();
         }
-        if mode_button(ui, p, "eye-filled", aurora_i18n::tr!("common-mouselook"), view.mouselook, true, w).clicked() {
-            out.actions.push(ControlAction::Mouselook);
+        if super::menu::item(ui, p, "tilt-shift-filled", aurora_i18n::tr!("controls-roll-level")) {
+            out.actions.push(ControlAction::LevelRoll);
         }
-        if mode_button(ui, p, "refresh", aurora_i18n::tr!("controls-reset-view"), false, true, w).clicked() {
-            out.actions.push(ControlAction::ResetOrbit);
+        if super::menu::item(ui, p, "refresh", aurora_i18n::tr!("controls-reset-camera")) {
+            out.actions.push(ControlAction::ResetCamera);
         }
     });
-    // Camera presets field + Position + Save, floater_camera.xml's
-    // bottom row.
-    let grid = ButtonGrid::with_height(ui.available_width(), control_height(ui));
-    shots_row(ui, p, view, naming, out, &grid);
+}
+
+/// Where the screenshot panel's parts sit in a body `width` wide:
+/// everything in proportion to the 210-wide reference, so the panel
+/// scales as one piece from much smaller to bigger.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FirestormCamera {
+    /// Front, side, rear, shoulder, object view, mouselook, return, help.
+    pub top: [Rect; 8],
+    pub orbit: Rect,
+    pub zoom: Rect,
+    pub pan: Rect,
+    pub roll_left: Rect,
+    pub roll_right: Rect,
+    pub position: Rect,
+    pub pin: Rect,
+    pub preset: Rect,
+    pub gear: Rect,
+    pub height: f32,
+}
+
+impl FirestormCamera {
+    pub fn sized(min: Pos2, width: f32) -> FirestormCamera {
+        let s = width / 210.0;
+        let gap = 4.0 * s;
+        let top_h = 24.0 * s;
+        let pad_h = 92.0 * s;
+        let bar_h = 28.0 * s;
+        let height = top_h + gap + pad_h + gap + bar_h + gap + bar_h;
+        let btn = 24.0 * s;
+        let step = btn + 3.0 * s;
+        let mut top = [Rect::NOTHING; 8];
+        for (i, rect) in top[..7].iter_mut().enumerate() {
+            *rect = Rect::from_min_size(egui::pos2(min.x + i as f32 * step, min.y), Vec2::splat(btn));
+        }
+        top[7] = Rect::from_min_size(egui::pos2(min.x + width - 18.0 * s, min.y + 3.0 * s), Vec2::splat(18.0 * s));
+        let pads_y = min.y + top_h + gap;
+        let orbit = Rect::from_min_size(egui::pos2(min.x, pads_y), Vec2::splat(pad_h));
+        let zoom = Rect::from_min_size(egui::pos2(orbit.right() + 6.0 * s, pads_y), Vec2::new(22.0 * s, pad_h));
+        let pan = Rect::from_min_size(egui::pos2(zoom.right() + 6.0 * s, pads_y), Vec2::splat(pad_h));
+        let roll = 14.0 * s;
+        let roll_left = Rect::from_min_size(egui::pos2(orbit.left(), orbit.bottom() - roll), Vec2::splat(roll));
+        let roll_right = Rect::from_min_size(egui::pos2(orbit.right() - roll, orbit.bottom() - roll), Vec2::splat(roll));
+        let pos_y = pads_y + pad_h + gap;
+        let side = 28.0 * s;
+        let position = Rect::from_min_size(egui::pos2(min.x, pos_y), Vec2::new(width - side - gap, bar_h));
+        let pin = Rect::from_min_size(egui::pos2(position.right() + gap, pos_y), Vec2::splat(side));
+        let preset_y = pos_y + bar_h + gap;
+        let preset = Rect::from_min_size(egui::pos2(min.x, preset_y), Vec2::new(width - side - gap, bar_h));
+        let gear = Rect::from_min_size(egui::pos2(preset.right() + gap, preset_y), Vec2::splat(side));
+        FirestormCamera {
+            top,
+            orbit,
+            zoom,
+            pan,
+            roll_left,
+            roll_right,
+            position,
+            pin,
+            preset,
+            gear,
+            height,
+        }
+    }
+}
+
+/// One small icon button of the screenshot panel, at `rect`, scaling
+/// its icon with the button.
+fn panel_button(ui: &mut egui::Ui, p: &Palette, rect: Rect, icon: &str, tip: &str, on: bool) -> egui::Response {
+    let resp = ui.interact(rect, ui.scope_id().with(("panel", icon)), Sense::click());
+    let fill = if on {
+        p.violet
+    } else if resp.hovered() {
+        p.raised.gamma_multiply(1.3)
+    } else {
+        p.field
+    };
+    ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);
+    if on {
+        ui.painter().rect_stroke(
+            rect,
+            ui.visuals().widgets.inactive.corner_radius,
+            egui::Stroke::new(1.0, p.violet_light),
+            egui::StrokeKind::Inside,
+        );
+    }
+    paint_icon(
+        ui,
+        icon,
+        rect.center(),
+        (rect.height() * 0.62).clamp(8.0, 30.0),
+        if on { p.on_accent } else { p.ink },
+    );
+    let resp = resp.on_hover_text(tip);
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, tip));
+    resp
+}
+
+/// A wide bar of the screenshot panel (Position... / Use preset):
+/// its words at the left, a dropdown chevron at the right when it
+/// opens a menu, text scaling with the bar.
+fn panel_bar(ui: &mut egui::Ui, p: &Palette, rect: Rect, label: &str, menu: bool) -> egui::Response {
+    let resp = ui.interact(rect, ui.scope_id().with(("panel-bar", label)), Sense::click());
+    let fill = if resp.hovered() { p.raised.gamma_multiply(1.3) } else { p.field };
+    ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);
+    ui.painter().rect_stroke(
+        rect,
+        ui.visuals().widgets.inactive.corner_radius,
+        egui::Stroke::new(1.0, p.violet.gamma_multiply(0.55)),
+        egui::StrokeKind::Inside,
+    );
+    let font = FontId::proportional((rect.height() * 0.46).clamp(9.0, 20.0));
+    ui.painter().text(
+        egui::pos2(rect.left() + rect.height() * 0.32, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        font,
+        p.ink,
+    );
+    if menu {
+        paint_icon(
+            ui,
+            "chevron-down",
+            egui::pos2(rect.right() - rect.height() * 0.42, rect.center().y),
+            (rect.height() * 0.5).clamp(8.0, 22.0),
+            p.violet_light,
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    resp
 }
 
 /// The Legacy Viewer's small camera window (floater_fs_camera_small.xml),
@@ -1480,8 +1737,9 @@ fn small_zoom(ui: &mut egui::Ui, p: &Palette, rail: Rect, zoom: f32) -> Option<f
     });
     steps += widgets::spin_wheel(ui, rail, id, true, true).notches;
     let resp = resp.on_hover_text(label);
-    let travel = rail.height() - SMALL_ZOOM_THUMB.y;
-    let y = rail.bottom() - SMALL_ZOOM_THUMB.y / 2.0 - zoom.clamp(0.0, 1.0) * travel;
+    let thumb_size = Vec2::new((rail.width() * 0.72).clamp(8.0, 18.0), (rail.width() * 0.34).clamp(4.0, 9.0));
+    let travel = rail.height() - thumb_size.y;
+    let y = rail.bottom() - thumb_size.y / 2.0 - zoom.clamp(0.0, 1.0) * travel;
     let painter = ui.painter();
     painter.line_segment(
         [
@@ -1490,11 +1748,12 @@ fn small_zoom(ui: &mut egui::Ui, p: &Palette, rail: Rect, zoom: f32) -> Option<f
         ],
         egui::Stroke::new(2.0, p.raised),
     );
-    let thumb = Rect::from_center_size(egui::pos2(rail.center().x, y), SMALL_ZOOM_THUMB);
+    let thumb = Rect::from_center_size(egui::pos2(rail.center().x, y), thumb_size);
+    // the screenshot's orange zoom knob, DREAMZ amber
     let ink = if resp.dragged() || resp.hovered() || resp.has_focus() {
-        p.violet
+        p.amber
     } else {
-        p.ink
+        p.amber.gamma_multiply(0.82)
     };
     painter.rect_filled(thumb, widgets::inner_radius(ui.visuals()), ink);
     resp.widget_info(|| egui::WidgetInfo::slider(true, f64::from(zoom), label));
@@ -1744,7 +2003,18 @@ struct Stick {
 /// without pulling resets. As wide as `rect` (`STICK` in the Controls
 /// window, `SMALL_STICK` in the Classic style's small camera window), its
 /// knob, arrows and icon in proportion.
+/// The screenshot pads: the orbit pad is round, the pan pad square.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PadShape {
+    Circle,
+    Square,
+}
+
 fn joystick(ui: &mut egui::Ui, p: &Palette, rect: Rect, icon: &str, tip: &str) -> Stick {
+    joystick_shape(ui, p, rect, icon, tip, PadShape::Circle)
+}
+
+fn joystick_shape(ui: &mut egui::Ui, p: &Palette, rect: Rect, icon: &str, tip: &str, shape: PadShape) -> Stick {
     let resp = ui.interact(rect, ui.scope_id().with(icon), Sense::click_and_drag());
     let resp = resp.on_hover_text(tip);
     let center = rect.center();
@@ -1774,26 +2044,62 @@ fn joystick(ui: &mut egui::Ui, p: &Palette, rect: Rect, icon: &str, tip: &str) -
         out.center = true;
     }
     let painter = ui.painter();
-    painter.circle_filled(center, size / 2.0, p.field);
-    painter.circle_stroke(center, size / 2.0 - 0.5, egui::Stroke::new(1.0, p.raised));
-    // the four directions
+    // Firestorm's pads from Kela's screenshot: a dark round/square
+    // field with a pale cross of four arms and arrowheads, the centre
+    // knob a DREAMZ blue diamond while held.
+    match shape {
+        PadShape::Circle => {
+            painter.circle_filled(center, size / 2.0, p.field);
+            painter.circle_stroke(center, size / 2.0 - 0.5, egui::Stroke::new(1.0, p.violet.gamma_multiply(0.6)));
+        }
+        PadShape::Square => {
+            painter.rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, p.field);
+            painter.rect_stroke(
+                rect,
+                ui.visuals().widgets.inactive.corner_radius,
+                egui::Stroke::new(1.0, p.violet.gamma_multiply(0.6)),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+    let arm = (size * 0.16).max(4.0);
+    let reach_arm = size / 2.0 - 5.0 * scale.max(0.35);
+    let cross = p.muted.gamma_multiply(0.85);
+    painter.rect_filled(Rect::from_center_size(center, Vec2::new(arm, reach_arm * 2.0)), 2.0, cross);
+    painter.rect_filled(Rect::from_center_size(center, Vec2::new(reach_arm * 2.0, arm)), 2.0, cross);
     for (dx, dy) in [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
         let d = Vec2::new(dx, dy);
-        let tip = center + d * (size / 2.0 - 6.0 * scale);
-        let base = center + d * (size / 2.0 - 11.0 * scale);
-        let side = Vec2::new(-d.y, d.x) * 4.0 * scale;
+        let tip = center + d * (size / 2.0 - 2.0 * scale.max(0.35));
+        let base = center + d * (size / 2.0 - 11.0 * scale.max(0.35));
+        let side = Vec2::new(-d.y, d.x) * arm * 0.62;
         painter.add(egui::Shape::convex_polygon(
             vec![tip, base + side, base - side],
-            p.muted_dim,
+            cross,
             egui::Stroke::NONE,
         ));
     }
     let held = resp.is_pointer_button_down_on();
-    painter.circle_filled(knob, knob_size / 2.0, if held { p.violet } else { p.raised });
+    // centre knob: a diamond, blue while held, silver-blue at rest
+    let r = knob_size / 2.0;
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            knob + Vec2::new(0.0, -r),
+            knob + Vec2::new(r, 0.0),
+            knob + Vec2::new(0.0, r),
+            knob + Vec2::new(-r, 0.0),
+        ],
+        if held { p.violet } else { p.raised },
+        egui::Stroke::new(1.0, p.violet_light),
+    ));
     if let Some(t) = super::icons::global(icon) {
         let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
         let tint = if held { p.on_accent } else { p.violet_light };
-        painter.image(t.id(), Rect::from_center_size(knob, Vec2::splat(16.0 * scale)), uv, tint);
+        painter.image(
+            t.id(),
+            Rect::from_center_size(knob, Vec2::splat((16.0 * scale).clamp(7.0, 30.0))),
+            uv,
+            tint,
+        );
     }
     out
 }
@@ -3294,20 +3600,32 @@ mod tests {
         assert!(close(g.square_left + BUTTON_H, INNER));
     }
 
-    /// DREAMZ: the panel goes properly small (Kela: big, would not get
-    /// smaller): at its least width the sticks are about the Classic
-    /// small camera window's and still fit their row, and the compact
-    /// body is that same small width.
+    /// DREAMZ .24 (Kela's screenshot): the panel is Firestorm's camera
+    /// floater and scales as one piece -- much smaller than before at
+    /// its least width, bigger when dragged wide, every part in the
+    /// screenshot's place at every size.
     #[test]
     fn the_panel_shrinks_to_a_small_size() {
-        assert!(MIN_WIDTH <= 170.0, "{MIN_WIDTH}");
-        assert!(COMPACT_WIDTH + 22.0 <= 170.0, "{COMPACT_WIDTH}");
+        assert!(MIN_WIDTH <= 130.0, "{MIN_WIDTH}");
+        assert!(COMPACT_WIDTH + 22.0 <= 130.0, "{COMPACT_WIDTH}");
         let body = MIN_WIDTH - 22.0;
+        let small = FirestormCamera::sized(Pos2::ZERO, body);
+        // about 110 tall with its title at the least width
+        assert!(small.height < 95.0, "{}", small.height);
+        assert!(small.pan.right() <= body + 0.5 && small.gear.right() <= body + 0.5);
+        assert!(small.orbit.width() > 40.0, "pads still grabbable: {}", small.orbit.width());
+        // top icons left to right, help at the right; orbit, zoom, pan
+        assert!(small.top[0].left() < small.top[6].left() && small.top[7].right() <= body + 0.5);
+        assert!(small.orbit.right() < small.zoom.left() && small.zoom.right() < small.pan.left());
+        assert!(small.position.top() > small.orbit.bottom());
+        assert!(small.preset.top() > small.position.bottom());
+        // and it grows as one piece when dragged bigger
+        let big = FirestormCamera::sized(Pos2::ZERO, 360.0);
+        assert!(big.height > small.height * 3.0);
+        assert!(big.orbit.width() > small.orbit.width() * 3.0);
+        assert!(big.pan.right() <= 360.5 && big.gear.right() <= 360.5);
         let stick = stick_size(body);
-        assert!((44.0..=54.0).contains(&stick), "{stick}");
         assert!(2.0 * stick + ZOOM_W <= body, "{stick} in {body}");
-        // and it still grows with a wide panel, capped
-        assert!(stick_size(320.0) > stick);
         assert_eq!(stick_size(900.0), 140.0);
     }
 
@@ -3355,20 +3673,10 @@ mod tests {
                     frame_output.textures_delta.clear();
                     output = Some(frame_output);
                 }
-                // DREAMZ: Firestorm's pads with names showing (Kela: the
-                // unnamed side rail was too confusing), so the view and
-                // action labels must be painted and none may overlap.
-                // Classic opens the camera window alone (no tabs); the
-                // tabbed window names its Camera tab.
-                let shown = [
-                    short_view(CameraPreset::Rear),
-                    short_view(CameraPreset::Front),
-                    short_view(CameraPreset::Side),
-                    short_view(CameraPreset::Shoulder),
-                    aurora_i18n::tr!("controls-object-view"),
-                    aurora_i18n::tr!("common-mouselook"),
-                    aurora_i18n::tr!("controls-shots-none"),
-                ];
+                // DREAMZ .24: Firestorm's camera floater from Kela's
+                // screenshot -- icon row on top, its two bars named
+                // Position... and Use preset, painted without overlap.
+                let shown = [aurora_i18n::tr!("controls-position"), aurora_i18n::tr!("controls-use-preset")];
                 let output = output.unwrap();
                 let bounds: Vec<_> = output
                     .shapes

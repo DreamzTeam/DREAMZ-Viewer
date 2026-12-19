@@ -45,6 +45,17 @@ pub(super) enum Pattern {
     Hearts,
     Stripes,
     Grid,
+    /// Actual roses / butterflies scattered over the background.
+    Roses,
+    Butterflies,
+    /// Masculine patterns: flames, lightning, smoke, chains,
+    /// carbon weave and skulls.
+    Flames,
+    Lightning,
+    Smoke,
+    Chains,
+    Carbon,
+    Skulls,
 }
 
 pub(super) const THEMES: &[Theme] = &[
@@ -168,6 +179,130 @@ pub(super) const THEMES: &[Theme] = &[
         deep: Color32::from_rgb(52, 6, 20),
         pattern: Pattern::Hearts,
     },
+    // .24 (Kela): more backgrounds beyond black -- actual roses
+    // and butterflies, and lighter designs; masculine themes with
+    // flames, lightning, smoke, chains, carbon and skulls. The
+    // female designs above stay exactly as they were.
+    Theme {
+        id: "butterfly-garden",
+        name: "Butterfly Garden",
+        group: "For Her",
+        accent: Color32::from_rgb(64, 170, 255),
+        accent2: Color32::from_rgb(255, 190, 230),
+        wash: (60, 140, 255, 30),
+        deep: Color32::from_rgb(10, 34, 74),
+        pattern: Pattern::Butterflies,
+    },
+    Theme {
+        id: "rose-garden",
+        name: "Rose Garden",
+        group: "For Her",
+        accent: Color32::from_rgb(255, 70, 110),
+        accent2: Color32::from_rgb(255, 205, 220),
+        wash: (200, 40, 80, 30),
+        deep: Color32::from_rgb(66, 8, 28),
+        pattern: Pattern::Roses,
+    },
+    Theme {
+        id: "pearl-blush",
+        name: "Pearl Blush",
+        group: "For Her",
+        accent: Color32::from_rgb(255, 150, 190),
+        accent2: Color32::from_rgb(255, 240, 246),
+        wash: (230, 150, 190, 34),
+        deep: Color32::from_rgb(96, 52, 74),
+        pattern: Pattern::Roses,
+    },
+    Theme {
+        id: "sky-diamond",
+        name: "Sky Diamond",
+        group: "For Her",
+        accent: Color32::from_rgb(90, 200, 255),
+        accent2: Color32::from_rgb(235, 250, 255),
+        wash: (90, 190, 255, 32),
+        deep: Color32::from_rgb(28, 74, 110),
+        pattern: Pattern::Butterflies,
+    },
+    Theme {
+        id: "lavender-dream",
+        name: "Lavender Dream",
+        group: "For Her",
+        accent: Color32::from_rgb(190, 150, 255),
+        accent2: Color32::from_rgb(245, 238, 255),
+        wash: (170, 130, 255, 32),
+        deep: Color32::from_rgb(62, 44, 104),
+        pattern: Pattern::Butterflies,
+    },
+    Theme {
+        id: "flame-king",
+        name: "Flame King",
+        group: "For Him",
+        accent: Color32::from_rgb(255, 110, 20),
+        accent2: Color32::from_rgb(255, 215, 140),
+        wash: (200, 80, 10, 34),
+        deep: Color32::from_rgb(52, 16, 2),
+        pattern: Pattern::Flames,
+    },
+    Theme {
+        id: "lightning-storm",
+        name: "Lightning Storm",
+        group: "For Him",
+        accent: Color32::from_rgb(255, 220, 60),
+        accent2: Color32::from_rgb(220, 240, 255),
+        wash: (60, 90, 200, 34),
+        deep: Color32::from_rgb(8, 18, 52),
+        pattern: Pattern::Lightning,
+    },
+    Theme {
+        id: "smoke-chains",
+        name: "Smoke & Chains",
+        group: "For Him",
+        accent: Color32::from_rgb(170, 180, 195),
+        accent2: Color32::from_rgb(240, 245, 250),
+        wash: (90, 100, 115, 34),
+        deep: Color32::from_rgb(22, 26, 34),
+        pattern: Pattern::Chains,
+    },
+    Theme {
+        id: "carbon-skull",
+        name: "Carbon Skull",
+        group: "For Him",
+        accent: Color32::from_rgb(200, 210, 225),
+        accent2: Color32::from_rgb(255, 80, 80),
+        wash: (70, 80, 95, 34),
+        deep: Color32::from_rgb(14, 16, 22),
+        pattern: Pattern::Skulls,
+    },
+    Theme {
+        id: "neon-crown",
+        name: "Neon Crown",
+        group: "For Him",
+        accent: Color32::from_rgb(0, 255, 200),
+        accent2: Color32::from_rgb(255, 220, 90),
+        wash: (0, 160, 140, 32),
+        deep: Color32::from_rgb(2, 40, 36),
+        pattern: Pattern::Carbon,
+    },
+    Theme {
+        id: "skull-rose",
+        name: "Skull & Rose",
+        group: "For Him",
+        accent: Color32::from_rgb(230, 40, 60),
+        accent2: Color32::from_rgb(235, 235, 240),
+        wash: (150, 25, 45, 34),
+        deep: Color32::from_rgb(34, 8, 14),
+        pattern: Pattern::Roses,
+    },
+    Theme {
+        id: "smoke-neon",
+        name: "Smoke Neon",
+        group: "For Him",
+        accent: Color32::from_rgb(0, 180, 255),
+        accent2: Color32::from_rgb(190, 220, 255),
+        wash: (40, 90, 150, 34),
+        deep: Color32::from_rgb(10, 24, 44),
+        pattern: Pattern::Smoke,
+    },
 ];
 
 impl Style {
@@ -223,6 +358,9 @@ pub(super) const BADGES: &[(&str, &str)] = &[
     ("fire", "🔥 Fire"),
     ("shield", "🛡 Shield"),
     ("skull", "💀 Skull"),
+    ("lightning", "⚡ Lightning"),
+    ("chain", "⛓ Chain"),
+    ("flame", "🔥 Flame"),
 ];
 
 pub(super) fn badge_glyph(id: &str) -> Option<&'static str> {
@@ -237,6 +375,9 @@ pub(super) fn badge_glyph(id: &str) -> Option<&'static str> {
         "fire" => Some("🔥"),
         "shield" => Some("🛡"),
         "skull" => Some("💀"),
+        "lightning" => Some("⚡"),
+        "chain" => Some("⛓"),
+        "flame" => Some("🔥"),
         _ => None,
     }
 }
@@ -253,6 +394,15 @@ pub(super) enum Animation {
     Petals,
     Glitter,
     Bubbles,
+    /// Masculine animations (.24): rising flames, lightning
+    /// strikes, drifting smoke, swinging chains, falling crowns
+    /// and skulls. The female animations stay.
+    Flames,
+    Lightning,
+    Smoke,
+    Chains,
+    Crowns,
+    Skulls,
 }
 
 pub(super) const ANIMATIONS: &[(Animation, &str, &str)] = &[
@@ -265,6 +415,12 @@ pub(super) const ANIMATIONS: &[(Animation, &str, &str)] = &[
     (Animation::Petals, "petals", "🌹 Rose petals"),
     (Animation::Glitter, "glitter", "✨ Glitter rain"),
     (Animation::Bubbles, "bubbles", "🫧 Bubbles"),
+    (Animation::Flames, "flames", "🔥 Flames"),
+    (Animation::Lightning, "lightning", "⚡ Lightning"),
+    (Animation::Smoke, "smoke", "💨 Smoke"),
+    (Animation::Chains, "chains", "⛓ Chains"),
+    (Animation::Crowns, "crowns", "👑 Crowns"),
+    (Animation::Skulls, "skulls", "💀 Skulls"),
 ];
 
 impl Animation {
@@ -293,6 +449,10 @@ pub(super) enum Frame {
     Neon,
     Hearts,
     Stars,
+    Chains,
+    Lightning,
+    Smoke,
+    Skull,
 }
 
 pub(super) const FRAMES: &[(Frame, &str, &str)] = &[
@@ -305,6 +465,10 @@ pub(super) const FRAMES: &[(Frame, &str, &str)] = &[
     (Frame::Neon, "neon", "✨ Neon glow"),
     (Frame::Hearts, "hearts", "💙 Hearts"),
     (Frame::Stars, "stars", "⭐ Stars"),
+    (Frame::Chains, "chains", "⛓ Chains"),
+    (Frame::Lightning, "lightning", "⚡ Lightning"),
+    (Frame::Smoke, "smoke", "💨 Smoke"),
+    (Frame::Skull, "skull", "💀 Skull"),
 ];
 
 impl Frame {
@@ -330,6 +494,9 @@ pub(super) enum NameFx {
     Plate,
     Rainbow,
     Outline,
+    Flame,
+    Lightning,
+    Chrome,
 }
 
 pub(super) const NAME_FX: &[(NameFx, &str, &str)] = &[
@@ -339,6 +506,9 @@ pub(super) const NAME_FX: &[(NameFx, &str, &str)] = &[
     (NameFx::Plate, "plate", "💎 Neon plate"),
     (NameFx::Rainbow, "rainbow", "🦋 Rainbow"),
     (NameFx::Outline, "outline", "👑 Outline"),
+    (NameFx::Flame, "flame", "🔥 Flame"),
+    (NameFx::Lightning, "lightning", "⚡ Lightning"),
+    (NameFx::Chrome, "chrome", "⛓ Chrome"),
 ];
 
 impl NameFx {
@@ -370,6 +540,10 @@ pub(super) struct Style {
     /// (their standard profile picture, chosen with the texture
     /// picker; no asset id travels in the marker).
     pub background: bool,
+    /// .24: a background texture the resident chose/input by its
+    /// asset UUID (bgtex= in the marker), drawn behind the whole
+    /// profile on every tab instead of the profile picture.
+    pub background_texture: Option<String>,
     /// Discord-style avatar decoration frame around the picture.
     /// Themed profiles wear the diamond ring unless they pick None
     /// (frame=none in the marker), so the effect shows at once.
@@ -394,6 +568,7 @@ pub(super) fn parse(about: &str) -> Option<Style> {
         badge: "none".into(),
         status: String::new(),
         background: false,
+        background_texture: None,
         filter: 1,
         frame: Frame::Diamonds,
         name_fx: NameFx::Gradient,
@@ -421,6 +596,13 @@ pub(super) fn parse(about: &str) -> Option<Style> {
             "badge" if badge_glyph(&value.to_ascii_lowercase()).is_some() => style.badge = value.to_ascii_lowercase(),
             "status" => style.status = value.replace('_', " ").chars().take(48).collect(),
             "bg" => style.background = value != "0",
+            "bgtex" => {
+                let v = value.to_ascii_lowercase();
+                if v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+                    style.background_texture = Some(v);
+                    style.background = true;
+                }
+            }
             "frame" => {
                 if let Some(f) = Frame::from_id(&value.to_ascii_lowercase()) {
                     style.frame = f;
@@ -478,12 +660,13 @@ pub(super) fn apply(about: &str, style: Option<&Style>) -> String {
         .filter(|c| !matches!(c, '[' | ']' | '='))
         .collect();
     let marker = format!(
-        "{MARKER} theme={} anim={} script={} badge={} bg={} filter={} frame={} namefx={} status={status}]",
+        "{MARKER} theme={} anim={} script={} badge={} bg={} bgtex={} filter={} frame={} namefx={} status={status}]",
         style.theme.id,
         style.animation.id(),
         u8::from(style.script),
         style.badge,
         u8::from(style.background),
+        style.background_texture.as_deref().unwrap_or("none"),
         ["off", "light", "full"][usize::from(style.filter.min(2))],
         style.frame.id(),
         style.name_fx.id(),
@@ -508,6 +691,7 @@ mod tests {
             badge: "crown".into(),
             status: "Luxury Ink forever".into(),
             background: true,
+            background_texture: Some("12345678-1234-1234-1234-123456789abc".into()),
             filter: 0,
             frame: Frame::Crown,
             name_fx: NameFx::Plate,
@@ -526,6 +710,7 @@ mod tests {
         assert_eq!(parsed.badge, "crown");
         assert_eq!(parsed.status, "Luxury Ink forever");
         assert!(parsed.background);
+        assert_eq!(parsed.background_texture.as_deref(), Some("12345678-1234-1234-1234-123456789abc"));
         // markers written before bg= parse with the background off
         assert!(!parse("[dreamz-profile theme=blue-roses]").unwrap().background);
         assert_eq!(parsed.filter, 0);

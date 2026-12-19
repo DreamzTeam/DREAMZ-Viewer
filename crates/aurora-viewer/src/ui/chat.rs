@@ -234,8 +234,25 @@ pub struct ChatUi {
     pub phone_list: bool,
     /// The phone's Contacts screen: the friend list, iPhone-style.
     pub phone_contacts: bool,
-    /// The phone's bottom tab: Contacts, Messages or Calls.
+    /// The phone's bottom tab: Home, Contacts, Messages or Calls.
     pub phone_tab: phone::PhoneTab,
+    /// DREAMZ .24: Tab mode or Phone mode, given every frame by
+    /// the app from the settings. Phone mode is the small handset;
+    /// Tab mode keeps the conversations window of tabs.
+    pub mode: crate::settings::ConversationsMode,
+    /// The mode last drawn, to swap the remembered window size
+    /// when Tab/Phone changes (each keeps its own size).
+    pub mode_was: Option<crate::settings::ConversationsMode>,
+    /// The phone app open on the Home screen (Map / Marketplace /
+    /// Browser), None on the Home grid itself.
+    pub phone_app: Option<PhoneApp>,
+    /// What is typed in the phone Browser / Marketplace apps.
+    pub phone_browser_text: String,
+    pub phone_market_text: String,
+    /// .24 lag: the Contacts rows, rebuilt only when the friends
+    /// or the search change (they were named and sorted afresh
+    /// every frame, and every friend's picture was wanted).
+    pub phone_contacts_cache: Option<(String, u64, Vec<(uuid::Uuid, bool, String)>)>,
     /// The phone Messages search text.
     pub phone_search: String,
     /// The phone Contacts search text.
@@ -2017,7 +2034,18 @@ fn line_job(
     }
 }
 
+/// A DREAMZ phone app (Home screen): the viewer's own Map,
+/// Marketplace and Browser, handed off clearly from the phone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhoneApp {
+    Map,
+    Marketplace,
+    Browser,
+}
+
 pub enum ConvAction {
+    /// Open a phone app; the text is its search / address, if any.
+    PhoneApp(PhoneApp, Option<String>),
     /// The column's button changed `ColumnChoice::collapsed`: to keep.
     ColumnCollapsed(bool),
     /// Pin / unpin a conversation at the top of the column (DREAMZ
@@ -4550,7 +4578,44 @@ pub fn show(
     // what the thumbnails' menus asked, drawn with the bars before
     let mut actions = std::mem::take(&mut st.thumbnails.actions);
     let mut friends = friends;
-    let default = default_rect(super::layout::work_area(ctx));
+    let phone_mode = st.mode == crate::settings::ConversationsMode::Phone;
+    if st.mode_was != Some(st.mode) {
+        // each mode keeps its own size: save the outgoing mode's
+        // size, restore the incoming mode's (the small handset
+        // the first time), so switching never resizes the other
+        let key = |m: crate::settings::ConversationsMode| {
+            egui::Id::unique(("conversations", "mode_size", m == crate::settings::ConversationsMode::Phone))
+        };
+        if let Some(was) = st.mode_was
+            && let Some(rect) = ctx.memory(|m| m.area_rect(egui::Id::unique("conversations")))
+        {
+            ctx.data_mut(|d| d.insert_persisted(key(was), rect.size()));
+        }
+        let saved = ctx.data_mut(|d| d.get_persisted::<egui::Vec2>(key(st.mode)));
+        let size = saved.unwrap_or(if phone_mode {
+            egui::vec2(320.0, 580.0)
+        } else {
+            egui::vec2(DEFAULT_SIZE.x, DEFAULT_SIZE.y)
+        });
+        super::widgets::size_floater(ctx, "conversations", size);
+        st.mode_was = Some(st.mode);
+    }
+    let default = if phone_mode {
+        // DREAMZ .24: an actual small phone on the viewer, never
+        // full screen. Its size is the floater's own persisted
+        // user size (steady_size), clamped to handset limits
+        // below, so it stays where she drags it; Tab mode keeps
+        // its own window size through the same floater limits
+        // being lifted again there.
+        let work = super::layout::work_area(ctx);
+        let size = egui::vec2(320.0, 580.0).min(work.size() - egui::Vec2::splat(16.0));
+        egui::Rect::from_min_size(
+            egui::pos2(work.right() - size.x - 16.0, (work.center().y - size.y * 0.5).max(work.top() + 8.0)),
+            size,
+        )
+    } else {
+        default_rect(super::layout::work_area(ctx))
+    };
     for (from, to) in world.social.conference_rekeys.drain(..) {
         st.rekey_conference(ctx, from, to);
     }
@@ -4590,7 +4655,7 @@ pub fn show(
         st.contacts = false;
     }
     let style = st.demo_style.unwrap_or(st.style);
-    if style == crate::settings::ChatStyle::Bubbles && *open && !st.main_open && !opening_conversation {
+    if (phone_mode || style == crate::settings::ChatStyle::Bubbles) && *open && !st.main_open && !opening_conversation {
         st.phone_list = true;
         st.phone_contacts = false;
         st.phone_tab = phone::PhoneTab::Messages;
@@ -4685,6 +4750,12 @@ pub fn show(
         least.y = least.y.max(column);
     }
     floater.min_size = floater.min_size.max(least);
+    if phone_mode {
+        // handset limits: small enough to be a phone, big enough
+        // to tap; never the full screen
+        floater.min_size = egui::vec2(240.0, 400.0);
+        floater.max_size = Some(egui::vec2(430.0, 780.0));
+    }
     let image_bounds = floater.show(ctx, p, open, |ui| {
         let focus_before = focus_before_body(ui);
         let bounds = ui.available_rect_before_wrap().intersect(ui.clip_rect());
@@ -4699,7 +4770,7 @@ pub fn show(
         if enlarged {
             ui.disable();
         }
-        if style.workspace() {
+        if style.workspace() && !phone_mode {
             let env = workspace::Env {
                 p,
                 icons,
@@ -4725,7 +4796,7 @@ pub fn show(
             return (bounds, outside);
         }
         let h = (ui.available_height() - 6.0).max(140.0);
-        if style == crate::settings::ChatStyle::Bubbles {
+        if phone_mode || style == crate::settings::ChatStyle::Bubbles {
             phone::show(
                 ui,
                 p,

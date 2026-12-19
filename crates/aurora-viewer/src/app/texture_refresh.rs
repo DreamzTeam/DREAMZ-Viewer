@@ -70,7 +70,11 @@ impl App {
         if !self.in_world() {
             return;
         }
-        let sharpened = self.scene.textures.refresh_in_view(128);
+        // .24 lag: 128 textures held at their finest level for
+        // 90 s fed video-memory pressure (and the lag with it);
+        // the 48 largest on screen -- skin, tattoos and what she
+        // is looking at first -- sharpen the same way for less
+        let sharpened = self.scene.textures.refresh_in_view(48);
         let me = self.world.agent_id;
         let asked = sharpened + self.refresh_avatar_textures(me);
         log::info!("refresh textures button: {asked} textures on screen");

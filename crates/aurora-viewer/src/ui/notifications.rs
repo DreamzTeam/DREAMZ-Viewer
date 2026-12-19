@@ -150,6 +150,10 @@ pub struct ToastEnv<'a> {
     /// never toast, flashing badge instead; teleports and private
     /// messages pop small at the top right (`teleport_banner`).
     pub no_popups: bool,
+    /// DREAMZ .24: the private-message top pop. True unless Sound
+    /// only is chosen in Preferences > Chat > Notifications;
+    /// teleports pop either way, groups never do.
+    pub message_pop: bool,
 }
 
 /// Show the Conversations window for a clicked card: opened if closed,
@@ -1165,7 +1169,11 @@ fn top_banner_is_message(n: &Notification) -> bool {
 /// "I WANT MY MESSAGES TO ALSO POP UP AT THE TOP ITS NOT"). It
 /// folds on its shown time or its cross, never re-pops after.
 fn top_banner_live(n: &Notification, dnd: bool) -> bool {
-    n.dreamz_top_banner() && (!top_banner_is_message(n) || !dnd)
+    top_banner_live_pop(n, dnd, true)
+}
+
+fn top_banner_live_pop(n: &Notification, dnd: bool, message_pop: bool) -> bool {
+    n.dreamz_top_banner() && (!top_banner_is_message(n) || (message_pop && !dnd))
 }
 
 fn banner_seconds(n: &Notification, message_seconds: f64) -> f64 {
@@ -1177,9 +1185,13 @@ fn banner_seconds(n: &Notification, message_seconds: f64) -> f64 {
 }
 
 fn teleport_banner_due(list: &Notifications, done: &HashSet<u64>, active: &[(u64, f64)], dnd: bool) -> Vec<u64> {
+    teleport_banner_due_pop(list, done, active, dnd, true)
+}
+
+fn teleport_banner_due_pop(list: &Notifications, done: &HashSet<u64>, active: &[(u64, f64)], dnd: bool, message_pop: bool) -> Vec<u64> {
     list.list
         .iter()
-        .filter(|n| top_banner_live(n, dnd) && !done.contains(&n.id) && !active.iter().any(|(id, _)| *id == n.id))
+        .filter(|n| top_banner_live_pop(n, dnd, message_pop) && !done.contains(&n.id) && !active.iter().any(|(id, _)| *id == n.id))
         .map(|n| n.id)
         .collect()
 }
@@ -1218,7 +1230,7 @@ pub(super) fn teleport_banner(
         nui.teleport_banner_rect = None;
         return Vec::new();
     }
-    for id in teleport_banner_due(list, &nui.teleport_done, &nui.teleport_banners, dnd) {
+    for id in teleport_banner_due_pop(list, &nui.teleport_done, &nui.teleport_banners, dnd, env.message_pop) {
         let seconds = seconds_of(list, id);
         nui.teleport_banners.push((id, now + seconds));
     }
@@ -1248,7 +1260,11 @@ pub(super) fn teleport_banner(
         .teleport_banners
         .iter()
         .map(|(id, _)| *id)
-        .filter(|id| list.list.iter().any(|n| n.id == *id && top_banner_live(n, dnd)))
+        .filter(|id| {
+            list.list
+                .iter()
+                .any(|n| n.id == *id && top_banner_live_pop(n, dnd, env.message_pop))
+        })
         .collect();
     let shown_ids: Vec<u64> = live.iter().rev().take(MAX_TELEPORT_BANNERS).copied().collect();
     for (id, until) in &mut nui.teleport_banners {
@@ -1724,6 +1740,7 @@ mod tests {
                         // popups back on and do-not-disturb: the
                         // teleport banner still pops, undoubled
                         no_popups: false,
+                        message_pop: true,
                     };
                     let draw = if legacy { show } else { super::super::notification_center::show };
                     let _ = draw(ui.ctx(), &p, &icons, &world, list, &mut hist, nui, &mut env, true);
@@ -1806,6 +1823,7 @@ mod tests {
                         toast_gap: crate::settings::TOAST_GAP,
                         // DREAMZ default: no big side popups
                         no_popups: true,
+                        message_pop: true,
                     };
                     let draw = if legacy { show } else { super::super::notification_center::show };
                     let _ = draw(ui.ctx(), &p, &icons, &world, list, &mut hist, nui, &mut env, dnd);
@@ -1984,6 +2002,7 @@ mod tests {
                             classic_bars: true,
                             toast_gap: crate::settings::TOAST_GAP,
                             no_popups: false,
+                            message_pop: true,
                         };
                         let draw = if legacy { show } else { super::super::notification_center::show };
                         result.extend(draw(ui.ctx(), &p, &icons, &world, list, &mut hist, nui, &mut env, false).0);
@@ -2325,6 +2344,7 @@ mod tests {
                             classic_bars: true,
                             toast_gap: gap,
                             no_popups: false,
+                            message_pop: true,
                         };
                         show(ui.ctx(), &p, &icons, &world, &mut list, &mut hist, &mut nui, &mut env, false);
                     },
@@ -3034,6 +3054,7 @@ mod tests {
             open: false,
             under_bell: false,
             no_popups: false,
+            message_pop: true,
         };
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();

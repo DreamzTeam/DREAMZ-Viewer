@@ -396,6 +396,7 @@ fn frames_with(size: Vec2, classic: bool, at: PresencePosition, center: Center) 
                 classic_bars: classic,
                 toast_gap: crate::settings::TOAST_GAP,
                 no_popups: false,
+                        message_pop: true,
             };
             crate::ui::notification_center::show(ui.ctx(), &p, &icons, &world, &mut list, &mut history, &mut notif, &mut env, false);
         });
@@ -521,6 +522,7 @@ impl Clicks {
                 classic_bars: false,
                 toast_gap: crate::settings::TOAST_GAP,
                 no_popups: false,
+                        message_pop: true,
             };
             answers = crate::ui::notification_center::show(
                 ui.ctx(),

@@ -2168,7 +2168,7 @@ impl TextureStreamer {
             .collect();
         ids.sort_by(|a, b| b.1.total_cmp(&a.1));
         ids.truncate(cap);
-        let until = Instant::now() + Duration::from_secs(90);
+        let until = Instant::now() + Duration::from_secs(45); // .24: long enough to load and settle, not to hold memory
         let mut asked = 0;
         for (id, _) in ids {
             let failing = self.entries.get(&id).is_some_and(|e| e.gone || e.failures > 0);
