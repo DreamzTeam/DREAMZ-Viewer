@@ -135,7 +135,7 @@ pub(super) fn show(
                     aurora_i18n::tr!("import-calculate-fee"),
                     ActionKind::Flat,
                     size,
-                    can_quote,
+                    true,
                 );
                 if let Some(error) = draft.prepared.as_ref().and_then(|prepared| prepared.physics_error()) {
                     quote = quote.on_disabled_hover_text(error);
@@ -148,7 +148,11 @@ pub(super) fn show(
                     )
                 });
                 if quote.clicked() {
-                    actions.push(Action::Quote(entry.id));
+                    if can_quote {
+                        actions.push(Action::Quote(entry.id));
+                    } else {
+                        imports.message = quote_blocked_reason(imports, busy);
+                    }
                 }
             }
             let total = imports.total(prices);
@@ -164,10 +168,20 @@ pub(super) fn show(
                 && selected
                 && total.is_some_and(|cost| cost == 0 || world.balance.is_some_and(|b| b >= cost));
             let upload = aurora_i18n::tr!("import-upload");
-            let upload = action_button_if(ui, p, "file-upload-filled", upload, ActionKind::Primary, size, can_upload);
+            let upload = action_button_if(ui, p, "file-upload-filled", upload, ActionKind::Primary, size, true);
             #[cfg(test)]
             ctx.data_mut(|data| data.insert_temp(egui::Id::unique("import_upload_action"), (upload.rect, ui.clip_rect(), can_upload)));
-            if upload.clicked() {
+            if upload.clicked() && !can_upload {
+                // Never a silent grey button (Kela, 2026-12-20): a mesh that
+                // only needs its fee quote calculates it, anything else
+                // says exactly what is blocking the upload.
+                if let Some(id) = unquoted_mesh(imports, busy) {
+                    imports.message = aurora_i18n::tr!("import-mesh-fee-required").into();
+                    actions.push(Action::Quote(id));
+                } else {
+                    imports.message = upload_blocked_reason(imports, connected, busy, world, total);
+                }
+            } else if upload.clicked() {
                 if needs_confirmation(imports, world, total) {
                     imports.confirm = true;
                     imports.confirm_choice = Some(imports.choice);
@@ -191,6 +205,74 @@ pub(super) fn show(
         }
     });
     ui.cursor().top() - footer_start
+}
+
+fn unquoted_mesh(imports: &Imports, busy: bool) -> Option<Uuid> {
+    if busy {
+        return None;
+    }
+    imports.entries.iter().find_map(|entry| {
+        if !(imports.choice.accepts(entry) && entry.selected && matches!(entry.status, Status::Ready)) {
+            return None;
+        }
+        match &entry.source {
+            Some(Source::Mesh(draft))
+                if draft.quote.is_none()
+                    && draft.pending.is_none()
+                    && draft.prepared.as_ref().is_some_and(|p| p.degenerate_triangles == 0) =>
+            {
+                Some(entry.id)
+            }
+            _ => None,
+        }
+    })
+}
+
+fn quote_blocked_reason(imports: &Imports, busy: bool) -> String {
+    if busy {
+        return aurora_i18n::tr!("import-blocked-busy").into();
+    }
+    if let Some(error) = imports.entries.iter().find_map(|e| match &e.source {
+        Some(Source::Mesh(d)) => d.prepared.as_ref().and_then(|p| p.physics_error()),
+        _ => None,
+    }) {
+        return error.to_owned();
+    }
+    aurora_i18n::tr!("import-blocked-not-ready").into()
+}
+
+fn upload_blocked_reason(imports: &Imports, connected: bool, busy: bool, world: &crate::world::World, total: Option<i32>) -> String {
+    if !connected {
+        return aurora_i18n::tr!("import-price-unavailable").into();
+    }
+    if busy {
+        return aurora_i18n::tr!("import-blocked-busy").into();
+    }
+    if mesh_blocked(imports, connected, world.agent_id) {
+        return aurora_i18n::tr!("import-mesh-account-denied").into();
+    }
+    if imports
+        .entries
+        .iter()
+        .any(|e| imports.choice.accepts(e) && e.selected && matches!(e.status, Status::Error(_)))
+    {
+        return aurora_i18n::tr!("import-fix-errors-before-upload").into();
+    }
+    if !imports
+        .entries
+        .iter()
+        .any(|e| imports.choice.accepts(e) && e.selected && matches!(e.status, Status::Ready))
+    {
+        return aurora_i18n::tr!("import-blocked-no-file").into();
+    }
+    if !imports.folder_plan_valid(world) {
+        return aurora_i18n::tr!("import-blocked-folder").into();
+    }
+    match total {
+        None => aurora_i18n::tr!("import-mesh-fee-required").into(),
+        Some(cost) if cost > 0 && world.balance.is_none() => aurora_i18n::tr!("import-blocked-balance-unknown").into(),
+        Some(cost) => aurora_i18n::tr!("import-blocked-balance", cost = cost, balance = world.balance.unwrap_or(0)),
+    }
 }
 
 fn image_size_global(ui: &mut egui::Ui, imports: &mut Imports, prefs: &mut Preferences, busy: bool) {
