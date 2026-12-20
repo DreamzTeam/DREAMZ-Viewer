@@ -1917,6 +1917,7 @@ fn image(cx: &mut Cx) {
             },
         );
     });
+    dreamz_filter(cx);
     world_look(cx);
     depth_of_field(cx);
     motion_blur(cx);
@@ -1991,6 +1992,90 @@ fn world_look(cx: &mut Cx) {
                 false
             },
         );
+    });
+}
+
+/// DREAMZ Real Life filter add-on: one master toggle + preset, sliders
+/// secondary under it. Off by default; off = image exactly as before.
+fn dreamz_filter(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    cx.group(tr!("ui-options-dreamz-filter"), |cx| {
+        cx.keywords("real life filter cinematic vivid glow colour grading saturation contrast vignette")
+            .toggle(
+                tr!("ui-options-dreamz-filter-on"),
+                tr!("ui-options-dreamz-filter-on-help"),
+                &field!(dreamz_filter.on),
+            );
+        let off = !cx.s.dreamz_filter.on;
+        cx.subs(off, |cx| {
+            if cx.combo(
+                tr!("ui-options-dreamz-filter-preset"),
+                tr!("ui-options-dreamz-filter-preset-help"),
+                &field!(dreamz_filter.preset),
+                &[
+                    (0, tr!("ui-options-dreamz-filter-real-life")),
+                    (1, tr!("ui-options-dreamz-filter-cinematic")),
+                    (2, tr!("ui-options-dreamz-filter-vivid")),
+                    (3, tr!("ui-options-dreamz-filter-soft-glow")),
+                ],
+            ) {
+                let preset = cx.s.dreamz_filter.preset;
+                cx.s.dreamz_filter.apply_preset(preset);
+            }
+            cx.slider_step(
+                tr!("ui-options-dreamz-filter-saturation"),
+                tr!("ui-options-dreamz-filter-saturation-help"),
+                &field!(dreamz_filter.saturation),
+                0.0..=2.0,
+                0.01,
+                "",
+            );
+            cx.slider_step(
+                tr!("ui-options-dreamz-filter-contrast"),
+                tr!("ui-options-dreamz-filter-contrast-help"),
+                &field!(dreamz_filter.contrast),
+                0.5..=1.5,
+                0.01,
+                "",
+            );
+            cx.slider_step(
+                tr!("ui-options-dreamz-filter-warmth"),
+                tr!("ui-options-dreamz-filter-warmth-help"),
+                &field!(dreamz_filter.warmth),
+                -0.3..=0.3,
+                0.01,
+                "",
+            );
+            cx.slider_step(
+                tr!("ui-options-dreamz-filter-vignette"),
+                tr!("ui-options-dreamz-filter-vignette-help"),
+                &field!(dreamz_filter.vignette),
+                0.0..=0.8,
+                0.01,
+                "",
+            );
+            cx.slider_step(
+                tr!("ui-options-dreamz-filter-sharpness"),
+                tr!("ui-options-dreamz-filter-sharpness-help"),
+                &field!(dreamz_filter.sharpness),
+                0.0..=1.0,
+                0.05,
+                "",
+            );
+            cx.slider_step(
+                tr!("ui-options-dreamz-filter-bloom"),
+                tr!("ui-options-dreamz-filter-bloom-help"),
+                &field!(dreamz_filter.bloom),
+                0.0..=0.8,
+                0.01,
+                "",
+            );
+            cx.toggle(
+                tr!("ui-options-dreamz-filter-dof"),
+                tr!("ui-options-dreamz-filter-dof-help"),
+                &field!(dof.enabled),
+            );
+        });
     });
 }
 

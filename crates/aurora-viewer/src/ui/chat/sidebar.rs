@@ -449,15 +449,20 @@ pub(super) fn show(
             // it shows the recent people, so the style is visible at once
             // instead of looking like Aurora's column.
             let phone = st.demo_style.unwrap_or(st.style) == crate::settings::ChatStyle::Bubbles;
-            if phone && !rail && filter.is_empty() {
+            // .29: pinned people in Tab mode too (not only the
+            // phone style), always there even with no open
+            // conversation; with nothing pinned yet the recent
+            // people show in the phone style so pinning is
+            // discoverable. Big round bubbles, unread count
+            // badge, tap opens, long-press / right-click
+            // pins or unpins; kept in the settings.
+            if !rail && filter.is_empty() && (phone || !st.pinned.is_empty()) {
                 let mut pinned: Vec<(Uuid, usize, String)> = st
                     .pinned
                     .iter()
-                    .filter_map(|id| {
-                        sessions
-                            .iter()
-                            .find(|(other, _)| other == id)
-                            .map(|(_, unread)| (*id, *unread, entry_name(world, id, kind(world, id))))
+                    .map(|id| {
+                        let unread = sessions.iter().find(|(other, _)| other == id).map(|(_, u)| *u).unwrap_or(0);
+                        (*id, unread, entry_name(world, id, kind(world, id)))
                     })
                     .take(9)
                     .collect();
@@ -469,8 +474,7 @@ pub(super) fn show(
                         .map(|(id, unread)| (*id, *unread, entry_name(world, id, Kind::Private)))
                         .collect();
                 }
-                {
-                    let _ = &pinned;
+                if !pinned.is_empty() {
                     plain_head(ui, p, aurora_i18n::tr!("ui-chat-pinned"));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0);
@@ -478,41 +482,52 @@ pub(super) fn show(
                             if kind(world, id) == Kind::Private {
                                 st.wanted_pics.insert(*id);
                             }
-                            let (cell, _) = ui.allocate_exact_size(egui::vec2(52.0, 62.0), egui::Sense::hover());
+                            let (cell, _) = ui.allocate_exact_size(egui::vec2(64.0, 78.0), egui::Sense::hover());
                             let resp = ui.interact(cell, egui::Id::unique(("pinned_person", *id)), egui::Sense::click());
-                            let pic = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 22.0), egui::Vec2::splat(40.0));
-                            match pics.get(id) {
-                                Some(t) => crate::ui::widgets::square_picture(ui, pic, t),
-                                None => {
-                                    ui.painter().circle_filled(pic.center(), 20.0, p.raised);
-                                    let initial: String = name.chars().take(1).collect();
-                                    ui.painter().text(
-                                        pic.center(),
-                                        egui::Align2::CENTER_CENTER,
-                                        initial,
-                                        egui::FontId::proportional(16.0),
-                                        p.ink,
-                                    );
-                                }
-                            }
+                            let pic = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 28.0), egui::Vec2::splat(54.0));
+                            crate::ui::widgets::avatar_disc(ui, p, pic, pics.get(id), name, false);
                             if st.selected == Some(*id) && !st.contacts {
-                                ui.painter().circle_stroke(pic.center(), 21.0, egui::Stroke::new(2.5, p.violet));
+                                ui.painter().circle_stroke(pic.center(), 29.0, egui::Stroke::new(2.5, p.violet));
                             }
                             if *unread > 0 && st.selected != Some(*id) {
-                                ui.painter().circle_filled(pic.right_top() + egui::vec2(-2.0, 2.0), 5.0, p.violet);
+                                let at = egui::pos2(pic.right() - 4.0, pic.top() + 4.0);
+                                ui.painter().circle_filled(at, 10.0, p.danger);
+                                ui.painter().text(
+                                    at,
+                                    egui::Align2::CENTER_CENTER,
+                                    (*unread).min(99).to_string(),
+                                    egui::FontId::proportional(10.5),
+                                    p.on_accent,
+                                );
                             }
                             let first = name.split_whitespace().next().unwrap_or(name.as_str());
                             ui.painter().text(
-                                egui::pos2(cell.center().x, cell.top() + 50.0),
+                                egui::pos2(cell.center().x, cell.top() + 66.0),
                                 egui::Align2::CENTER_CENTER,
                                 first,
-                                egui::FontId::proportional(10.5),
-                                p.muted,
+                                egui::FontId::proportional(11.0),
+                                p.ink,
                             );
                             super::conv_menu::attach(&resp, p, world, actions, Some(*id), st.ringtones.get(id).copied());
+                            // long-press pins/unpins, like the phone
+                            let now = ui.input(|i| i.time);
+                            if resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down()) {
+                                match st.pin_press {
+                                    Some((held, since, fired)) if held == *id => {
+                                        if !fired && now - since > 0.55 {
+                                            st.pin_press = Some((*id, since, true));
+                                            actions.push(ConvAction::TogglePin(*id));
+                                        }
+                                    }
+                                    _ => st.pin_press = Some((*id, now, false)),
+                                }
+                            } else if matches!(st.pin_press, Some((held, _, _)) if held == *id) {
+                                st.pin_press = None;
+                            }
                             if resp.on_hover_text(name.as_str()).clicked() {
                                 st.reveal = None;
                                 st.select_tab(Some(*id));
+                                actions.push(ConvAction::OpenIm(*id));
                             }
                         }
                     });

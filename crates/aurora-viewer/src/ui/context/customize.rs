@@ -421,6 +421,7 @@ fn action_key(action: &CtxAction) -> String {
         CtxAction::ClearAllMarks => "ClearAllMarks",
         CtxAction::ClosetCamera(_) => "ClosetCamera",
         CtxAction::PayRequest { .. } => "PayRequest",
+        CtxAction::DeclineMoneyRequest { .. } => "DeclineMoneyRequest",
     };
     match action {
         CtxAction::TakeOffClothing(kind) | CtxAction::DetachAt(kind) => format!("{base}:{kind}"),

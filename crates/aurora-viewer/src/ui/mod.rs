@@ -32,6 +32,7 @@ pub mod avatar_marks;
 pub mod avatar_picker;
 pub mod avatar_render_settings;
 pub mod avatar_welcome;
+pub mod away_theme;
 pub mod backdrop;
 pub mod balance_gains;
 pub mod bar_scale;

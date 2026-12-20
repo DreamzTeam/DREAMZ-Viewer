@@ -34,6 +34,9 @@ macro_rules! svg_list {
 const OUTLINE: &[(&str, &[u8])] = svg_list!(
     "outline", "":
     "antenna-bars-5",
+    "wallet",
+    "notes",
+    "backpack",
     "aperture",
     "armchair",
     "arrow-back-up",
@@ -299,6 +302,9 @@ const FILLED: &[(&str, &[u8])] = svg_list!(
     "briefcase",
     "briefcase-2",
     "brightness",
+    "flower",
+    "diamond",
+    "butterfly",
     "bug",
     "building-broadcast-tower",
     "bulb",

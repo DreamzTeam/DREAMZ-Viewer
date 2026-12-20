@@ -928,3 +928,4 @@ ui-options-tab-color-help = The active tabs’ underline and lit face, a differe
 ui-options-skins-customize-note = Make any skin your own: modify the accent, tab, background and text colours below. For your profile background (MySpace themes and your own texture on every profile tab), open your profile and choose its theme there.
 
 ui-options-light-mode-hint = The whole interface on light surfaces with dark text, instead of DREAMZ dark mode. Your accent and tab colours stay. Applies right away, in world.
+ui-chat-phone-places = Places and favourites

@@ -856,6 +856,14 @@ pub struct App {
     /// AURORA_DEMO_COUPLE=leave: when Nova became Person B.
     couple_demo_since: Option<Instant>,
     hud_drag: Option<crate::build::hud_drag::HudDrag>,
+    /// .29 HUD press feedback: where and when a HUD was pressed,
+    /// drawn as a quick ring so the click visibly lands at once
+    /// (the script's own response may still take its time).
+    hud_press_flash: Option<((f32, f32), std::time::Instant)>,
+    /// .29 phone FaceTime / history teleport, done after the UI
+    /// pass (the actions loop borrows the skin icons).
+    pending_phone_selfie: bool,
+    pending_phone_tp: Option<usize>,
     interactions: crate::interaction::Interactions,
     cursors: crate::cursors::Cursors,
     cursor_shown: crate::cursors::Shown,
@@ -2563,6 +2571,9 @@ impl App {
             ik_editor: Default::default(),
             couple_demo_since: None,
             hud_drag: None,
+            hud_press_flash: None,
+            pending_phone_selfie: false,
+            pending_phone_tp: None,
             interactions: Default::default(),
             cursors,
             cursor_shown: Default::default(),
@@ -6715,6 +6726,10 @@ impl App {
         if let Some((idx, point, hud_ray)) = self.scene.hud_click_pick(&self.world, (x, y))
             && !(self.alt && self.world.hud_move_locked(idx))
         {
+            // .29: immediate press feedback, before any media or
+            // script work on the click path
+            self.hud_press_flash = Some(((x, y), std::time::Instant::now()));
+            self.egui_ctx.request_repaint();
             self.media.build_mode = self.build.open;
             // DREAMZ (.21, Kela: "when im clicking my dance hud or
             // clicking my huds its not grasping im clicking it"): a HUD
@@ -14958,9 +14973,29 @@ impl App {
             exposure: self.photo_exposure(),
             exposure_lock: self.viewfinder_on() && self.snapshots.vf.ae_lock,
             tonemap_mix: self.settings.tonemap_mix,
-            sharpen: self.settings.sharpen,
+            sharpen: if self.settings.dreamz_filter.on {
+                self.settings.sharpen.max(self.settings.dreamz_filter.sharpness)
+            } else {
+                self.settings.sharpen
+            },
             glow: self.settings.glow,
-            bloom: if self.settings.bloom { self.settings.bloom_strength } else { 0.0 },
+            bloom: {
+                let base = if self.settings.bloom { self.settings.bloom_strength } else { 0.0 };
+                if self.settings.dreamz_filter.on {
+                    base.max(self.settings.dreamz_filter.bloom)
+                } else {
+                    base
+                }
+            },
+            dreamz_filter: {
+                let f = &self.settings.dreamz_filter;
+                [if f.on { 1.0 } else { 0.0 }, f.saturation, f.contrast, f.warmth]
+            },
+            dreamz_vignette: if self.settings.dreamz_filter.on {
+                self.settings.dreamz_filter.vignette
+            } else {
+                0.0
+            },
             sun_rays: if self.settings.sun_rays {
                 self.settings.sun_rays_strength.clamp(
                     *crate::settings::SUN_RAYS_STRENGTH.start(),
@@ -15551,6 +15586,13 @@ impl App {
             // gets no input events: what the first pass clicked must survive
             // the second, or a click that changed a row's size is lost.
             actions.merge(self.draw_ui(ui, &projector, &gfx.renderer));
+            if std::mem::take(&mut self.pending_phone_selfie) {
+                self.switch_camera_view(crate::camera::CameraPreset::Selfie);
+            }
+            if let Some(index) = self.pending_phone_tp.take() {
+                let dest = self.world.tp_history.session().items.get(index).cloned();
+                self.teleport_history(dest);
+            }
             self.diamond_dream_overlay(ui.ctx());
             // the layers the bars no longer draw at their scale lose it
             ui::bar_scale::end_frame(ui.ctx());
@@ -19331,11 +19373,13 @@ impl App {
     /// locked by RLVa keeps them shown; hiding them ends a HUD drag or hold
     /// and the focus of HUD media.
     fn set_show_huds(&mut self, visible: bool) {
-        if !visible && self.world.rlva_has_locked_hud() {
-            self.world
-                .system_notice(aurora_i18n::tr!("rlva-blocked"), crate::world::notice_topics::Topic::Warning);
-            return;
-        }
+        // .29 (Kela: "clicking the HUDs button is not
+        // removing/hiding HUDs"): her explicit toggle always
+        // hides/shows them visually, worn and exactly as placed,
+        // dance HUDs included. An RLVa lock still stops
+        // detaching; it no longer keeps them on screen against
+        // her click (the locked check made the button look
+        // broken whenever a HUD carried a restriction).
         if visible {
             if self.hud_drag.is_some() {
                 self.on_left_release();
@@ -19345,7 +19389,41 @@ impl App {
             self.leave_huds();
         }
         self.settings.show_huds = visible;
+        if !visible {
+            // gone this frame, not whenever the lists next rebuild
+            self.scene.lists.hud_opaque.clear();
+            self.scene.lists.hud_blend.clear();
+            self.scene.lists.hud_view = None;
+        }
+        self.egui_ctx.request_repaint();
         self.settings.save();
+    }
+
+    /// .29: the quick ring where a HUD was just pressed, fading
+    /// over about a third of a second.
+    fn draw_hud_press_flash(&self, ctx: &egui::Context) {
+        let Some(((x, y), at)) = self.hud_press_flash else {
+            return;
+        };
+        let age = at.elapsed().as_secs_f32();
+        if age > 0.35 {
+            return;
+        }
+        let ppp = ctx.pixels_per_point();
+        let center = egui::pos2(x / ppp, y / ppp);
+        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("hud_press_flash")));
+        let fade = 1.0 - age / 0.35;
+        painter.circle_stroke(
+            center,
+            10.0 + age * 46.0,
+            egui::Stroke::new(2.5, egui::Color32::from_rgba_unmultiplied(120, 200, 255, (220.0 * fade) as u8)), // theme-guard: content — HUD press ring
+        );
+        painter.circle_filled(
+            center,
+            4.0,
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, (230.0 * fade) as u8), // theme-guard: content — HUD press ring
+        );
+        ctx.request_repaint();
     }
 
     /// The HUDs about to go: a HUD drag or hold ends, and the focus of HUD
@@ -22396,6 +22474,7 @@ impl App {
                 t = self.ui_parts.lap(Part::UiBars, t);
                 // overlays
                 self.draw_hud_view_bounds(&ctx);
+                self.draw_hud_press_flash(&ctx);
                 self.draw_hud_scale(&ctx);
                 self.ik_editor.sync_build(
                     &self.world,
@@ -22717,6 +22796,19 @@ impl App {
                 if self.chat_ui.ringtones != self.settings.person_ringtones {
                     self.chat_ui.ringtones.clone_from(&self.settings.person_ringtones);
                 }
+                // .29 phone: wallpaper, notes and Health readouts
+                if self.chat_ui.phone_wallpaper != self.settings.dreamz_phone_wallpaper {
+                    self.chat_ui.phone_wallpaper.clone_from(&self.settings.dreamz_phone_wallpaper);
+                }
+                if self.chat_ui.phone_note_open.is_none() && self.chat_ui.phone_notes != self.settings.dreamz_phone_notes {
+                    self.chat_ui.phone_notes.clone_from(&self.settings.dreamz_phone_notes);
+                }
+                self.chat_ui.phone_perf = (
+                    self.perf.fps,
+                    self.net.stats.ping_ms.load(std::sync::atomic::Ordering::Relaxed) as f32,
+                    self.settings.draw_distance,
+                    self.settings.texture_budget_mb as f32,
+                );
                 self.chat_ui.voice_on = self.settings.audio.voice_enabled;
                 self.chat_ui.conversation_voice_indicator = self.settings.audio.conversation_voice_indicator;
                 self.chat_ui.mic = (!self.settings.audio.mic_hold).then_some(self.mic_on);
@@ -23000,7 +23092,11 @@ impl App {
                             // phone stays open behind them
                             match app {
                                 ui::chat::PhoneApp::Map => {
-                                    ui::widgets::show_floater(&self.egui_ctx, "worldmap", &mut self.panels.world_map)
+                                    if text.as_deref() == Some("places") {
+                                        self.panels.places = true;
+                                    } else {
+                                        ui::widgets::show_floater(&self.egui_ctx, "worldmap", &mut self.panels.world_map)
+                                    }
                                 }
                                 ui::chat::PhoneApp::Marketplace => {
                                     let url = text.map(|q| {
@@ -23017,7 +23113,59 @@ impl App {
                                     }
                                     self.panels.web_browser = true;
                                 }
+                                // .29 phone apps hand off the same
+                                // clear way; the phone stays open
+                                ui::chat::PhoneApp::FaceTime => {
+                                    self.pending_phone_selfie = true;
+                                }
+                                ui::chat::PhoneApp::Calendar => {
+                                    self.panels.search = true;
+                                }
+                                ui::chat::PhoneApp::Photos | ui::chat::PhoneApp::Camera => {
+                                    self.panels.snapshot = true;
+                                }
+                                ui::chat::PhoneApp::Wallet => {
+                                    self.panels.money_tracker = true;
+                                }
+                                ui::chat::PhoneApp::Settings => {
+                                    self.panels.settings = true;
+                                }
+                                ui::chat::PhoneApp::Mail => {
+                                    self.panels.groups_notices = true;
+                                }
+                                ui::chat::PhoneApp::Closet => {
+                                    self.panels.closet = true;
+                                    self.panels.inventory_dual = false;
+                                    ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
+                                }
+                                ui::chat::PhoneApp::Inventory => {
+                                    self.panels.closet = false;
+                                    ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
+                                }
+                                ui::chat::PhoneApp::Radar => {
+                                    ui::widgets::open_floater(&self.egui_ctx, ui::people::WINDOW, &mut self.panels.people);
+                                    self.panels.people_tab = 0;
+                                }
+                                ui::chat::PhoneApp::Notes => {
+                                    // inventory notecards
+                                    self.panels.closet = false;
+                                    ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
+                                }
+                                ui::chat::PhoneApp::Clock | ui::chat::PhoneApp::Health | ui::chat::PhoneApp::Wallpaper => {}
                             }
+                        }
+                        ui::chat::ConvAction::PhoneWallpaper(wallpaper) => {
+                            self.settings.dreamz_phone_wallpaper = wallpaper;
+                            self.chat_ui.phone_wallpaper.clone_from(&self.settings.dreamz_phone_wallpaper);
+                            self.settings.save();
+                        }
+                        ui::chat::ConvAction::PhoneNotes(notes) => {
+                            self.settings.dreamz_phone_notes = notes;
+                            self.chat_ui.phone_notes.clone_from(&self.settings.dreamz_phone_notes);
+                            self.settings.save();
+                        }
+                        ui::chat::ConvAction::PhoneTeleportHistory(index) => {
+                            self.pending_phone_tp = Some(index);
                         }
                         ui::chat::ConvAction::ColumnCollapsed(collapsed) => {
                             // (demo mode: this session only, never the file)

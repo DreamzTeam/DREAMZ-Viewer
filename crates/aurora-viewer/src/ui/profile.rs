@@ -1330,6 +1330,18 @@ fn rich(ui: &mut egui::Ui, p: &Palette, emoji: &mut super::emoji::Emoji, world: 
     });
 }
 
+/// Height a bio field needs at `width` for the whole text to be
+/// in the scroll area (wrapped lines estimated at the 12.5 px
+/// font, generous so nothing is clipped).
+fn bio_field_height(text: &str, width: f32) -> f32 {
+    let per_line = (width / 6.2).max(8.0);
+    let rows: f32 = text
+        .split('\n')
+        .map(|line| (line.chars().count() as f32 / per_line).ceil().max(1.0))
+        .sum();
+    rows * 16.5 + 14.0
+}
+
 /// Bordered text: read with links, or edited (own profile).
 #[allow(clippy::too_many_arguments)]
 fn text_area(
@@ -1345,16 +1357,22 @@ fn text_area(
     id: egui::Id,
 ) {
     if editable {
+        // .29 (Kela: bio cut off): the field grows to the whole
+        // bio's height inside this scroll area, so every line is
+        // reachable by scrolling the bio itself; a field fixed
+        // at the box height clipped everything past it
         egui::ScrollArea::vertical()
             .id_salt(id)
             .max_width(size.x)
             .max_height(size.y)
             .min_scrolled_height(size.y)
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .auto_shrink([false, false])
             .show(ui, |ui| {
-                // beside the scroll bar's strip once the text is longer
-                let width = ui.available_width();
+                let width = (ui.available_width() - 16.0).max(40.0);
+                let height = bio_field_height(&edit.text, width).max(size.y);
                 let field = ui.add_sized(
-                    [width, size.y],
+                    [width, height],
                     egui::TextEdit::multiline(&mut edit.text)
                         .desired_width(width)
                         .char_limit(max)
@@ -1367,9 +1385,14 @@ fn text_area(
     inset(ui, p, size.x, size.y, |ui| {
         egui::ScrollArea::vertical()
             .id_salt(id)
+            .max_width(size.x - 10.0)
             .max_height(size.y - 8.0)
-            .auto_shrink([false, true])
-            .show(ui, |ui| rich(ui, p, emoji, world, want_names, &edit.text));
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width((ui.available_width() - 16.0).max(40.0));
+                rich(ui, p, emoji, world, want_names, &edit.text);
+            });
     });
 }
 
@@ -2826,6 +2849,22 @@ fn notes_tab(ui: &mut egui::Ui, c: &TabCtx, w: &mut Window, profile: Option<&Ava
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_bio_field_height_covers_every_line() {
+        // .29: a long bio must fit its scroll area whole, at a
+        // wide and at a narrow window alike
+        let bio = (0..60)
+            .map(|i| format!("Line {i} of a very long bio that keeps going and going with plenty to say about everything"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for width in [640.0, 320.0, 180.0] {
+            let height = bio_field_height(&bio, width);
+            assert!(height > 60.0 * 16.5, "width {width}: {height}");
+        }
+        assert!(bio_field_height("short", 320.0) < 60.0);
+        assert!(bio_field_height(&"x".repeat(5000), 320.0) > 1000.0);
+    }
 
     #[test]
     fn profile_rich_text_copies_colour_emoji() {

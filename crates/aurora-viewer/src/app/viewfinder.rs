@@ -42,9 +42,9 @@ impl App {
     /// with "Hide HUDs" (a HUD locked by RLVa still shows).
     pub(super) fn huds_shown(&self) -> bool {
         let wanted = self.settings.show_huds && (!self.interface.immersive || self.settings.immersive_huds);
-        (wanted || self.world.rlva_has_locked_hud())
-            && (!self.viewfinder_on() || self.settings.snapshot.huds)
-            && !self.director_hides_huds()
+        // .29: her HUDs toggle wins for visibility (see
+        // set_show_huds); RLVa locks still stop detaching
+        wanted && (!self.viewfinder_on() || self.settings.snapshot.huds) && !self.director_hides_huds()
     }
 
     fn vf_now(&self) -> f64 {

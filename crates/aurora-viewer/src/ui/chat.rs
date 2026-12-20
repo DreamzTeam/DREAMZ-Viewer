@@ -249,6 +249,28 @@ pub struct ChatUi {
     /// What is typed in the phone Browser / Marketplace apps.
     pub phone_browser_text: String,
     pub phone_market_text: String,
+    /// DREAMZ .29: the phone wallpaper, given every frame by the
+    /// app from the settings (preset name or "texture:<uuid>").
+    pub phone_wallpaper: String,
+    /// The texture UUID typed in the phone's Wallpaper screen.
+    pub phone_wallpaper_text: String,
+    /// DREAMZ .29: the phone Notes, given by the app from the
+    /// settings; edits go back through `ConvAction::PhoneNotes`.
+    pub phone_notes: Vec<crate::settings::DreamzPhoneNote>,
+    /// The note open in the editor (index into `phone_notes`).
+    pub phone_note_open: Option<usize>,
+    /// DREAMZ .29 Health app readouts, given every frame by the
+    /// app: (fps, ping ms, draw distance m, texture memory MB).
+    pub phone_perf: (f32, f32, f32, f32),
+    /// DREAMZ .29: the home screen page shown (swipe / dots).
+    pub phone_home_page: usize,
+    /// .29 long-press pin: (person, pressed at, already fired).
+    pub pin_press: Option<(uuid::Uuid, f64, bool)>,
+    /// .29 DREAMZ Pay sheet in the composer ($ button).
+    pub pay_open: bool,
+    pub pay_amount: String,
+    pub pay_note: String,
+    pub pay_request_mode: bool,
     /// .24 lag: the Contacts rows, rebuilt only when the friends
     /// or the search change (they were named and sorted afresh
     /// every frame, and every friend's picture was wanted).
@@ -2034,18 +2056,41 @@ fn line_job(
     }
 }
 
-/// A DREAMZ phone app (Home screen): the viewer's own Map,
-/// Marketplace and Browser, handed off clearly from the phone.
+/// A DREAMZ phone app (Home screen, .29 like an actual iPhone):
+/// some screens live in the phone (Calendar, Clock, Wallet,
+/// Notes, Health, FaceTime, Wallpaper), the rest hand off
+/// clearly to the viewer's own window, phone staying open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhoneApp {
     Map,
     Marketplace,
     Browser,
+    FaceTime,
+    Calendar,
+    Photos,
+    Camera,
+    Clock,
+    Wallet,
+    Health,
+    Notes,
+    Settings,
+    Mail,
+    Closet,
+    Inventory,
+    Radar,
+    Wallpaper,
 }
 
 pub enum ConvAction {
     /// Open a phone app; the text is its search / address, if any.
     PhoneApp(PhoneApp, Option<String>),
+    /// DREAMZ .29: the phone wallpaper chosen; the app saves it.
+    PhoneWallpaper(String),
+    /// DREAMZ .29: the phone notes after an edit; the app saves.
+    PhoneNotes(Vec<crate::settings::DreamzPhoneNote>),
+    /// DREAMZ .29: teleport back to a place in the phone's
+    /// Calendar / Maps history (index into the session list).
+    PhoneTeleportHistory(usize),
     /// The column's button changed `ColumnChoice::collapsed`: to keep.
     ColumnCollapsed(bool),
     /// Pin / unpin a conversation at the top of the column (DREAMZ

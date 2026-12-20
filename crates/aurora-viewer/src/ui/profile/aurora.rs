@@ -2331,45 +2331,75 @@ fn badge_widget(ui: &mut egui::Ui, env: &Env, id: Uuid, b: &Badge, is_friend: bo
     }
 }
 
-/// The rights of a friendship, on a line of Info: the ones we grant (a
-/// click changes one, in violet), then a step apart the ones we receive (in
-/// turquoise). Their tooltips say which is which; ending the friendship is
-/// in the "…" menu.
+/// The rights of a friendship (.29, plain labels): toggles for
+/// what this friend can do -- see when I'm online, see me on
+/// the map, build/edit my objects -- current state shown,
+/// saved to the server at once (GrantUserRights), with a
+/// confirmation before granting edit rights. Below, the rights
+/// they've given me. Contacts keeps its check-box columns.
 fn rights_line(ui: &mut egui::Ui, env: &mut Env, id: Uuid, f: &Friend) {
     let p = env.p;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.label(
+            RichText::new(aurora_i18n::tr!("ui-profile-rights-they-can"))
+                .size(11.5)
+                .strong()
+                .color(p.muted),
+        );
         for (bit, icon, tip) in GRANTS {
             let on = f.rights_given & bit != 0;
-            let state = if on {
-                aurora_i18n::tr!("ui-profile-allowed")
-            } else {
-                aurora_i18n::tr!("ui-profile-not-allowed")
-            };
-            let tip = aurora_i18n::tr!("ui-profile-click-change-permissions", tip = aurora_i18n::text(tip), state = state);
-            if right_icon(ui, p, icon, on, true).on_hover_text(tip).clicked() {
-                match right_change(f.rights_given, bit) {
-                    RightChange::Send(rights) => env
-                        .actions
-                        .push(ProfileAction::Net(NetCommand::GrantUserRights { friend: id, rights })),
-                    RightChange::Ask { rights, grant } => env.actions.push(ProfileAction::ModifyRights { friend: id, rights, grant }),
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let clicked = right_icon(ui, p, icon, on, true).clicked();
+                let label = ui.add(egui::Label::new(RichText::new(aurora_i18n::text(tip)).size(12.5).color(p.ink)).sense(Sense::click()));
+                ui.label(
+                    RichText::new(if on {
+                        aurora_i18n::tr!("ui-profile-allowed")
+                    } else {
+                        aurora_i18n::tr!("ui-profile-not-allowed")
+                    })
+                    .size(11.0)
+                    .color(if on { p.success } else { p.muted_dim }),
+                );
+                if clicked || label.clicked() {
+                    match right_change(f.rights_given, bit) {
+                        RightChange::Send(rights) => env
+                            .actions
+                            .push(ProfileAction::Net(NetCommand::GrantUserRights { friend: id, rights })),
+                        // edit rights always ask first
+                        RightChange::Ask { rights, grant } => env.actions.push(ProfileAction::ModifyRights { friend: id, rights, grant }),
+                    }
                 }
-            }
+            });
         }
-        // a gap, not a line, between ours and theirs (docs/BRANDING.md)
-        ui.add_space(14.0);
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(aurora_i18n::tr!("ui-profile-rights-they-gave-me"))
+                .size(11.5)
+                .strong()
+                .color(p.muted),
+        );
         for (bit, icon, tip) in RECEIVED {
             let on = f.rights_has & bit != 0;
-            let state = if on {
-                aurora_i18n::tr!("ui-profile-allowed")
-            } else {
-                aurora_i18n::tr!("ui-profile-not-allowed")
-            };
-            right_icon(ui, p, icon, on, false).on_hover_text(aurora_i18n::tr!(
-                "ui-profile-aurora-received-tip",
-                right = aurora_i18n::text(tip),
-                state = state
-            ));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                right_icon(ui, p, icon, on, false);
+                ui.label(
+                    RichText::new(aurora_i18n::text(tip))
+                        .size(12.5)
+                        .color(if on { p.ink } else { p.muted_dim }),
+                );
+                ui.label(
+                    RichText::new(if on {
+                        aurora_i18n::tr!("ui-profile-allowed")
+                    } else {
+                        aurora_i18n::tr!("ui-profile-not-allowed")
+                    })
+                    .size(11.0)
+                    .color(if on { p.teal } else { p.muted_dim }),
+                );
+            });
         }
     });
 }
@@ -2378,11 +2408,7 @@ fn rights_line(ui: &mut egui::Ui, env: &mut Env, id: Uuid, f: &Friend) {
 const GRANTS: [(i32, &str, &str); 3] = [
     (rights::ONLINE_STATUS, "eye-filled", "ui-profile-see-when-i-am-online"),
     (rights::MAP_LOCATION, "map-pin-filled", "ui-profile-find-me-on-map"),
-    (
-        rights::MODIFY_OBJECTS,
-        "pencil-filled",
-        "ui-profile-modify-delete-or-take-my-objects",
-    ),
+    (rights::MODIFY_OBJECTS, "pencil-filled", "ui-profile-build-edit-my-objects"),
 ];
 
 /// The same rights, received.
@@ -2656,7 +2682,12 @@ fn card(
 /// Groups and the private notes on the right; one column when compact. An
 /// item is given by dropping it anywhere on the window (`super::give_drop`).
 fn profile_tab(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, compact: bool) {
-    let width = ui.available_width() - 2.0 * INSET;
+    // .29 (Kela: About/bio cut off, scrolling the whole profile
+    // but the bio clipped): the always-visible scroll bar takes
+    // its strip out of the viewport, so the columns must leave
+    // room for it or the right edge of every card -- bio text
+    // included -- is clipped under it
+    let width = (ui.available_width() - 2.0 * INSET - 16.0).max(200.0);
     ui.horizontal_top(|ui| {
         ui.add_space(INSET);
         if compact {
@@ -2721,6 +2752,8 @@ fn about_card(ui: &mut egui::Ui, env: &mut Env, w: &mut Window, compact: bool) {
             );
         } else {
             ui.spacing_mut().item_spacing.y = 4.0;
+            // wrap inside the card at any window size, never past it
+            ui.set_max_width(ui.available_width());
             rich(ui, p, env.emoji, world, env.want_names, &dreamz::strip(&w.about.text));
         }
     });
@@ -2749,6 +2782,7 @@ fn about_editor(ui: &mut egui::Ui, env: &mut Env, w: &mut Window) {
     });
     ui.add_space(4.0);
     if w.about_preview {
+        ui.set_max_width(ui.available_width());
         rich(ui, p, env.emoji, env.world, env.want_names, &dreamz::strip(&w.about.text));
     } else {
         crate::ui::widgets::text_edit(

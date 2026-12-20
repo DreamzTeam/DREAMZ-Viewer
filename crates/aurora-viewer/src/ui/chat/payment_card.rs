@@ -135,11 +135,17 @@ pub(super) fn draw_request_card(ui: &mut egui::Ui, env: &mut LineEnv, line: &Cha
         ui.horizontal(|ui| {
             icon(ui, env, ICON, p.teal);
             let title = if own {
-                aurora_i18n::tr!("ui-chat-money-requested")
+                aurora_i18n::tr!("ui-chat-money-requested").to_owned()
             } else {
-                aurora_i18n::tr!("ui-chat-money-request")
+                // "KelzDream is requesting L$X" (.29)
+                aurora_i18n::tr!(
+                    "ui-chat-money-requesting",
+                    name = line.from.clone(),
+                    amount = format!("{} {}", aurora_i18n::currency(), payments::amount_label(amount))
+                )
+                .to_owned()
             };
-            ui.label(RichText::new(title).size(chat_size(ui.ctx(), 13.0)).strong().color(p.ink));
+            ui.add(egui::Label::new(RichText::new(title).size(chat_size(ui.ctx(), 13.0)).strong().color(p.ink)).wrap());
         });
         ui.label(
             RichText::new(format!("{} {}", aurora_i18n::currency(), payments::amount_label(amount)))
@@ -151,20 +157,31 @@ pub(super) fn draw_request_card(ui: &mut egui::Ui, env: &mut LineEnv, line: &Cha
             ui.add(egui::Label::new(RichText::new(&note).size(chat_size(ui.ctx(), 12.5)).color(p.ink)).wrap());
         }
         if !own && !line.source.is_nil() {
-            let label = aurora_i18n::tr!(
-                "ui-chat-money-pay-amount",
-                amount = format!("{} {}", aurora_i18n::currency(), payments::amount_label(amount))
-            );
-            if widgets::primary_button_sized(ui, p, &label, egui::Vec2::new(140.0, 28.0)).clicked() {
-                request(
-                    ui.ctx(),
-                    CtxAction::PayRequest {
-                        to: line.source,
-                        amount,
-                        note: note.clone(),
-                    },
+            ui.horizontal(|ui| {
+                let label = aurora_i18n::tr!(
+                    "ui-chat-money-pay-amount",
+                    amount = format!("{} {}", aurora_i18n::currency(), payments::amount_label(amount))
                 );
-            }
+                if widgets::primary_button_sized(ui, p, &label, egui::Vec2::new(140.0, 28.0)).clicked() {
+                    // opens the normal pay confirm; never auto-pay
+                    request(
+                        ui.ctx(),
+                        CtxAction::PayRequest {
+                            to: line.source,
+                            amount,
+                            note: note.clone(),
+                        },
+                    );
+                }
+                if ui.button(aurora_i18n::tr!("ui-chat-money-decline")).clicked() {
+                    request(ui.ctx(), CtxAction::DeclineMoneyRequest { to: line.source, amount });
+                }
+            });
+            ui.label(
+                RichText::new(aurora_i18n::tr!("ui-chat-money-dreamz-pay-note"))
+                    .size(chat_size(ui.ctx(), 11.0))
+                    .color(p.muted),
+            );
         }
     });
 }

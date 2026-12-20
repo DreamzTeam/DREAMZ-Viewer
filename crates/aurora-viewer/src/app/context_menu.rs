@@ -1109,6 +1109,11 @@ impl App {
             }
             CtxAction::PayResident(id) => self.open_pay(id, false),
             CtxAction::PayRequest { to, amount, note } => self.open_pay_request(to, amount, note),
+            CtxAction::DeclineMoneyRequest { to, amount } => {
+                let text = aurora_i18n::tr!("ui-chat-money-decline-text", amount = crate::world::payments::amount_label(amount)).to_owned();
+                self.world.own_im(to, &text);
+                self.send(aurora_net::NetCommand::SendIm { to, message: text });
+            }
             CtxAction::Pay(id) | CtxAction::Buy(id) | CtxAction::Open(id) => {
                 let action = match act {
                     CtxAction::Pay(_) => Action::Pay,

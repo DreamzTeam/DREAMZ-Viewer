@@ -91,6 +91,10 @@ struct PostParams {
     photo_part: vec4<f32>,
     // the key color of a cut-out live view (FrameParams::cutout_key), linear
     cutout_key: vec4<f32>,
+    // DREAMZ Real Life filter add-on (original): x on, y saturation,
+    // z contrast, w warmth; filter_b.x vignette. Off: untouched image.
+    dreamz_filter: vec4<f32>,
+    dreamz_filter_b: vec4<f32>,
 };
 @group(0) @binding(2) var<uniform> post: PostParams;
 // Blurred glow (512x512, display space), see glow.wgsl.
@@ -428,6 +432,18 @@ fn fs_post(in: Out) -> @location(0) vec4<f32> {
         // glowcombineF.glsl: added in display space, then clamped by the 8-bit target
         let g = textureSampleLevel(glow_tex, hdr_sampler, post.photo_part.xy + in.uv * post.photo_part.zw, 0.0).rgb;
         m = srgb_to_linear_post(min(linear_to_srgb(m) + g, vec3<f32>(1.0)));
+    }
+    if (post.dreamz_filter.x > 0.5) {
+        // Grade in display space: warmth, contrast around mid grey,
+        // saturation around luma, then a soft vignette.
+        var c = linear_to_srgb(m);
+        c = c * vec3<f32>(1.0 + post.dreamz_filter.w, 1.0, 1.0 - post.dreamz_filter.w);
+        c = (c - vec3<f32>(0.5)) * post.dreamz_filter.z + vec3<f32>(0.5);
+        let grey = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+        c = mix(vec3<f32>(grey), c, post.dreamz_filter.y);
+        let d = distance(in.uv, vec2<f32>(0.5));
+        c = c * (1.0 - post.dreamz_filter_b.x * smoothstep(0.35, 0.85, d));
+        m = srgb_to_linear_post(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)));
     }
     if (post.debug_glow > 0.5) {
         // red: glow x 10 (0.1 saturates), green: glow x 2, blue: dimmed scene

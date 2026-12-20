@@ -117,6 +117,11 @@ pub struct AutoResponse {
     /// glow) instead of the old GTA-feel idle presentation. On by
     /// default; turning it off leaves plain away + idle poses.
     pub diamond_dream_afk: bool,
+    /// DREAMZ .29 Away screen theme id (`ui::away_theme::THEMES`):
+    /// Diamond Dream, Blue Roses, Butterfly Dream, Purple
+    /// Velvet, Midnight King, Street Royalty, Neon City, Dragon
+    /// Smoke, Carbon Diamond. Persists with the away settings.
+    pub away_theme: String,
     /// QuitAfterSecondsOfAFK in minutes, kept only so older settings
     /// files still load: DREAMZ never quits or logs anyone off for
     /// being away, whatever a saved file says (cleared on load).
@@ -155,6 +160,7 @@ impl Default for AutoResponse {
             afk_idle: true,
             afk_idle_after_minutes: 3,
             diamond_dream_afk: true,
+            away_theme: "diamond".to_owned(),
             quit_after_away_minutes: 0,
             friends_only: false,
         }

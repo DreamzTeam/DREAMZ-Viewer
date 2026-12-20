@@ -26,6 +26,7 @@ use crate::theme::Palette;
 use crate::ui::menu;
 use crate::world::World;
 use aurora_net::ChatType;
+use egui::RichText;
 
 /// The line of who is typing, and the least height of the box.
 const TYPING_H: f32 = 30.0;
@@ -219,6 +220,13 @@ pub(super) fn show(
                             st.emoji_open = !st.emoji_open;
                             st.gif_open = false;
                         }
+                        // .29 DREAMZ Pay: $ in a private conversation
+                        if kind == Some(sidebar::Kind::Private) {
+                            let b = box_button(ui, p, "coin-filled", aurora_i18n::tr!("ui-chat-dreamz-pay"), st.pay_open);
+                            if b.clicked() {
+                                st.pay_open = !st.pay_open;
+                            }
+                        }
                         // shown once a key is entered (Preferences › Chat › GIFs)
                         if st.gifs.usable() {
                             let b = box_button(ui, p, "gif", aurora_i18n::tr!("ui-chat-gif"), st.gif_open);
@@ -310,6 +318,107 @@ pub(super) fn show(
                     .inner
                 });
             let resp = field.inner;
+            // ---- .29 DREAMZ Pay sheet: send or request L$ with
+            // amount + note. Send opens the pay confirm (hold to
+            // pay, never auto-pay); Request sends the request card
+            // as a readable IM (card in DREAMZ, text elsewhere).
+            if st.pay_open
+                && let Some(to) = st.selected.filter(|id| sidebar::kind(world, id) == sidebar::Kind::Private)
+            {
+                egui::Frame::new()
+                    .fill(p.field)
+                    .corner_radius(ui.visuals().window_corner_radius)
+                    .inner_margin(egui::Margin::same(10))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new(aurora_i18n::tr!("ui-chat-dreamz-pay"))
+                                    .size(14.0)
+                                    .strong()
+                                    .color(p.ink),
+                            );
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("✕").clicked() {
+                                    st.pay_open = false;
+                                }
+                            });
+                        });
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            if ui
+                                .selectable_label(!st.pay_request_mode, aurora_i18n::tr!("ui-chat-money-send"))
+                                .clicked()
+                            {
+                                st.pay_request_mode = false;
+                            }
+                            if ui
+                                .selectable_label(st.pay_request_mode, aurora_i18n::tr!("ui-chat-money-request"))
+                                .clicked()
+                            {
+                                st.pay_request_mode = true;
+                            }
+                        });
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(aurora_i18n::currency()).size(15.0).strong().color(p.ink));
+                            ui.add(egui::TextEdit::singleline(&mut st.pay_amount).hint_text("0").desired_width(110.0));
+                            ui.add(
+                                egui::TextEdit::singleline(&mut st.pay_note)
+                                    .hint_text(aurora_i18n::tr!("ui-chat-money-note"))
+                                    .desired_width(f32::INFINITY),
+                            );
+                        });
+                        ui.add_space(8.0);
+                        let amount: i32 = st.pay_amount.trim().replace(',', "").parse().unwrap_or(0);
+                        let label = if st.pay_request_mode {
+                            aurora_i18n::tr!(
+                                "ui-chat-money-request-amount",
+                                amount = crate::world::payments::amount_label(amount.max(0))
+                            )
+                        } else {
+                            aurora_i18n::tr!(
+                                "ui-chat-money-pay-amount",
+                                amount = format!(
+                                    "{} {}",
+                                    aurora_i18n::currency(),
+                                    crate::world::payments::amount_label(amount.max(0))
+                                )
+                            )
+                        };
+                        if ui
+                            .add_enabled(
+                                amount > 0,
+                                egui::Button::new(label).min_size(egui::vec2(ui.available_width(), 34.0)),
+                            )
+                            .clicked()
+                        {
+                            if st.pay_request_mode {
+                                actions.push(ConvAction::Im {
+                                    to,
+                                    text: crate::world::payments::request_text(amount, &st.pay_note),
+                                });
+                            } else {
+                                crate::ui::context::request(
+                                    ui.ctx(),
+                                    crate::ui::context::CtxAction::PayRequest {
+                                        to,
+                                        amount,
+                                        note: st.pay_note.clone(),
+                                    },
+                                );
+                            }
+                            st.pay_open = false;
+                            st.pay_amount.clear();
+                            st.pay_note.clear();
+                        }
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(aurora_i18n::tr!("ui-chat-money-dreamz-pay-note"))
+                                .size(11.0)
+                                .color(p.muted),
+                        );
+                    });
+            }
             // ---- or under it, with the Legacy chat style
             if !st.recent_emojis.above {
                 st.recent_emojis.strip(ui, p, emoji, width - 28.0, conv_input, &mut draft);

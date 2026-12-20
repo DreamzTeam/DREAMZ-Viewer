@@ -1887,3 +1887,92 @@ arriving in a region never banner people already there; sim
 bursts over two coalesce ("3 people entered the sim") and
 merge into a pending combined banner. Nearby-chat radar lines
 unchanged. Not called fixed until Kela tests on the Victus.
+
+## .29 iPhone phone, DREAMZ Pay, Away themes, HUD + profile fixes, Real Life filter
+
+Real Life filter add-on (.29, folded in at Kela's request, not a separate
+.30): Preferences > Graphics > Image > DREAMZ Real Life filter — one
+master toggle (off by default, image unchanged while off) plus a style
+picker (Real Life / Cinematic / Vivid / Soft Glow) tuned gentle for
+laptop GPUs; saturation, contrast, warmth, vignette, sharpness, glow
+sliders and a depth-of-field toggle sit under it as advanced fine-tuning.
+Original DREAMZ grade in the existing post shader; no other viewer's
+branding or code.
+
+Kela 2026-12-20: she loves the phone and wants it like an
+actual iPhone. Phone mode Home is now an iPhone-style home
+screen: status bar, wallpaper (Blue Roses, Diamonds,
+Butterflies, Purple Dream presets drawn in DREAMZ style, or
+her own texture by UUID; saved on this computer), two swipeable
+app pages with labeled drawn icons and unread badges, page
+dots, and a dock (Phone, Messages, Browser, Marketplace). The
+home bar returns Home. Apps: Messages, Calls, FaceTime,
+Calendar, Photos, Camera, Clock, Wallet, Maps, Health, Notes,
+Mail, Marketplace, Browser, Closet, Inventory, Radar,
+Contacts, Settings, Wallpaper. FaceTime is honest: Second Life
+has no real video calls, so it opens the selfie camera plus
+voice calling. Calendar shows the SLT month, Second Life
+events search, and places visited (tap to teleport back);
+Maps shows region/position, the Map window, Places/favorites,
+and the same history. Clock is SLT/Central/Eastern. Health is
+plain viewer numbers (FPS, ping, region speed, draw distance,
+texture memory budget, region). Notes are hers on this
+computer, plus inventory notecards through Inventory. Mail is
+group notices plus where offline IMs land. Photos/Camera,
+Closet, Inventory, Radar, Settings, Marketplace and Browser
+hand off clearly to their viewer windows, phone staying open
+behind. Tab mode is unchanged except pinned people below.
+
+Pinned people, iMessage-style: big round picture bubbles in a
+row at the top of Messages, always there even with no open
+conversation, unread count badge on the bubble, tap opens the
+conversation, long-press or right-click pins/unpins, kept in
+the settings across relaunch. Works in Phone Messages and in
+Tab mode.
+
+DREAMZ Pay (not Apple Pay): black tap-to-pay card in the
+Wallet app with balance, Send/Request, recent transactions
+this session, and the money tracker. A $ button in a private
+conversation's composer sends or requests L$ with amount and
+note. A request is a clickable card in DREAMZ ("X is
+requesting L$Y", Pay / Decline; Pay opens the normal pay
+confirm, Decline sends a polite decline) and a readable text
+request in other viewers; incoming requests pop at the top
+like messages. Paying shows a Face-ID-style confirm animation
+during the hold. Nothing is ever auto-paid; paying always
+takes her explicit hold/confirm.
+
+Away screen themes in Preferences > Chat > Away and replies,
+with animated preview thumbnails: Diamond Dream, Blue Roses,
+Butterfly Dream, Purple Velvet, and male themes Midnight King
+(black/gold crown), Street Royalty, Neon City, Dragon Smoke,
+Carbon Diamond. Each keeps the "DREAMZ • Away" glow in its own
+colours, drifts gently, freezes under Reduce animations,
+snaps back instantly on input, and persists.
+
+HUDs button fix: her explicit toggle now always hides/shows
+HUD attachments visually (worn, exactly as placed, dance HUDs
+included); an RLVa lock still stops detaching but no longer
+keeps HUDs on screen against her click or forces Show HUDs
+back on every frame. Hiding clears the HUD draw lists the same
+frame. HUD clicks get an immediate press ring where she
+tapped, HUD picking already runs before scene picking, and no
+settings save or relayout sits on the touch path; a dance
+HUD's own script/server response can still take its time.
+
+Profile bio fix: the About/bio no longer clips. The profile
+columns leave room for the always-visible scroll bar (its
+strip was covering the right edge of the cards, bio text
+included), the bio wraps inside its card at any window size,
+and the classic profile's editable bio field grows to the
+whole text inside its own scroll area with a visible scroll
+bar. Background stays behind the profile; the big X and scroll
+bar stay visible. Not called fixed until Kela tests on the
+Victus with a long bio.
+
+Friend rights (.29): a friend's profile shows plain labeled
+toggles -- See when I am online, See me on map, Build/Edit my
+objects -- with Allowed / Not allowed state, saved to the
+server at once, confirmation before granting edit rights, and
+a "Rights they've given me" list under it. Contacts keeps its
+check-box columns for the same rights.

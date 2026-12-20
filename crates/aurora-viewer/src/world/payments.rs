@@ -122,6 +122,12 @@ pub struct Payments {
 }
 
 impl Payments {
+    /// The direct payments of this session, newest first
+    /// (the Wallet's recent transactions).
+    pub fn recent(&self) -> impl Iterator<Item = &Payment> {
+        self.list.iter().rev()
+    }
+
     pub fn get(&self, id: u64) -> Option<&Payment> {
         self.list.iter().find(|v| v.id == id)
     }

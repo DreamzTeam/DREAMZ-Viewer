@@ -397,9 +397,9 @@ impl App {
             self.build.drop_selected(&self.world, &invalid);
         }
         let locked_hud = self.world.rlva_has_locked_hud();
-        if locked_hud {
-            self.settings.show_huds = true;
-        }
+        // .29: a locked HUD no longer forces Show HUDs back on
+        // every frame (that undid Kela's HUDs-button click);
+        // the lock still stops detaching
         self.world.rlva_limit_hud_zoom(locked_hud);
         if self.world.rlva.has("viewwireframe") || locked_hud {
             self.settings.debug.wireframe = false;

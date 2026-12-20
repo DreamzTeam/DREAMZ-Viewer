@@ -131,6 +131,21 @@ pub enum ChatStyle {
 /// phone/handset on the viewer -- not full screen -- resizable with
 /// the size staying where she puts it, working like a phone
 /// (Contacts / Messages / Calls and its apps).
+/// DREAMZ .29: one note in the phone's Notes app, kept on this
+/// computer only (never sent to the grid).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DreamzPhoneNote {
+    pub title: String,
+    pub body: String,
+    /// Last edited, seconds since the epoch (UTC).
+    #[serde(default)]
+    pub updated: i64,
+}
+
+fn dreamz_phone_wallpaper_default() -> String {
+    "roses".to_owned()
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ConversationsMode {
     Tab,
@@ -809,6 +824,71 @@ pub fn toast_gap(gap: f32) -> f32 {
     }
 }
 
+/// DREAMZ Real Life filter add-on (Preferences > Graphics > Image): an
+/// optional post-processing colour grade, original to DREAMZ. Off by
+/// default; while off the image is exactly as before. One master toggle
+/// plus a preset; the sliders are the advanced fine-tuning under it.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DreamzFilter {
+    pub on: bool,
+    /// 0 Real Life, 1 Cinematic, 2 Vivid, 3 Soft Glow.
+    pub preset: u8,
+    pub saturation: f32,
+    pub contrast: f32,
+    pub warmth: f32,
+    pub vignette: f32,
+    pub sharpness: f32,
+    pub bloom: f32,
+}
+impl Default for DreamzFilter {
+    fn default() -> Self {
+        let mut f = Self {
+            on: false,
+            preset: 0,
+            saturation: 1.0,
+            contrast: 1.0,
+            warmth: 0.0,
+            vignette: 0.0,
+            sharpness: 0.0,
+            bloom: 0.0,
+        };
+        f.apply_preset(0);
+        f
+    }
+}
+impl DreamzFilter {
+    /// Preset values kept gentle for laptop GPUs: the grade itself is one
+    /// cheap pass in the existing post shader; sharpness/bloom reuse the
+    /// viewer's CAS and bloom at low strength.
+    pub fn apply_preset(&mut self, preset: u8) {
+        self.preset = preset.min(3);
+        let (sat, con, warm, vig, sharp, bloom) = match self.preset {
+            1 => (0.95, 1.12, 0.06, 0.35, 0.45, 0.18),
+            2 => (1.25, 1.08, 0.02, 0.12, 0.60, 0.15),
+            3 => (1.05, 0.98, 0.08, 0.22, 0.30, 0.35),
+            _ => (1.08, 1.05, 0.03, 0.18, 0.55, 0.12),
+        };
+        self.saturation = sat;
+        self.contrast = con;
+        self.warmth = warm;
+        self.vignette = vig;
+        self.sharpness = sharp;
+        self.bloom = bloom;
+    }
+    pub fn sanitize(&mut self) {
+        self.preset = self.preset.min(3);
+        let d = Self::default();
+        let fix = |v: f32, lo: f32, hi: f32, dv: f32| if v.is_finite() { v.clamp(lo, hi) } else { dv };
+        self.saturation = fix(self.saturation, 0.0, 2.0, d.saturation);
+        self.contrast = fix(self.contrast, 0.5, 1.5, d.contrast);
+        self.warmth = fix(self.warmth, -0.3, 0.3, d.warmth);
+        self.vignette = fix(self.vignette, 0.0, 0.8, d.vignette);
+        self.sharpness = fix(self.sharpness, 0.0, 1.0, d.sharpness);
+        self.bloom = fix(self.bloom, 0.0, 0.8, d.bloom);
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -930,6 +1010,8 @@ pub struct Settings {
     /// The world look (Preferences › Graphics › Image): a stack of looks of
     /// its own on the 3D view, apart from the photos' (`snapshot::looks`).
     pub world_look: crate::snapshot::looks::WorldLook,
+    /// DREAMZ Real Life filter add-on (off by default).
+    pub dreamz_filter: DreamzFilter,
     /// Depth of field (Preferences › Graphics).
     pub dof: crate::dof::Settings,
     /// Motion blur (Preferences › Graphics), Aurora's own.
@@ -1914,6 +1996,14 @@ pub struct Settings {
     /// sound are muted (right-click their conversation).
     #[serde(default)]
     pub presence_muted_friends: Vec<uuid::Uuid>,
+    /// DREAMZ .29: the phone's wallpaper -- a preset name
+    /// ("roses", "diamonds", "butterflies", "purple") or
+    /// "texture:<uuid>" for her own picture.
+    #[serde(default = "dreamz_phone_wallpaper_default")]
+    pub dreamz_phone_wallpaper: String,
+    /// DREAMZ .29: the phone Notes app's notes, newest first.
+    #[serde(default)]
+    pub dreamz_phone_notes: Vec<DreamzPhoneNote>,
     /// DREAMZ: the ringtone everyone without their own assigned
     /// sound uses (Preferences > Chat, previewed there).
     #[serde(default)]
@@ -3269,6 +3359,7 @@ impl Default for Settings {
             parcel_music_accounts: Default::default(),
             snapshot: Default::default(),
             world_look: Default::default(),
+            dreamz_filter: Default::default(),
             dof: Default::default(),
             motion_blur: Default::default(),
             loading_backdrop: true,
@@ -3462,6 +3553,8 @@ impl Default for Settings {
             pinned_conversations: Vec::new(),
             person_ringtones: std::collections::HashMap::new(),
             presence_muted_friends: Vec::new(),
+            dreamz_phone_wallpaper: dreamz_phone_wallpaper_default(),
+            dreamz_phone_notes: Vec::new(),
             default_ringtone: DreamzRingtone::Imessage,
             show_accepted_in_inventory: false,
             ground_avatar_feet: false,
@@ -4908,6 +5001,7 @@ impl Settings {
         // show "10 of 8", and a card opened would clamp its strength and
         // switch the world filters on with no edit
         crate::snapshot::looks::sanitize(&mut self.world_look.looks);
+        self.dreamz_filter.sanitize();
         self.dof.sanitize();
         self.motion_blur.sanitize();
         self.game_control.sanitize();

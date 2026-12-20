@@ -373,6 +373,37 @@ impl Terminal {
                 waves.circle_stroke(place.center(), card.y * (0.35 + 1.3 * phase), stroke);
             }
         }
+        if let Some(fraction) = hold {
+            // .29 DREAMZ Pay Face-ID-style confirm: face outline
+            // with a scanning line while the hold fills. It is
+            // still the explicit hold that pays, never by itself.
+            let center = place.center();
+            let r = 26.0;
+            let color = p.violet_light;
+            for (sx, sy) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                let corner = center + vec2(sx * r, sy * r);
+                painter.line_segment([corner, corner - vec2(sx * 12.0, 0.0)], Stroke::new(2.5, color));
+                painter.line_segment([corner, corner - vec2(0.0, sy * 12.0)], Stroke::new(2.5, color));
+            }
+            painter.circle_filled(center + vec2(-9.0, -6.0), 2.6, color);
+            painter.circle_filled(center + vec2(9.0, -6.0), 2.6, color);
+            painter.line_segment([center + vec2(0.0, -2.0), center + vec2(0.0, 5.0)], Stroke::new(2.0, color));
+            painter.line_segment([center + vec2(-8.0, 11.0), center + vec2(8.0, 11.0)], Stroke::new(2.0, color));
+            let scan_y = center.y - r + 2.0 * r * fraction;
+            painter.line_segment(
+                [egui::pos2(center.x - r, scan_y), egui::pos2(center.x + r, scan_y)],
+                Stroke::new(2.0, p.success),
+            );
+            // progress ring around the face
+            let steps = 40;
+            let mut prev = center + vec2(0.0, -(r + 7.0));
+            for k in 1..=steps {
+                let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * fraction * k as f32 / steps as f32;
+                let at = center + vec2(a.cos(), a.sin()) * (r + 7.0);
+                painter.line_segment([prev, at], Stroke::new(2.5, p.success));
+                prev = at;
+            }
+        }
         if pop < 1.0 {
             let strength = if ready || on_reader { 0.9 } else { 0.35 };
             symbol(

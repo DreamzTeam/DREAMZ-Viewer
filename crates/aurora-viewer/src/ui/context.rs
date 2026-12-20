@@ -648,6 +648,12 @@ pub enum CtxAction {
         amount: i32,
         note: String,
     },
+    /// Decline a money request politely (DREAMZ .29): sends the
+    /// decline as an ordinary IM, readable in every viewer.
+    DeclineMoneyRequest {
+        to: Uuid,
+        amount: i32,
+    },
     Buy(Uuid),
     Open(Uuid),
     /// Unlink the linkset (Tools.Unlink).

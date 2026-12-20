@@ -159,6 +159,9 @@ pub(super) fn show(
         .rect_stroke(phone, rim, egui::Stroke::new(2.0, p.muted_dim), egui::StrokeKind::Inside);
     let screen = phone.shrink(10.0);
     ui.painter().rect_filled(screen, egui::CornerRadius::same(30), p.panel); // theme-guard: content — iPhone screen shape
+    // .29: her wallpaper behind the whole phone (home screen and
+    // conversations alike), dimmed so text stays readable
+    paint_wallpaper(ui.painter(), p, screen, st, images);
     // Dynamic Island
     let island = egui::Rect::from_center_size(egui::pos2(screen.center().x, screen.top() + 16.0), egui::vec2(96.0, 24.0));
     ui.painter().rect_filled(island, egui::CornerRadius::same(12), p.navy); // theme-guard: content — Dynamic Island shape
@@ -233,8 +236,8 @@ pub(super) fn show(
             }
         }
     }
-    // home indicator; on the handset, tapping it puts the phone
-    // away (minimized), as swiping home does
+    // home indicator; tapping it goes to the Home screen, as on
+    // an iPhone (the status-bar circle minimizes)
     ui.painter().rect_filled(
         egui::Rect::from_center_size(egui::pos2(screen.center().x, screen.bottom() - 7.0), egui::vec2(120.0, 4.0)),
         2.0,
@@ -249,8 +252,12 @@ pub(super) fn show(
             egui::Id::unique("phone_home_indicator"),
             egui::Sense::click(),
         );
-        if home.on_hover_text(aurora_i18n::tr!("common-collapse")).clicked() {
-            *minimize = true;
+        if home.on_hover_text(aurora_i18n::tr!("ui-chat-phone-home")).clicked() {
+            st.phone_tab = PhoneTab::Home;
+            st.phone_list = true;
+            st.phone_app = None;
+            st.phone_contacts = false;
+            st.contacts = false;
         }
     }
 
@@ -277,9 +284,12 @@ pub(super) fn show(
             },
         );
     }
+    // .29: the Home screen carries its own dock (Phone, Messages,
+    // Browser, Marketplace) instead of the tab bar
+    let home_screen = st.phone_list && st.phone_tab == PhoneTab::Home;
     let body = egui::Rect::from_min_max(
         egui::pos2(screen.left() + 8.0, screen.top() + 34.0),
-        egui::pos2(screen.right() - 8.0, screen.bottom() - 16.0 - TAB_H),
+        egui::pos2(screen.right() - 8.0, screen.bottom() - 16.0 - if home_screen { 0.0 } else { TAB_H }),
     );
     let tabs = egui::Rect::from_min_max(
         egui::pos2(screen.left() + 8.0, screen.bottom() - 16.0 - TAB_H),
@@ -289,7 +299,7 @@ pub(super) fn show(
         ui.set_clip_rect(body);
         if st.phone_list {
             match st.phone_tab {
-                PhoneTab::Home => home(ui, p, world, st, actions),
+                PhoneTab::Home => home(ui, p, world, st, actions, images),
                 PhoneTab::Contacts => contacts(ui, p, pics, world, st, actions),
                 PhoneTab::Messages => list(ui, p, pics, world, st, actions),
                 PhoneTab::Calls => calls(ui, p, pics, world, st, actions),
@@ -325,7 +335,139 @@ pub(super) fn show(
             super::classic_pane(ui, p, icons, emoji, pics, gestures, world, st, actions, inner_h, own_name);
         }
     });
-    tab_bar(ui, p, world, st, tabs);
+    if !home_screen {
+        tab_bar(ui, p, world, st, tabs);
+    }
+}
+
+/// .29 wallpaper: a preset DREAMZ pattern drawn in the phone, or
+/// her own texture (`texture:<uuid>`, wanted through the chat's
+/// image cache like a group insignia).
+fn paint_wallpaper(painter: &egui::Painter, p: &Palette, rect: egui::Rect, st: &mut ChatUi, images: &HashMap<Uuid, egui::TextureHandle>) {
+    let clip = painter.with_clip_rect(rect);
+    if let Some(id) = st
+        .phone_wallpaper
+        .strip_prefix("texture:")
+        .and_then(|t| Uuid::parse_str(t.trim()).ok())
+    {
+        st.wanted_images.insert(id);
+        if let Some(tex) = images.get(&id) {
+            clip.image(
+                tex.id(),
+                rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                egui::Color32::WHITE, // theme-guard: content — her own wallpaper picture
+            );
+            clip.rect_filled(rect, egui::CornerRadius::same(30), p.navy.gamma_multiply(0.45)); // theme-guard: content — iPhone screen shape
+            return;
+        }
+    }
+    paint_preset(&clip, p, rect, &st.phone_wallpaper);
+}
+
+/// One preset wallpaper pattern, deterministic so it never
+/// shimmers between frames.
+fn paint_preset(painter: &egui::Painter, p: &Palette, rect: egui::Rect, preset: &str) {
+    let (base, accent) = match preset {
+        "purple" => (p.indigo, p.violet_light),
+        "diamonds" => (p.navy, p.teal),
+        "butterflies" => (p.indigo, p.rose),
+        _ => (p.navy, p.violet_light), // roses
+    };
+    painter.rect_filled(rect, egui::CornerRadius::same(30), base.gamma_multiply(0.85)); // theme-guard: content — iPhone screen shape
+    // soft diagonal bands
+    for i in 0..5 {
+        let y = rect.top() + rect.height() * (i as f32 / 5.0);
+        painter.line_segment(
+            [egui::pos2(rect.left(), y + 60.0), egui::pos2(rect.right(), y - 40.0)],
+            egui::Stroke::new(26.0, accent.gamma_multiply(0.10)),
+        );
+    }
+    // scattered motifs on a jittered grid
+    let cols = 4;
+    let rows = 7;
+    for i in 0..cols * rows {
+        let h = (i as u32).wrapping_mul(2654435761);
+        let jx = ((h >> 8) % 40) as f32 / 40.0 - 0.5;
+        let jy = ((h >> 16) % 40) as f32 / 40.0 - 0.5;
+        let c = egui::pos2(
+            rect.left() + rect.width() * ((i % cols) as f32 + 0.5 + jx * 0.7) / cols as f32,
+            rect.top() + rect.height() * ((i / cols) as f32 + 0.5 + jy * 0.7) / rows as f32,
+        );
+        let r = 9.0 + (h % 7) as f32;
+        match preset {
+            "diamonds" => {
+                let pts = vec![
+                    c + egui::vec2(0.0, -r),
+                    c + egui::vec2(r * 0.7, 0.0),
+                    c + egui::vec2(0.0, r),
+                    c + egui::vec2(-r * 0.7, 0.0),
+                ];
+                painter.add(egui::Shape::convex_polygon(
+                    pts,
+                    accent.gamma_multiply(0.35),
+                    egui::Stroke::new(1.0, p.ink.gamma_multiply(0.5)),
+                ));
+            }
+            "butterflies" => {
+                for side in [-1.0f32, 1.0] {
+                    painter.circle_filled(c + egui::vec2(side * r * 0.55, -r * 0.3), r * 0.55, accent.gamma_multiply(0.40));
+                    painter.circle_filled(
+                        c + egui::vec2(side * r * 0.45, r * 0.35),
+                        r * 0.42,
+                        p.violet_light.gamma_multiply(0.40),
+                    );
+                }
+                painter.line_segment(
+                    [c + egui::vec2(0.0, -r * 0.7), c + egui::vec2(0.0, r * 0.7)],
+                    egui::Stroke::new(2.0, p.ink.gamma_multiply(0.6)),
+                );
+            }
+            "purple" => {
+                // sparkle star
+                for (dx, dy) in [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
+                    painter.line_segment(
+                        [c, c + egui::vec2(dx * r, dy * r)],
+                        egui::Stroke::new(1.6, accent.gamma_multiply(0.65)),
+                    );
+                }
+                painter.circle_filled(c, 2.2, p.ink.gamma_multiply(0.8));
+            }
+            _ => {
+                // a blue rose: layered petals
+                for k in 0..5 {
+                    let a = k as f32 * std::f32::consts::TAU / 5.0;
+                    painter.circle_filled(
+                        c + egui::vec2(a.cos() * r * 0.45, a.sin() * r * 0.45),
+                        r * 0.52,
+                        accent.gamma_multiply(0.38),
+                    );
+                }
+                painter.circle_filled(c, r * 0.34, p.teal.gamma_multiply(0.55));
+            }
+        }
+    }
+    // readability veil over the pattern
+    painter.rect_filled(rect, egui::CornerRadius::same(30), p.navy.gamma_multiply(0.35)); // theme-guard: content — iPhone screen shape
+}
+
+/// .29 long-press pin/unpin on a pinned bubble or a Messages row
+/// (right-click opens the same menu): held about half a second.
+fn long_press_pin(ui: &egui::Ui, st: &mut ChatUi, resp: &egui::Response, id: Uuid, actions: &mut Vec<ConvAction>) {
+    let now = ui.input(|i| i.time);
+    if resp.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down()) {
+        match st.pin_press {
+            Some((held, since, fired)) if held == id => {
+                if !fired && now - since > 0.55 {
+                    st.pin_press = Some((id, since, true));
+                    actions.push(ConvAction::TogglePin(id));
+                }
+            }
+            _ => st.pin_press = Some((id, now, false)),
+        }
+    } else if matches!(st.pin_press, Some((held, _, _)) if held == id) {
+        st.pin_press = None;
+    }
 }
 
 /// The iPhone bottom tab bar: Contacts, Messages, Calls, always in
@@ -400,89 +542,402 @@ fn open_thread(st: &mut ChatUi, actions: &mut Vec<ConvAction>, id: Uuid) {
     actions.push(ConvAction::OpenIm(id));
 }
 
-/// The Home screen: iPhone-style apps -- Contacts, Messages and
-/// Calls beside Map, Marketplace and Browser. The three viewer
-/// apps open their own small screens in the phone first (where
-/// she is, a search, an address), then hand off clearly to the
-/// viewer's Map / Marketplace / Browser window, which is where
-/// those pages can actually run; the phone stays open behind.
-fn home(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ChatUi, actions: &mut Vec<ConvAction>) {
+/// What tapping a home-screen app does.
+#[derive(Clone, Copy)]
+enum Tap {
+    Tab(PhoneTab),
+    App(PhoneApp),
+}
+
+/// One home-screen app: icon, label key, tile colour, badge, tap.
+struct HomeApp {
+    icon: &'static str,
+    label: &'static str,
+    color: egui::Color32,
+    badge: usize,
+    tap: Tap,
+}
+
+/// The Home screen (.29, Kela: "like an actual iPhone"): wallpaper,
+/// a 4-wide app grid over two swipeable pages, page dots, and a
+/// dock (Phone, Messages, Browser, Marketplace). Screens that can
+/// live in the phone do (Calendar, Clock, Wallet, Notes, Health,
+/// FaceTime, Wallpaper); the rest hand off clearly to the
+/// viewer's own window, the phone staying open behind it.
+fn home(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    world: &mut World,
+    st: &mut ChatUi,
+    actions: &mut Vec<ConvAction>,
+    images: &HashMap<Uuid, egui::TextureHandle>,
+) {
     if let Some(app) = st.phone_app {
-        app_screen(ui, p, world, st, actions, app);
+        app_screen(ui, p, world, st, actions, app, images);
         return;
     }
-    ui.label(
-        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-home"))
-            .size(26.0)
-            .strong()
-            .color(p.ink),
-    );
-    ui.add_space(10.0);
-    let apps: [(&str, &str, PhoneTab, Option<PhoneApp>); 6] = [
-        ("users", "common-contacts", PhoneTab::Contacts, None),
-        ("message-circle-filled", "ui-chat-phone-messages", PhoneTab::Messages, None),
-        ("phone-filled", "ui-chat-phone-calls", PhoneTab::Calls, None),
-        ("map-pin", "ui-chat-phone-map", PhoneTab::Home, Some(PhoneApp::Map)),
-        (
-            "shopping-cart",
-            "ui-chat-phone-marketplace",
-            PhoneTab::Home,
-            Some(PhoneApp::Marketplace),
-        ),
-        ("globe", "ui-chat-phone-browser", PhoneTab::Home, Some(PhoneApp::Browser)),
+    let unread: usize = world.social.ims.iter().map(|s| s.unread).sum::<usize>() + world.chat_badge;
+    let ringing = usize::from(!world.calls.invites.is_empty() || world.calls.active.is_some());
+    let mail = world.notifications.groups_unread();
+    let pages: [Vec<HomeApp>; 2] = [
+        vec![
+            HomeApp {
+                icon: "message-circle-filled",
+                label: "ui-chat-phone-messages",
+                color: p.success,
+                badge: unread,
+                tap: Tap::Tab(PhoneTab::Messages),
+            },
+            HomeApp {
+                icon: "phone-filled",
+                label: "ui-chat-phone-calls",
+                color: p.success,
+                badge: ringing,
+                tap: Tap::Tab(PhoneTab::Calls),
+            },
+            HomeApp {
+                icon: "video",
+                label: "ui-chat-phone-facetime",
+                color: p.teal,
+                badge: 0,
+                tap: Tap::App(PhoneApp::FaceTime),
+            },
+            HomeApp {
+                icon: "calendar-filled",
+                label: "ui-chat-phone-calendar",
+                color: p.rose,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Calendar),
+            },
+            HomeApp {
+                icon: "photo",
+                label: "ui-chat-phone-photos",
+                color: p.amber,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Photos),
+            },
+            HomeApp {
+                icon: "camera-filled",
+                label: "ui-chat-phone-camera",
+                color: p.muted,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Camera),
+            },
+            HomeApp {
+                icon: "clock-filled",
+                label: "ui-chat-phone-clock",
+                color: p.navy,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Clock),
+            },
+            HomeApp {
+                icon: "wallet",
+                label: "ui-chat-phone-wallet",
+                color: p.indigo,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Wallet),
+            },
+            HomeApp {
+                icon: "map-pin",
+                label: "ui-chat-phone-map",
+                color: p.teal,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Map),
+            },
+            HomeApp {
+                icon: "heart",
+                label: "ui-chat-phone-health",
+                color: p.rose,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Health),
+            },
+            HomeApp {
+                icon: "notes",
+                label: "ui-chat-phone-notes",
+                color: p.amber,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Notes),
+            },
+            HomeApp {
+                icon: "mail",
+                label: "ui-chat-phone-mail",
+                color: p.violet,
+                badge: mail,
+                tap: Tap::App(PhoneApp::Mail),
+            },
+        ],
+        vec![
+            HomeApp {
+                icon: "shopping-cart",
+                label: "ui-chat-phone-marketplace",
+                color: p.violet,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Marketplace),
+            },
+            HomeApp {
+                icon: "globe",
+                label: "ui-chat-phone-browser",
+                color: p.teal,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Browser),
+            },
+            HomeApp {
+                icon: "shirt",
+                label: "ui-chat-phone-closet",
+                color: p.rose,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Closet),
+            },
+            HomeApp {
+                icon: "backpack",
+                label: "ui-chat-phone-inventory",
+                color: p.indigo,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Inventory),
+            },
+            HomeApp {
+                icon: "radar",
+                label: "ui-chat-phone-radar",
+                color: p.success,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Radar),
+            },
+            HomeApp {
+                icon: "users",
+                label: "common-contacts",
+                color: p.muted,
+                badge: 0,
+                tap: Tap::Tab(PhoneTab::Contacts),
+            },
+            HomeApp {
+                icon: "settings-filled",
+                label: "ui-chat-phone-settings",
+                color: p.muted,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Settings),
+            },
+            HomeApp {
+                icon: "flower-filled",
+                label: "ui-chat-phone-wallpaper",
+                color: p.violet,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Wallpaper),
+            },
+        ],
     ];
-    let cell_w = (ui.available_width() / 3.0).max(64.0);
-    for row in apps.chunks(3) {
-        ui.horizontal(|ui| {
-            for (icon, label, tab, app) in row {
-                let (cell, resp) = ui.allocate_exact_size(egui::vec2(cell_w, 92.0), egui::Sense::click());
-                let tile = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 30.0), egui::Vec2::splat(56.0));
-                let fill = if resp.hovered() {
-                    p.violet.gamma_multiply(0.55)
-                } else {
-                    p.violet.gamma_multiply(0.35)
-                };
-                ui.painter().rect_filled(tile, egui::CornerRadius::same(16), fill); // theme-guard: content — iPhone app tile
-                ui.painter().rect_stroke(
-                    tile,
-                    egui::CornerRadius::same(16), // theme-guard: content — iPhone app tile
-                    egui::Stroke::new(1.0, p.violet_light.gamma_multiply(0.6)),
-                    egui::StrokeKind::Inside,
-                );
-                super::thread::paint_icon(ui.painter(), icon, tile.shrink(14.0), p.ink);
-                ui.painter().text(
-                    egui::pos2(cell.center().x, cell.top() + 72.0),
-                    egui::Align2::CENTER_CENTER,
-                    aurora_i18n::text(label),
-                    egui::FontId::proportional(12.0),
-                    p.ink,
-                );
-                if resp.clicked() {
-                    match app {
-                        Some(app) => st.phone_app = Some(*app),
-                        None => {
-                            st.phone_tab = *tab;
-                            st.phone_list = true;
-                            st.phone_contacts = *tab == PhoneTab::Contacts;
-                            st.contacts = false;
-                        }
-                    }
-                }
+    let dock = [
+        HomeApp {
+            icon: "phone-filled",
+            label: "ui-chat-phone-calls",
+            color: p.success,
+            badge: ringing,
+            tap: Tap::Tab(PhoneTab::Calls),
+        },
+        HomeApp {
+            icon: "message-circle-filled",
+            label: "ui-chat-phone-messages",
+            color: p.success,
+            badge: unread,
+            tap: Tap::Tab(PhoneTab::Messages),
+        },
+        HomeApp {
+            icon: "globe",
+            label: "ui-chat-phone-browser",
+            color: p.teal,
+            badge: 0,
+            tap: Tap::App(PhoneApp::Browser),
+        },
+        HomeApp {
+            icon: "shopping-cart",
+            label: "ui-chat-phone-marketplace",
+            color: p.violet,
+            badge: 0,
+            tap: Tap::App(PhoneApp::Marketplace),
+        },
+    ];
+    st.phone_home_page = st.phone_home_page.min(1);
+    let area = ui.available_rect_before_wrap();
+    // swipe left/right anywhere on the wallpaper changes page
+    let swipe = ui.interact(area, egui::Id::unique("phone_home_swipe"), egui::Sense::drag());
+    if swipe.drag_stopped() {
+        let dx = swipe.drag_delta().x;
+        if dx < -40.0 {
+            st.phone_home_page = 1;
+        } else if dx > 40.0 {
+            st.phone_home_page = 0;
+        }
+    }
+    let mut tapped: Option<Tap> = None;
+    let cell_w = (area.width() / 4.0).max(56.0);
+    let grid_top = area.top() + 14.0;
+    for (i, app) in pages[st.phone_home_page].iter().enumerate() {
+        let cell = egui::Rect::from_min_size(
+            egui::pos2(area.left() + cell_w * (i % 4) as f32, grid_top + 92.0 * (i / 4) as f32),
+            egui::vec2(cell_w, 92.0),
+        );
+        if app_tile(ui, p, cell, app) {
+            tapped = Some(app.tap);
+        }
+    }
+    // page dots
+    let dots_y = area.bottom() - 104.0;
+    for page in 0..2 {
+        let c = egui::pos2(area.center().x + (page as f32 - 0.5) * 18.0, dots_y);
+        let resp = ui.interact(
+            egui::Rect::from_center_size(c, egui::Vec2::splat(16.0)),
+            egui::Id::unique(("phone_home_dot", page)),
+            egui::Sense::click(),
+        );
+        ui.painter().circle_filled(
+            c,
+            if st.phone_home_page == page { 4.0 } else { 3.0 },
+            if st.phone_home_page == page { p.ink } else { p.muted },
+        );
+        if resp.clicked() {
+            st.phone_home_page = page;
+        }
+    }
+    // the dock: a frosted bar with the four everyday apps
+    let dock_rect = egui::Rect::from_min_max(
+        egui::pos2(area.left() + 4.0, area.bottom() - 92.0),
+        egui::pos2(area.right() - 4.0, area.bottom() - 6.0),
+    );
+    ui.painter()
+        .rect_filled(dock_rect, egui::CornerRadius::same(24), p.panel.gamma_multiply(0.55)); // theme-guard: content — iPhone dock
+    for (i, app) in dock.iter().enumerate() {
+        let cell = egui::Rect::from_min_size(
+            egui::pos2(dock_rect.left() + cell_w * i as f32, dock_rect.top() + 4.0),
+            egui::vec2(cell_w, 80.0),
+        );
+        if app_tile(ui, p, cell, app) {
+            tapped = Some(app.tap);
+        }
+    }
+    if let Some(tap) = tapped {
+        match tap {
+            Tap::App(app) => st.phone_app = Some(app),
+            Tap::Tab(tab) => {
+                st.phone_tab = tab;
+                st.phone_list = true;
+                st.phone_contacts = tab == PhoneTab::Contacts;
+                st.contacts = false;
             }
-        });
-        ui.add_space(6.0);
+        }
     }
 }
 
-/// One app's screen inside the phone, with its hand-off button.
-fn app_screen(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ChatUi, actions: &mut Vec<ConvAction>, app: PhoneApp) {
+/// One iPhone-style app tile: rounded square icon, label under,
+/// red-style badge (DREAMZ violet) at its corner. True when tapped.
+fn app_tile(ui: &mut egui::Ui, p: &Palette, cell: egui::Rect, app: &HomeApp) -> bool {
+    let resp = ui.interact(
+        cell,
+        egui::Id::unique(("phone_app_tile", app.label, cell.min.x as i32, cell.min.y as i32)),
+        egui::Sense::click(),
+    );
+    let tile = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 30.0), egui::Vec2::splat(56.0));
+    let fill = if resp.hovered() || resp.is_pointer_button_down_on() {
+        app.color.gamma_multiply(0.75)
+    } else {
+        app.color.gamma_multiply(0.55)
+    };
+    ui.painter().rect_filled(tile, egui::CornerRadius::same(15), fill); // theme-guard: content — iPhone app tile
+    ui.painter().rect_stroke(
+        tile,
+        egui::CornerRadius::same(15), // theme-guard: content — iPhone app tile
+        egui::Stroke::new(1.0, p.ink.gamma_multiply(0.35)),
+        egui::StrokeKind::Inside,
+    );
+    super::thread::paint_icon(ui.painter(), app.icon, tile.shrink(14.0), p.ink);
+    ui.painter().text(
+        egui::pos2(cell.center().x, cell.top() + 72.0),
+        egui::Align2::CENTER_CENTER,
+        aurora_i18n::text(app.label),
+        egui::FontId::proportional(11.5),
+        p.ink,
+    );
+    if app.badge > 0 {
+        let at = egui::pos2(tile.right() - 2.0, tile.top() + 2.0);
+        ui.painter().circle_filled(at, 10.0, p.danger);
+        ui.painter().text(
+            at,
+            egui::Align2::CENTER_CENTER,
+            app.badge.min(99).to_string(),
+            egui::FontId::proportional(10.5),
+            p.on_accent,
+        );
+    }
+    resp.clicked()
+}
+
+/// L$ with thousands separators, as the balance shows it.
+fn lindens(amount: i32) -> String {
+    let sign = if amount < 0 { "-" } else { "" };
+    let digits = amount.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    format!("{sign}L$ {out}")
+}
+
+/// The places visited this session, newest first, for Maps and
+/// Calendar: tapping one teleports back to it.
+fn history_rows(ui: &mut egui::Ui, p: &Palette, world: &World, actions: &mut Vec<ConvAction>) {
+    let session = world.tp_history.session();
+    if session.items.is_empty() {
+        ui.label(
+            egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-no-history"))
+                .size(13.0)
+                .color(p.muted),
+        );
+        return;
+    }
+    for (i, entry) in session.items.iter().enumerate().rev().take(20) {
+        let (_, month, day, ..) = crate::ui::land::slt_parts(entry.at);
+        let label = format!("{}  ·  {month}/{day}", entry.title());
+        if ui.add_sized([ui.available_width(), 34.0], egui::Button::new(label)).clicked() {
+            actions.push(ConvAction::PhoneTeleportHistory(i));
+        }
+        ui.add_space(4.0);
+    }
+}
+
+/// One app's screen inside the phone.
+#[allow(clippy::too_many_arguments)]
+fn app_screen(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    world: &mut World,
+    st: &mut ChatUi,
+    actions: &mut Vec<ConvAction>,
+    app: PhoneApp,
+    images: &HashMap<Uuid, egui::TextureHandle>,
+) {
     let (title, icon) = match app {
         PhoneApp::Map => (aurora_i18n::tr!("ui-chat-phone-map"), "map-pin"),
         PhoneApp::Marketplace => (aurora_i18n::tr!("ui-chat-phone-marketplace"), "shopping-cart"),
         PhoneApp::Browser => (aurora_i18n::tr!("ui-chat-phone-browser"), "globe"),
+        PhoneApp::FaceTime => (aurora_i18n::tr!("ui-chat-phone-facetime"), "video"),
+        PhoneApp::Calendar => (aurora_i18n::tr!("ui-chat-phone-calendar"), "calendar-filled"),
+        PhoneApp::Photos => (aurora_i18n::tr!("ui-chat-phone-photos"), "photo"),
+        PhoneApp::Camera => (aurora_i18n::tr!("ui-chat-phone-camera"), "camera-filled"),
+        PhoneApp::Clock => (aurora_i18n::tr!("ui-chat-phone-clock"), "clock-filled"),
+        PhoneApp::Wallet => (aurora_i18n::tr!("ui-chat-phone-wallet"), "wallet"),
+        PhoneApp::Health => (aurora_i18n::tr!("ui-chat-phone-health"), "heart"),
+        PhoneApp::Notes => (aurora_i18n::tr!("ui-chat-phone-notes"), "notes"),
+        PhoneApp::Settings => (aurora_i18n::tr!("ui-chat-phone-settings"), "settings-filled"),
+        PhoneApp::Mail => (aurora_i18n::tr!("ui-chat-phone-mail"), "mail"),
+        PhoneApp::Closet => (aurora_i18n::tr!("ui-chat-phone-closet"), "shirt"),
+        PhoneApp::Inventory => (aurora_i18n::tr!("ui-chat-phone-inventory"), "backpack"),
+        PhoneApp::Radar => (aurora_i18n::tr!("ui-chat-phone-radar"), "radar"),
+        PhoneApp::Wallpaper => (aurora_i18n::tr!("ui-chat-phone-wallpaper"), "flower-filled"),
     };
     if ui.button(format!("< {}", aurora_i18n::tr!("ui-chat-phone-home"))).clicked() {
         st.phone_app = None;
+        st.phone_note_open = None;
         return;
     }
     ui.add_space(8.0);
@@ -494,67 +949,572 @@ fn app_screen(ui: &mut egui::Ui, p: &Palette, world: &mut World, st: &mut ChatUi
         ui.label(egui::RichText::new(title).size(24.0).strong().color(p.ink));
     });
     ui.add_space(10.0);
-    match app {
-        PhoneApp::Map => {
-            let region = world.region_name();
-            let pos = world.agent.position;
-            ui.label(
-                egui::RichText::new(if region.is_empty() {
-                    "—".to_owned()
-                } else {
-                    format!("{region}  ({:.0}, {:.0}, {:.0})", pos.x, pos.y, pos.z)
-                })
-                .size(15.0)
-                .color(p.ink),
-            );
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new("Opens the viewer's Map window; your phone stays open.")
-                    .size(12.5)
-                    .color(p.muted),
-            );
-            ui.add_space(10.0);
-            if ui.button(aurora_i18n::tr!("ui-chat-phone-map")).clicked() {
-                actions.push(ConvAction::PhoneApp(PhoneApp::Map, None));
+    let height = ui.available_height();
+    egui::ScrollArea::vertical()
+        .id_salt(("phone_app", title.to_string()))
+        .max_height(height)
+        .animated(false)
+        .show(ui, |ui| match app {
+            PhoneApp::Map => {
+                let region = world.region_name();
+                let pos = world.agent.position;
+                ui.label(
+                    egui::RichText::new(if region.is_empty() {
+                        "—".to_owned()
+                    } else {
+                        format!("{region}  ({:.0}, {:.0}, {:.0})", pos.x, pos.y, pos.z)
+                    })
+                    .size(15.0)
+                    .color(p.ink),
+                );
+                ui.add_space(8.0);
+                if ui.button(aurora_i18n::tr!("ui-chat-phone-open-map")).clicked() {
+                    actions.push(ConvAction::PhoneApp(PhoneApp::Map, None));
+                }
+                ui.add_space(6.0);
+                if ui.button(aurora_i18n::tr!("ui-chat-phone-places")).clicked() {
+                    actions.push(ConvAction::PhoneApp(PhoneApp::Map, Some("places".to_owned())));
+                }
+                ui.add_space(12.0);
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-history"))
+                        .size(14.0)
+                        .strong()
+                        .color(p.ink),
+                );
+                ui.add_space(6.0);
+                history_rows(ui, p, world, actions);
             }
-        }
-        PhoneApp::Marketplace => {
-            ui.add(
-                egui::TextEdit::singleline(&mut st.phone_market_text)
-                    .hint_text(aurora_i18n::tr!("common-search"))
-                    .desired_width(f32::INFINITY),
-            );
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new("Opens Second Life Marketplace in the viewer's Marketplace window, signed in; your phone stays open.")
-                    .size(12.5)
-                    .color(p.muted),
-            );
-            ui.add_space(10.0);
-            if ui.button(aurora_i18n::tr!("ui-chat-phone-marketplace")).clicked() {
-                let q = st.phone_market_text.trim().to_owned();
-                actions.push(ConvAction::PhoneApp(PhoneApp::Marketplace, (!q.is_empty()).then_some(q)));
+            PhoneApp::Marketplace => {
+                ui.add(
+                    egui::TextEdit::singleline(&mut st.phone_market_text)
+                        .hint_text(aurora_i18n::tr!("common-search"))
+                        .desired_width(f32::INFINITY),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-marketplace-note"))
+                        .size(12.5)
+                        .color(p.muted),
+                );
+                ui.add_space(10.0);
+                if ui.button(aurora_i18n::tr!("ui-chat-phone-marketplace")).clicked() {
+                    let q = st.phone_market_text.trim().to_owned();
+                    actions.push(ConvAction::PhoneApp(PhoneApp::Marketplace, (!q.is_empty()).then_some(q)));
+                }
             }
-        }
-        PhoneApp::Browser => {
-            ui.add(
-                egui::TextEdit::singleline(&mut st.phone_browser_text)
-                    .hint_text("secondlife.com")
-                    .desired_width(f32::INFINITY),
-            );
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new("Opens in the viewer's Browser window; your phone stays open.")
-                    .size(12.5)
-                    .color(p.muted),
-            );
-            ui.add_space(10.0);
-            if ui.button(aurora_i18n::tr!("ui-chat-phone-browser")).clicked() {
-                let q = st.phone_browser_text.trim().to_owned();
-                actions.push(ConvAction::PhoneApp(PhoneApp::Browser, (!q.is_empty()).then_some(q)));
+            PhoneApp::Browser => {
+                ui.add(
+                    egui::TextEdit::singleline(&mut st.phone_browser_text)
+                        .hint_text("secondlife.com")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-browser-note"))
+                        .size(12.5)
+                        .color(p.muted),
+                );
+                ui.add_space(10.0);
+                if ui.button(aurora_i18n::tr!("ui-chat-phone-browser")).clicked() {
+                    let q = st.phone_browser_text.trim().to_owned();
+                    actions.push(ConvAction::PhoneApp(PhoneApp::Browser, (!q.is_empty()).then_some(q)));
+                }
             }
-        }
+            PhoneApp::FaceTime => {
+                // honest: Second Life has no video calls; this is
+                // the selfie camera plus voice calling
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-facetime-note"))
+                        .size(13.5)
+                        .color(p.muted),
+                );
+                ui.add_space(12.0);
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-selfie")),
+                    )
+                    .clicked()
+                {
+                    actions.push(ConvAction::PhoneApp(PhoneApp::FaceTime, None));
+                }
+                ui.add_space(8.0);
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-call")),
+                    )
+                    .clicked()
+                {
+                    st.phone_app = None;
+                    st.phone_tab = PhoneTab::Contacts;
+                    st.phone_list = true;
+                    st.phone_contacts = true;
+                }
+            }
+            PhoneApp::Calendar => {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                let (year, month, day, wday, ..) = crate::ui::land::slt_parts(now);
+                ui.label(
+                    egui::RichText::new(format!("{} {year}", crate::ui::land::months()[month - 1]))
+                        .size(17.0)
+                        .strong()
+                        .color(p.ink),
+                );
+                ui.add_space(6.0);
+                let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+                let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+                let first_wday = (wday + 7 - ((day - 1) % 7) as usize) % 7;
+                let cell = (ui.available_width() / 7.0).max(30.0);
+                for (i, name) in crate::ui::land::weekdays().iter().enumerate() {
+                    let _ = i;
+                    let _ = name;
+                }
+                let mut d = 1i64;
+                for row in 0..6 {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        for col in 0..7 {
+                            let (rect, _) = ui.allocate_exact_size(egui::vec2(cell, 34.0), egui::Sense::hover());
+                            if row * 7 + col >= first_wday && d <= days {
+                                if d == day {
+                                    ui.painter().circle_filled(rect.center(), 14.0, p.violet);
+                                }
+                                ui.painter().text(
+                                    rect.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    d.to_string(),
+                                    egui::FontId::proportional(13.5),
+                                    if d == day { p.on_accent } else { p.ink },
+                                );
+                                d += 1;
+                            }
+                        }
+                    });
+                    if d > days {
+                        break;
+                    }
+                }
+                ui.add_space(12.0);
+                if ui.button(aurora_i18n::tr!("ui-chat-phone-events")).clicked() {
+                    actions.push(ConvAction::PhoneApp(PhoneApp::Calendar, None));
+                }
+                ui.add_space(12.0);
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-history"))
+                        .size(14.0)
+                        .strong()
+                        .color(p.ink),
+                );
+                ui.add_space(6.0);
+                history_rows(ui, p, world, actions);
+            }
+            PhoneApp::Photos | PhoneApp::Camera => {
+                ui.label(
+                    egui::RichText::new(if app == PhoneApp::Photos {
+                        aurora_i18n::tr!("ui-chat-phone-photos-note")
+                    } else {
+                        aurora_i18n::tr!("ui-chat-phone-camera-note")
+                    })
+                    .size(13.5)
+                    .color(p.muted),
+                );
+                ui.add_space(12.0);
+                if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(title)).clicked() {
+                    actions.push(ConvAction::PhoneApp(app, None));
+                }
+            }
+            PhoneApp::Clock => {
+                let [slt, central, eastern] = crate::ui::bars::clock::tip_values(crate::settings::SystemIsland::default());
+                for (label, value) in [
+                    (aurora_i18n::tr!("ui-bars-tip-slt"), slt),
+                    (aurora_i18n::tr!("ui-bars-clock-central"), central),
+                    (aurora_i18n::tr!("ui-bars-clock-eastern"), eastern),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(label).size(15.0).color(p.muted));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(value).size(20.0).strong().color(p.ink));
+                        });
+                    });
+                    ui.add_space(10.0);
+                }
+            }
+            PhoneApp::Wallet => {
+                // the black tap-to-pay card, balance only here:
+                // paying always asks first, never by itself
+                let (card, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 120.0), egui::Sense::hover());
+                ui.painter().rect_filled(card, egui::CornerRadius::same(18), p.navy); // theme-guard: content — wallet card
+                ui.painter().rect_stroke(
+                    card,
+                    egui::CornerRadius::same(18),
+                    egui::Stroke::new(1.0, p.violet_light.gamma_multiply(0.6)),
+                    egui::StrokeKind::Inside,
+                ); // theme-guard: content — wallet card
+                super::thread::paint_icon(
+                    ui.painter(),
+                    "diamond-filled",
+                    egui::Rect::from_min_size(card.min + egui::vec2(16.0, 14.0), egui::Vec2::splat(26.0)),
+                    p.violet_light,
+                );
+                ui.painter().text(
+                    card.min + egui::vec2(50.0, 27.0),
+                    egui::Align2::LEFT_CENTER,
+                    aurora_i18n::tr!("ui-chat-dreamz-pay"),
+                    egui::FontId::proportional(16.0),
+                    p.ink,
+                );
+                ui.painter().text(
+                    card.min + egui::vec2(16.0, 62.0),
+                    egui::Align2::LEFT_CENTER,
+                    aurora_i18n::tr!("ui-chat-phone-balance"),
+                    egui::FontId::proportional(12.5),
+                    p.muted,
+                );
+                ui.painter().text(
+                    card.min + egui::vec2(16.0, 92.0),
+                    egui::Align2::LEFT_CENTER,
+                    world.balance.map(lindens).unwrap_or_else(|| "—".to_owned()),
+                    egui::FontId::proportional(28.0),
+                    p.ink,
+                );
+                ui.add_space(12.0);
+                // Send / Request start by choosing the person;
+                // the $ button in their conversation does the rest
+                ui.horizontal(|ui| {
+                    let half = (ui.available_width() - 8.0) / 2.0;
+                    if ui
+                        .add_sized([half, 42.0], egui::Button::new(aurora_i18n::tr!("ui-chat-money-send")))
+                        .clicked()
+                    {
+                        st.phone_app = None;
+                        st.phone_tab = PhoneTab::Contacts;
+                        st.phone_list = true;
+                        st.phone_contacts = true;
+                    }
+                    if ui
+                        .add_sized([half, 42.0], egui::Button::new(aurora_i18n::tr!("ui-chat-money-request")))
+                        .clicked()
+                    {
+                        st.phone_app = None;
+                        st.phone_tab = PhoneTab::Contacts;
+                        st.phone_list = true;
+                        st.phone_contacts = true;
+                        st.pay_request_mode = true;
+                    }
+                });
+                ui.add_space(8.0);
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-transactions")),
+                    )
+                    .clicked()
+                {
+                    actions.push(ConvAction::PhoneApp(PhoneApp::Wallet, None));
+                }
+                ui.add_space(12.0);
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-recent-transactions"))
+                        .size(14.0)
+                        .strong()
+                        .color(p.ink),
+                );
+                ui.add_space(6.0);
+                let recent: Vec<(bool, i32, String)> = world
+                    .payments
+                    .recent()
+                    .take(8)
+                    .map(|v| (v.sent, v.amount, world.social.display_name_of(&v.other)))
+                    .collect();
+                if recent.is_empty() {
+                    ui.label(
+                        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-no-transactions"))
+                            .size(12.5)
+                            .color(p.muted),
+                    );
+                }
+                for (sent, amount, name) in recent {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(if sent {
+                                aurora_i18n::tr!("ui-chat-money-sent")
+                            } else {
+                                aurora_i18n::tr!("ui-chat-money-received")
+                            })
+                            .size(13.0)
+                            .color(p.muted),
+                        );
+                        ui.label(egui::RichText::new(name).size(13.5).color(p.ink));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                egui::RichText::new(format!("{}{}", if sent { "-" } else { "+" }, lindens(amount)))
+                                    .size(13.5)
+                                    .strong()
+                                    .color(if sent { p.ink } else { p.success }),
+                            );
+                        });
+                    });
+                    ui.add_space(6.0);
+                }
+                ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-wallet-note"))
+                        .size(12.5)
+                        .color(p.muted),
+                );
+            }
+            PhoneApp::Health => {
+                let (fps, ping, draw, memory) = st.phone_perf;
+                let rows = [
+                    (aurora_i18n::tr!("ui-chat-phone-health-fps"), format!("{fps:.0}")),
+                    (aurora_i18n::tr!("ui-chat-phone-health-ping"), format!("{ping:.0} ms")),
+                    (
+                        aurora_i18n::tr!("ui-chat-phone-health-sim"),
+                        world.sim_fps.map(|f| format!("{f:.0}")).unwrap_or_else(|| "—".to_owned()),
+                    ),
+                    (aurora_i18n::tr!("ui-chat-phone-health-draw"), format!("{draw:.0} m")),
+                    (aurora_i18n::tr!("ui-chat-phone-health-memory"), format!("{memory:.0} MB")),
+                    (aurora_i18n::tr!("ui-chat-phone-health-region"), world.region_name()),
+                ];
+                for (label, value) in rows {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(label).size(14.5).color(p.muted));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(value).size(15.5).strong().color(p.ink));
+                        });
+                    });
+                    ui.add_space(10.0);
+                }
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-health-note"))
+                        .size(12.5)
+                        .color(p.muted),
+                );
+            }
+            PhoneApp::Notes => notes_screen(ui, p, st, actions),
+            PhoneApp::Settings => {
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-open-settings")),
+                    )
+                    .clicked()
+                {
+                    actions.push(ConvAction::PhoneApp(PhoneApp::Settings, None));
+                }
+                ui.add_space(8.0);
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-wallpaper")),
+                    )
+                    .clicked()
+                {
+                    st.phone_app = Some(PhoneApp::Wallpaper);
+                }
+            }
+            PhoneApp::Mail => {
+                let unread = world.notifications.groups_unread();
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-mail-unread", count = unread.to_string()))
+                        .size(15.0)
+                        .color(p.ink),
+                );
+                ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-mail-note"))
+                        .size(12.5)
+                        .color(p.muted),
+                );
+                ui.add_space(12.0);
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-open-mail")),
+                    )
+                    .clicked()
+                {
+                    actions.push(ConvAction::PhoneApp(PhoneApp::Mail, None));
+                }
+            }
+            PhoneApp::Closet | PhoneApp::Inventory | PhoneApp::Radar => {
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-handoff-note"))
+                        .size(13.5)
+                        .color(p.muted),
+                );
+                ui.add_space(12.0);
+                if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(title)).clicked() {
+                    actions.push(ConvAction::PhoneApp(app, None));
+                }
+            }
+            PhoneApp::Wallpaper => wallpaper_screen(ui, p, st, actions, images),
+        });
+}
+
+/// Notes: her own notes on this computer, plus inventory
+/// notecards through the Inventory window.
+fn notes_screen(ui: &mut egui::Ui, p: &Palette, st: &mut ChatUi, actions: &mut Vec<ConvAction>) {
+    if let Some(open) = st.phone_note_open.filter(|i| *i < st.phone_notes.len()) {
+        let note = &mut st.phone_notes[open];
+        ui.add(
+            egui::TextEdit::singleline(&mut note.title)
+                .hint_text(aurora_i18n::tr!("ui-chat-phone-note-title"))
+                .desired_width(f32::INFINITY),
+        );
+        ui.add_space(8.0);
+        ui.add(
+            egui::TextEdit::multiline(&mut note.body)
+                .hint_text(aurora_i18n::tr!("ui-chat-phone-note-body"))
+                .desired_width(f32::INFINITY)
+                .desired_rows(10),
+        );
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            if ui.button(aurora_i18n::tr!("common-save")).clicked() {
+                st.phone_notes[open].updated = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                actions.push(ConvAction::PhoneNotes(st.phone_notes.clone()));
+                st.phone_note_open = None;
+            }
+            if ui.button(aurora_i18n::tr!("common-delete")).clicked() {
+                st.phone_notes.remove(open);
+                actions.push(ConvAction::PhoneNotes(st.phone_notes.clone()));
+                st.phone_note_open = None;
+            }
+            if ui.button(aurora_i18n::tr!("common-back")).clicked() {
+                st.phone_note_open = None;
+            }
+        });
+        return;
     }
+    if ui
+        .add_sized(
+            [ui.available_width(), 40.0],
+            egui::Button::new(aurora_i18n::tr!("ui-chat-phone-new-note")),
+        )
+        .clicked()
+    {
+        st.phone_notes.insert(0, crate::settings::DreamzPhoneNote::default());
+        st.phone_note_open = Some(0);
+    }
+    ui.add_space(10.0);
+    if st.phone_notes.is_empty() {
+        ui.label(
+            egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-no-notes"))
+                .size(13.5)
+                .color(p.muted),
+        );
+    }
+    let titles: Vec<String> = st
+        .phone_notes
+        .iter()
+        .map(|n| {
+            if n.title.trim().is_empty() {
+                n.body.lines().next().unwrap_or("").to_owned()
+            } else {
+                n.title.clone()
+            }
+        })
+        .collect();
+    for (i, title) in titles.into_iter().enumerate() {
+        let label = if title.trim().is_empty() {
+            aurora_i18n::tr!("ui-chat-phone-untitled-note").to_owned()
+        } else {
+            title
+        };
+        if ui.add_sized([ui.available_width(), 40.0], egui::Button::new(label)).clicked() {
+            st.phone_note_open = Some(i);
+        }
+        ui.add_space(6.0);
+    }
+    ui.add_space(10.0);
+    if ui.button(aurora_i18n::tr!("ui-chat-phone-notecards")).clicked() {
+        actions.push(ConvAction::PhoneApp(PhoneApp::Notes, Some("inventory".to_owned())));
+    }
+}
+
+/// Wallpaper picker: DREAMZ presets with live previews, or her
+/// own texture by UUID (a picture of herself).
+fn wallpaper_screen(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    st: &mut ChatUi,
+    actions: &mut Vec<ConvAction>,
+    images: &HashMap<Uuid, egui::TextureHandle>,
+) {
+    let presets = [
+        ("roses", "ui-chat-phone-wallpaper-roses"),
+        ("diamonds", "ui-chat-phone-wallpaper-diamonds"),
+        ("butterflies", "ui-chat-phone-wallpaper-butterflies"),
+        ("purple", "ui-chat-phone-wallpaper-purple"),
+    ];
+    let cell_w = (ui.available_width() / 2.0).max(80.0);
+    for row in presets.chunks(2) {
+        ui.horizontal(|ui| {
+            for (name, label) in row {
+                let (cell, resp) = ui.allocate_exact_size(egui::vec2(cell_w, 150.0), egui::Sense::click());
+                let preview = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 58.0), egui::vec2(64.0, 112.0));
+                paint_preset(&ui.painter().with_clip_rect(preview), p, preview, name);
+                if st.phone_wallpaper == *name {
+                    ui.painter().rect_stroke(
+                        preview.expand(2.0),
+                        egui::CornerRadius::same(10), // theme-guard: content — wallpaper preview
+                        egui::Stroke::new(2.5, p.violet_light),
+                        egui::StrokeKind::Outside,
+                    );
+                }
+                ui.painter().text(
+                    egui::pos2(cell.center().x, cell.top() + 132.0),
+                    egui::Align2::CENTER_CENTER,
+                    aurora_i18n::text(label),
+                    egui::FontId::proportional(12.5),
+                    p.ink,
+                );
+                if resp.clicked() {
+                    st.phone_wallpaper = (*name).to_owned();
+                    actions.push(ConvAction::PhoneWallpaper(st.phone_wallpaper.clone()));
+                }
+            }
+        });
+        ui.add_space(6.0);
+    }
+    ui.add_space(8.0);
+    ui.label(
+        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-wallpaper-own"))
+            .size(14.0)
+            .strong()
+            .color(p.ink),
+    );
+    ui.add_space(6.0);
+    ui.add(
+        egui::TextEdit::singleline(&mut st.phone_wallpaper_text)
+            .hint_text(aurora_i18n::tr!("ui-chat-phone-wallpaper-uuid"))
+            .desired_width(f32::INFINITY),
+    );
+    ui.add_space(6.0);
+    let valid = Uuid::parse_str(st.phone_wallpaper_text.trim()).is_ok();
+    if ui
+        .add_enabled(valid, egui::Button::new(aurora_i18n::tr!("ui-chat-phone-wallpaper-apply")))
+        .clicked()
+    {
+        st.phone_wallpaper = format!("texture:{}", st.phone_wallpaper_text.trim());
+        actions.push(ConvAction::PhoneWallpaper(st.phone_wallpaper.clone()));
+    }
+    ui.add_space(6.0);
+    ui.label(
+        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-wallpaper-note"))
+            .size(12.5)
+            .color(p.muted),
+    );
+    let _ = images;
 }
 
 /// The Contacts tab: every friend, online first, searchable; the row
@@ -685,7 +1645,7 @@ fn calls(
                 let status = presence::of(world, &conversation);
                 let pic = Some((pics.get(&conversation), name.as_str(), status));
                 let sub = aurora_i18n::tr!("ui-call-calls-you", name = name.as_str());
-                if entry(ui, p, pic, &name, &sub, 1, None) {
+                if entry(ui, p, pic, &name, &sub, 1, None).0 {
                     open_thread(st, actions, conversation);
                 }
                 ui.horizontal(|ui| {
@@ -717,7 +1677,7 @@ fn calls(
                 st.wanted_pics.insert(conversation);
                 let status = presence::of(world, &conversation);
                 let pic = Some((pics.get(&conversation), name.as_str(), status));
-                if entry(ui, p, pic, &name, &sub, 0, None) {
+                if entry(ui, p, pic, &name, &sub, 0, None).0 {
                     open_thread(st, actions, conversation);
                 }
                 if ui.button(aurora_i18n::tr!("ui-call-hang-up")).clicked() {
@@ -869,7 +1829,7 @@ fn list(
     pics: &HashMap<Uuid, egui::TextureHandle>,
     world: &mut World,
     st: &mut ChatUi,
-    _actions: &mut Vec<ConvAction>,
+    actions: &mut Vec<ConvAction>,
 ) {
     ui.horizontal(|ui| {
         ui.label(
@@ -905,37 +1865,53 @@ fn list(
         .filter(|(id, _)| !st.popped.contains(Some(*id)))
         .collect();
     st.reorder.pin_first(&st.pinned.clone());
-    // pinned people across the top, iMessage-style
-    let pinned: Vec<Uuid> = st
-        .pinned
-        .iter()
-        .copied()
-        .filter(|id| sessions.iter().any(|(other, _)| other == id))
-        .take(4)
-        .collect();
+    // .29 pinned people across the top, iMessage-style: big round
+    // bubbles, always there (even with no open conversation),
+    // unread badge on the bubble, tap opens the conversation,
+    // long-press or right-click pins/unpins. Kept in the
+    // settings, so they survive relaunch.
+    let pinned: Vec<Uuid> = st.pinned.iter().copied().take(9).collect();
     if !pinned.is_empty() && st.phone_search.trim().is_empty() {
-        ui.horizontal(|ui| {
-            for id in &pinned {
-                let name = sidebar::tab_title(world, id);
-                if sidebar::kind(world, id) == sidebar::Kind::Private {
-                    st.wanted_pics.insert(*id);
-                }
-                let (cell, resp) = ui.allocate_exact_size(egui::vec2(72.0, 84.0), egui::Sense::click());
-                let pic = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 30.0), egui::Vec2::splat(56.0));
-                super::super::widgets::avatar_disc(ui, p, pic, pics.get(id), &name, false);
-                ui.painter().text(
-                    egui::pos2(cell.center().x, cell.top() + 68.0),
-                    egui::Align2::CENTER_CENTER,
-                    name.split_whitespace().next().unwrap_or(&name),
-                    egui::FontId::proportional(11.0),
-                    p.muted,
-                );
-                if resp.clicked() {
-                    st.phone_list = false;
-                    st.select_tab(Some(*id));
-                }
-            }
-        });
+        egui::ScrollArea::horizontal()
+            .id_salt("phone_pinned")
+            .animated(false)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for id in &pinned {
+                        let name = sidebar::tab_title(world, id);
+                        if sidebar::kind(world, id) == sidebar::Kind::Private {
+                            st.wanted_pics.insert(*id);
+                        }
+                        let unread = sessions.iter().find(|(other, _)| other == id).map(|(_, u)| *u).unwrap_or(0);
+                        let (cell, resp) = ui.allocate_exact_size(egui::vec2(76.0, 92.0), egui::Sense::click());
+                        let pic = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 32.0), egui::Vec2::splat(62.0));
+                        super::super::widgets::avatar_disc(ui, p, pic, pics.get(id), &name, false);
+                        if unread > 0 && st.selected != Some(*id) {
+                            let at = egui::pos2(pic.right() - 4.0, pic.top() + 4.0);
+                            ui.painter().circle_filled(at, 11.0, p.danger);
+                            ui.painter().text(
+                                at,
+                                egui::Align2::CENTER_CENTER,
+                                unread.min(99).to_string(),
+                                egui::FontId::proportional(11.0),
+                                p.on_accent,
+                            );
+                        }
+                        ui.painter().text(
+                            egui::pos2(cell.center().x, cell.top() + 76.0),
+                            egui::Align2::CENTER_CENTER,
+                            name.split_whitespace().next().unwrap_or(&name),
+                            egui::FontId::proportional(11.5),
+                            p.ink,
+                        );
+                        super::conv_menu::attach(&resp, p, world, actions, Some(*id), st.ringtones.get(id).copied());
+                        long_press_pin(ui, st, &resp, *id, actions);
+                        if resp.clicked() {
+                            open_thread(st, actions, *id);
+                        }
+                    }
+                });
+            });
         ui.add_space(4.0);
     }
 
@@ -962,7 +1938,7 @@ fn list(
                 match row {
                     Row::Nearby => {
                         let unread = world.chat_badge;
-                        if entry(ui, p, None, aurora_i18n::tr!("common-nearby-chat"), "", unread, Some("users")) {
+                        if entry(ui, p, None, aurora_i18n::tr!("common-nearby-chat"), "", unread, Some("users")).0 {
                             st.phone_list = false;
                             st.select_tab(None);
                         }
@@ -977,7 +1953,11 @@ fn list(
                         let (preview, _) = sidebar::sub_line(p, world, id, kind, status);
                         let shown_unread = if st.selected == Some(id) { 0 } else { unread };
                         let pic = (kind == sidebar::Kind::Private).then(|| (pics.get(&id), name.as_str(), status));
-                        if entry(ui, p, pic, &name, &preview, shown_unread, None) {
+                        let (tapped, resp) = entry(ui, p, pic, &name, &preview, shown_unread, None);
+                        // right-click / long-press: pin or unpin
+                        super::conv_menu::attach(&resp, p, world, actions, Some(id), st.ringtones.get(&id).copied());
+                        long_press_pin(ui, st, &resp, id, actions);
+                        if tapped {
                             st.phone_list = false;
                             st.select_tab(Some(id));
                         }
@@ -997,7 +1977,7 @@ fn entry(
     preview: &str,
     unread: usize,
     glyph: Option<&str>,
-) -> bool {
+) -> (bool, egui::Response) {
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, ROW_H), egui::Sense::click());
     if resp.hovered() {
@@ -1063,7 +2043,7 @@ fn entry(
         rect.bottom() - 0.5,
         egui::Stroke::new(0.5, p.raised),
     );
-    resp.clicked()
+    (resp.clicked(), resp)
 }
 
 #[cfg(test)]

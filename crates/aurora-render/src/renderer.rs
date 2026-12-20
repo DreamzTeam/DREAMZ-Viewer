@@ -407,6 +407,10 @@ struct PostU {
     /// The key color of a cut-out live view (`FrameParams::cutout_key`),
     /// linear RGB.
     cutout_key: [f32; 4],
+    /// DREAMZ Real Life filter: (on, saturation, contrast, warmth).
+    dreamz_filter: [f32; 4],
+    /// (vignette, unused...)
+    dreamz_filter_b: [f32; 4],
 }
 
 /// One step of a color channel of `format`, for the noise the post pass
@@ -15999,6 +16003,8 @@ impl Backend {
             },
             photo_part: photo_part(f.photo_tile),
             cutout_key: f.cutout_key.map_or([0.0; 4], |[r, g, b]| [r, g, b, 1.0]),
+            dreamz_filter: f.dreamz_filter,
+            dreamz_filter_b: [f.dreamz_vignette, 0.0, 0.0, 0.0],
         };
         self.queue.write_buffer(&self.post_buffer, 0, bytemuck::bytes_of(&post));
         if let (true, Some(t)) = (self.contact_now, &self.targets.contact) {
