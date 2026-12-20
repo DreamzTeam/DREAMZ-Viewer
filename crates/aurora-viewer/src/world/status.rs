@@ -112,6 +112,11 @@ pub struct AutoResponse {
     pub afk_idle: bool,
     /// Minutes of inactivity before AFK idle starts (0 = use away_after).
     pub afk_idle_after_minutes: u32,
+    /// DREAMZ .25 Diamond Dream: the AFK screen effect (soft vignette,
+    /// falling diamonds/sparkles, slow movie orbit, "DREAMZ • Away"
+    /// glow) instead of the old GTA-feel idle presentation. On by
+    /// default; turning it off leaves plain away + idle poses.
+    pub diamond_dream_afk: bool,
     /// QuitAfterSecondsOfAFK in minutes, kept only so older settings
     /// files still load: DREAMZ never quits or logs anyone off for
     /// being away, whatever a saved file says (cleared on load).
@@ -149,6 +154,7 @@ impl Default for AutoResponse {
             sit_when_away: false,
             afk_idle: true,
             afk_idle_after_minutes: 3,
+            diamond_dream_afk: true,
             quit_after_away_minutes: 0,
             friends_only: false,
         }

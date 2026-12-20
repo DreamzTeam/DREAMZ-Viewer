@@ -1932,7 +1932,8 @@ notecard-demo-text =
     Accents : été, forêt. Emoji : 🐺
 notecard-demo-description = Notes et instructions pour cet élément
 notecard-demo-edit =
-    { "\u000A" }Texte ajouté pendant le test.
+    { "
+" }Texte ajouté pendant le test.
 script-save-unconfirmed = Le serveur n’a pas confirmé l’enregistrement du script.
 script-source-too-large = Le script dépasse la taille maximale de 1 Mo.
 script-save-failed = L’enregistrement a échoué. Vos modifications sont conservées ; réessayez.
@@ -2113,7 +2114,7 @@ bug-demo-actual = Un panneau reste gris. Ceci est un exemple de rapport, pas un 
 attachment-point = point d’attachement { $point }
 font-sample = 0123456789 · éèàçù · ÆŒ · « guillemets » · L$ 1 250
 number-decimal-separator = ,
-number-thousands-separator = { "\u00A0" }
+number-thousands-separator = { " " }
 profile-date = { $day }/{ $month }/{ $year }
 profile-date-hidden = { $day }/{ $month }
 date-day-month = { $day } { $month }
@@ -2128,7 +2129,8 @@ map-dir-s = S
 map-dir-sw = SO
 map-dir-w = O
 map-dir-nw = NO
-profile-birth-age = { $date }{ "\u000A(" }{ $age })
+profile-birth-age = { $date }{ "
+(" }{ $age })
 profile-age-parts = { $years } { $months }
 profile-age-total = { $age }; { $days }
 profile-age-days = { $count ->
@@ -2237,16 +2239,26 @@ keybinds-numpad-4 = . (pavé)
 keybinds-numpad-5 = / (pavé)
 ui-options-0-hide-avatar-names = 0 = masquer les noms des avatars
 ui-options-0-no-chat-bubbles-above-the-chat-bar = 0 = pas de bulles au-dessus de la barre de chat
-demo-1-violet-wolf-0-2-spam-box-0-0 = { "1 " }{ $value0 }{ " Loup Violet|0\u000A2 " }{ $value1 }{ " Boîte à spam|0\u000A0 " }{ $value2 }{ " Panneau publicitaire|\u000A0 " }{ $value3 }{ " Group:" }{ $value4 }{ "|\u000A" }
+demo-1-violet-wolf-0-2-spam-box-0-0 = { "1 " }{ $value0 }{ " Loup Violet|0
+2 " }{ $value1 }{ " Boîte à spam|0
+0 " }{ $value2 }{ " Panneau publicitaire|
+0 " }{ $value3 }{ " Group:" }{ $value4 }{ "|
+" }
 ui-land-dialogs-1-set-a-price = 1. Définissez un prix :
 build-ui-general-127-bytes-maximum = 127 octets au plus.
 ui-land-dialogs-2-sell-the-land-to = 2. Vendez le terrain à :
 ui-land-dialogs-3-sell-the-objects-with-the-land = 3. Vendre les objets avec le terrain ?
 build-ui-general-63-characters-maximum-printable-ascii-excluding = 63 caractères au plus, ASCII imprimable, sans « | ».
-demo-game-table-current-game-category-8-players-select-a = { "==== Table de jeux ====\u000A\u000ACurrent game category: \"8 Players\"\u000A\u000ASelect a game" }
+demo-game-table-current-game-category-8-players-select-a = { "==== Table de jeux ====
+
+Current game category: \"8 Players\"
+
+Select a game" }
 world-inventory-demo-a-personal-folder = A — Dossier personnel
 ui-land-dialogs-warning-all-sales-are-final = ATTENTION : Toute vente est définitive.
-ui-land-dialogs-warning-clicking-sell-to-anyone-makes-your-land-available = { "ATTENTION : en cliquant sur Vendre à n'importe qui, vous rendez votre terrain disponible à toute la communauté de Second Life, même aux personnes qui ne sont pas dans cette région.\u000A\u000ALe terrain sélectionné, de " }{ $value0 }{ " m², est mis en vente. Votre prix de vente sera de " }{ $price }{ " L$ et la vente sera disponible à " }{ $name }.
+ui-land-dialogs-warning-clicking-sell-to-anyone-makes-your-land-available = { "ATTENTION : en cliquant sur Vendre à n'importe qui, vous rendez votre terrain disponible à toute la communauté de Second Life, même aux personnes qui ne sont pas dans cette région.
+
+Le terrain sélectionné, de " }{ $value0 }{ " m², est mis en vente. Votre prix de vente sera de " }{ $price }{ " L$ et la vente sera disponible à " }{ $name }.
 build-land-lower = Abaisser
 build-ui-floaters-abandon = Abandonner
 build-ui-floaters-abandon-this-parcel-it-will-return-to-the-region = Abandonner cette parcelle ? Elle reviendra au propriétaire de la région.
@@ -2261,6 +2273,9 @@ ui-options-afk-idle = Animation d'inactivité AFK
 ui-options-afk-idle-help = Quand vous n'utilisez plus le viewer, votre avatar passe en absent et s'anime tout seul. Toute touche, clic ou mouvement vous ramène.
 ui-options-afk-idle-after = Démarrer l'inactivité AFK après
 ui-options-afk-idle-after-help = Minutes sans clavier ni souris avant le début de l'inactivité AFK.
+ui-options-diamond-dream-afk = Effet AFK Diamond Dream
+ui-options-diamond-dream-afk-help = Quand l'inactivité AFK commence, l'écran s'assombrit doucement sur les bords, des diamants tombent, la caméra tourne lentement autour de vous et un halo DREAMZ s'affiche en bas. Toute touche, clic ou mouvement ramène l'écran net aussitôt.
+dreamz-away-glow = DREAMZ • Absent
 ui-options-quit-after-away = Quitter après une absence de
 ui-options-quit-after-away-help = Quitter le viewer après cette durée en absent (0 = jamais)
 ui-options-away-never-logs-off = Être absent ne vous déconnecte jamais : DREAMZ reste connecté pendant votre absence, quelle qu'en soit la durée.
@@ -2879,8 +2894,10 @@ ui-texture-picker-no-textures-in-the-loaded-inventory = Aucune texture dans l'in
 world-tphistory-today = Aujourd'hui
 app-aurora-elsewhere = DREAMZ Ailleurs
 common-aurora-demo = DREAMZ Démo
-demo-aurora-viewer-rust-vulkan = { "DREAMZ Viewer\u000ARust · Vulkan" }
-demo-aurora-viewer-rust-metal = { "DREAMZ Viewer\u000ARust · Metal" }
+demo-aurora-viewer-rust-vulkan = { "DREAMZ Viewer
+Rust · Vulkan" }
+demo-aurora-viewer-rust-metal = { "DREAMZ Viewer
+Rust · Metal" }
 ui-login-aurora-viewer-v = DREAMZ Viewer v{ $value0 }
 cli-aurora-viewer = { "DREAMZ Viewer " }{ $version }
 cli-aurora-viewer-2 = { "DREAMZ Viewer " }{ $version }{ " - " }{ $t }
@@ -2990,7 +3007,16 @@ world-notifications-caution-denied = « { $object_name } », un objet de { $owne
 world-notifications-caution-unknown-region = (région inconnue)
 world-notifications-caution-unknown-position = (position inconnue)
 world-experiences-question-title = Expérience : { $name }
-world-experiences-question = { "« " }{ $object_name }{ " », un objet appartenant à « " }{ $owner_name }{ " », demande votre participation à l'expérience " }{ $scope }{ " :\u000A\u000A" }{ $experience }{ "\u000A\u000AUne fois l'autorisation accordée, vous ne verrez plus ce message pour cette expérience, sauf si elle est révoquée dans le profil de l'expérience.\u000A\u000ALes scripts associés à cette expérience pourront effectuer les actions suivantes dans les régions dans lesquelles l'expérience est active :\u000A• " }{ $questions }{ "\u000A\u000AAcceptez-vous ?" }
+world-experiences-question = { "« " }{ $object_name }{ " », un objet appartenant à « " }{ $owner_name }{ " », demande votre participation à l'expérience " }{ $scope }{ " :
+
+" }{ $experience }{ "
+
+Une fois l'autorisation accordée, vous ne verrez plus ce message pour cette expérience, sauf si elle est révoquée dans le profil de l'expérience.
+
+Les scripts associés à cette expérience pourront effectuer les actions suivantes dans les régions dans lesquelles l'expérience est active :
+• " }{ $questions }{ "
+
+Acceptez-vous ?" }
 world-experiences-grid-scope = à l'échelle de la grille
 world-experiences-land-scope = à l'échelle des terrains
 ui-notifications-block-experience = Bloquer l'expérience
@@ -3163,7 +3189,8 @@ ui-options-trusted-sites-built-in = Sites intégrés
 common-group-notice = Avis de groupe
 build-ui-tools-edit-axis-at-root = Axe d'édition à la racine
 ui-environment-azimuth = Azimut
-ui-inventory-properties-b-base-o-owner-g-group-e-everyone-n = { "B : base · O : propriétaire · G : groupe · E : tous · N : prochain propriétaire\u000AV : déplacer · M : modifier · C : copier · T : transférer" }
+ui-inventory-properties-b-base-o-owner-g-group-e-everyone-n = { "B : base · O : propriétaire · G : groupe · E : tous · N : prochain propriétaire
+V : déplacer · M : modifier · C : copier · T : transférer" }
 world-worldmap-sandbox = Bac à sable
 ui-worldmap-friend-altitude-unknown = Altitude inconnue. Sans réglage de Z, un second TP rejoindra l'ami après l'arrivée, dès que sa position sera connue.
 world-appearance-silver-ring = Bague argentée
@@ -3201,7 +3228,16 @@ demo-region-notecard-rules = Règles du domaine
 demo-region-notecard-welcome = Note de bienvenue
 demo-region-notecard-rules-text = Règles du domaine de démo DREAMZ : construisez proprement, gardez des scripts légers, soyez aimable avec vos voisins.
 demo-region-notecard-welcome-text = Bienvenue sur le domaine de démo DREAMZ ! La place est ouverte à tous ; les parcelles se louent à la semaine.
-demo-land-welcome-to-the-aurora-demo-estate-by-buying-land = { "Bienvenue sur le domaine DREAMZ Démo.\u000A\u000AEn achetant un terrain sur ce domaine, vous acceptez les règles suivantes :\u000A\u000A1. Les constructions restent dans le thème nordique du domaine.\u000A2. Pas de panneaux publicitaires visibles depuis les parcelles voisines.\u000A3. Les bruits de fond (radios, scripts sonores) sont limités à votre parcelle.\u000A4. Les parcelles inoccupées pendant 90 jours peuvent être reprises.\u000A\u000AMerci de garder la place d'DREAMZ accueillante pour tout le monde." }
+demo-land-welcome-to-the-aurora-demo-estate-by-buying-land = { "Bienvenue sur le domaine DREAMZ Démo.
+
+En achetant un terrain sur ce domaine, vous acceptez les règles suivantes :
+
+1. Les constructions restent dans le thème nordique du domaine.
+2. Pas de panneaux publicitaires visibles depuis les parcelles voisines.
+3. Les bruits de fond (radios, scripts sonores) sont limités à votre parcelle.
+4. Les parcelles inoccupées pendant 90 jours peuvent être reprises.
+
+Merci de garder la place d'DREAMZ accueillante pour tout le monde." }
 app-welcome-2 = { "Bienvenue, " }{ $value0 }{ " " }{ $value1 }.
 build-ui-object-bevel = Biseautage
 ui-minimap-blue = Bleu
@@ -3252,7 +3288,9 @@ ui-hud-blocked = Bloqué(e)
 build-ui-features-wood = Bois
 build-demo-sim-light-wood = Bois clair
 build-demo-sim-chair = Chaise
-ui-display-name-hello-as-in-real-life-people-need-some-time = { "Bonjour " }{ $name }{ ",\u000A\u000AComme dans la vie réelle, il faut quelque temps aux gens pour qu'ils se familiarisent avec un nouveau nom. Veuillez compter quelques jours avant la mise à jour de votre nom au niveau des objets, scripts, recherches, etc." }
+ui-display-name-hello-as-in-real-life-people-need-some-time = { "Bonjour " }{ $name }{ ",
+
+Comme dans la vie réelle, il faut quelque temps aux gens pour qu'ils se familiarisent avec un nouveau nom. Veuillez compter quelques jours avant la mise à jour de votre nom au niveau des objets, scripts, recherches, etc." }
 build-land-bump = Bosseler
 world-appearance-boots = Bottes
 ui-appearance-items-mouth = Bouche
@@ -3467,7 +3505,13 @@ ui-appearance-choose-an-outfit-manage-worn-items-or-save-your = Choisissez une t
 ui-perf-visibility-choices-and-draw-lists = Choix de ce qui est visible, listes de dessin
 ui-options-per-sound-choices = Choix par son
 ui-environment-sky = Ciel
-world-inventory-preview-sky-haze-density-cloud-coverage-cloud-scale-star-brightness = { "Ciel\u000A\u000ADensité de brume : " }{ $value0 }{ "\u000ACouverture nuageuse : " }{ $value1 }{ "\u000AÉchelle des nuages : " }{ $value2 }{ "\u000ALuminosité des étoiles : " }{ $value3 }{ "\u000ALuminosité de la lune : " }{ $value4 }
+world-inventory-preview-sky-haze-density-cloud-coverage-cloud-scale-star-brightness = { "Ciel
+
+Densité de brume : " }{ $value0 }{ "
+Couverture nuageuse : " }{ $value1 }{ "
+Échelle des nuages : " }{ $value2 }{ "
+Luminosité des étoiles : " }{ $value3 }{ "
+Luminosité de la lune : " }{ $value4 }
 world-inventory-demo-demo-sky = Ciel de démonstration
 ui-options-sky-only = Ciel seul
 ui-land-environment-sky-m = { "Ciel " }{ $sky }{ "   " }{ $alt }{ " m" }
@@ -3482,7 +3526,8 @@ ui-sound-click-button-released = Clic (bouton relâché)
 ui-profile-click-change-image = Clic : changer l'image
 ui-profile-click-change-picture = Clic : changer la photo
 ui-options-click-change-right-click-clear = Clic : changer · Clic droit : effacer
-ui-options-click-change-right-click-clear-also-used-by = { "Clic : changer · Clic droit : effacer\u000AAussi utilisé par : " }{ $value0 }
+ui-options-click-change-right-click-clear-also-used-by = { "Clic : changer · Clic droit : effacer
+Aussi utilisé par : " }{ $value0 }
 ui-worldmap-click-place-marker-double-click-teleport-wheel-zoom-drag = Clic : placer une balise · double-clic : se téléporter · molette : zoom · glisser : déplacer
 ui-chat-click-profile = Clic : profil
 ui-bars-right-click-drag-orbit-wheel-zoom = Clic droit + glisser : orbiter   ·   Molette : zoom
@@ -3899,7 +3944,9 @@ common-culling = Culling
 ui-perf-culling-and-lists = Culling et listes
 world-inventory-actions-cycle-in-the-selected-folders = Cycle dans les dossiers de la sélection.
 world-appearance-cycle-in-outfit-folders = Cycle dans les dossiers de la tenue.
-world-inventory-preview-day-cycle-this-cycle-animates-sky-and-water-settings = { "Cycle du jour\u000A\u000ACe cycle anime les paramètres du ciel et de l’eau. Utilisez « Appliquer uniquement à moi-même » pour le prévisualiser dans le monde." }
+world-inventory-preview-day-cycle-this-cycle-animates-sky-and-water-settings = { "Cycle du jour
+
+Ce cycle anime les paramètres du ciel et de l’eau. Utilisez « Appliquer uniquement à moi-même » pour le prévisualiser dans le monde." }
 common-cylinder = Cylindre
 common-deed = Céder
 build-ui-general-deed-this-object-to-group = Céder cet objet au groupe
@@ -3943,7 +3990,8 @@ build-shapes-half-cone = Demi-cône
 build-shapes-half-sphere = Demi-sphère
 ui-environment-blue-density = Densité bleu
 ui-environment-haze-density = Densité de la brume
-build-ui-features-density-in-100-kg-m-3 = { "Densité en\u000A100 kg/m^3" }
+build-ui-features-density-in-100-kg-m-3 = { "Densité en
+100 kg/m^3" }
 ui-inventory-controls-since-last-logout = Depuis la dernière déconnexion
 ui-land-covenant-last-modified = Dernière modification : { $when }
 ui-login-last-location = Dernière position
@@ -4568,7 +4616,12 @@ ui-inventory-controls-expand-displayed-folders = Développer les dossiers affich
 ui-places-expand-all-folders = Développer tous les dossiers
 demo-aurora-viewer-developer = Développeur d'DREAMZ Viewer.
 common-water = Eau
-world-inventory-preview-water-haze-density-refraction-wave-scale-normal-texture = { "Eau\u000A\u000ADensité de brume : " }{ $value0 }{ "\u000ARéfraction : " }{ $value1 }{ "\u000AÉchelle des vagues : " }{ $value2 }{ "\u000ATexture des normales : " }{ $value3 }
+world-inventory-preview-water-haze-density-refraction-wave-scale-normal-texture = { "Eau
+
+Densité de brume : " }{ $value0 }{ "
+Réfraction : " }{ $value1 }{ "
+Échelle des vagues : " }{ $value2 }{ "
+Texture des normales : " }{ $value3 }
 demo-env-turquoise-water = Eau turquoise
 ui-notifications-clear-notifications-that-are-not-awaiting-a-response = Efface les notifications sans réponse en attente
 common-clear = Effacer
@@ -5296,7 +5349,9 @@ ui-display-name-cannot-change-your-display-name-if-you-think-this = Impossible d
 session-object-actions-could-not-load-the-object-s-inventory = Impossible de charger l'inventaire de l'objet.
 world-land-could-not-load-this-estate-s-covenant = Impossible de charger le règlement de ce domaine.
 app-could-not-load-settings-from-the-database = { "Impossible de charger les paramètres de " }{ $name }{ " à partir de la base de données." }
-ui-display-name-cannot-set-this-name-because-it-contains-a-prohibited = { "Impossible de définir le nom demandé car il contient un terme interdit.\u000A\u000AVeuillez essayer avec un nom différent." }
+ui-display-name-cannot-set-this-name-because-it-contains-a-prohibited = { "Impossible de définir le nom demandé car il contient un terme interdit.
+
+Veuillez essayer avec un nom différent." }
 ui-display-name-could-not-set-your-display-name-please-try-again = Impossible de définir votre nom d'affichage. Veuillez réessayer ultérieurement.
 ui-land-options-cannot-disable-scripts-damage-is-enabled-throughout-the-region = Impossible de désactiver les scripts. Les dégâts sont autorisés dans toute la région. Pour que les armes fonctionnent, les scripts doivent être autorisés.
 ui-land-files-could-not-read-the-file = Impossible de lire le fichier.
@@ -5616,7 +5671,9 @@ ui-options-camera-after-a-teleport-in-the-region-the-camera-returns = Après une
 ui-options-camera-the-camera-follows-your-avatar-with-a-slight-lag = La caméra suit l'avatar avec un retard : plus la valeur est haute, plus elle bouge doucement et lentement (1 par défaut, 0 = aucun)
 ui-options-camera-the-camera-follows-the-object-it-is-focused-on = La caméra suit l'objet sur lequel elle est fixée quand il bouge
 app-inventory-thumbnail-invalid-capture = La capture est invalide.
-ui-land-dialogs-deeding-this-parcel-requires-the-group-to-permanently-have = La cession de cette parcelle requiert que le groupe dispose en permanence d'un crédit suffisant pour payer les frais d'occupation de terrain.{ $contribution }{ " Le prix d'achat du terrain n'est pas remboursé au propriétaire. Si une parcelle cédée est vendue, son prix de vente est redistribué à part égale entre les membres du groupe.\u000A\u000ACéder ces " }{ $value0 }{ " m² de terrain au groupe '" }{ $group }' ?
+ui-land-dialogs-deeding-this-parcel-requires-the-group-to-permanently-have = La cession de cette parcelle requiert que le groupe dispose en permanence d'un crédit suffisant pour payer les frais d'occupation de terrain.{ $contribution }{ " Le prix d'achat du terrain n'est pas remboursé au propriétaire. Si une parcelle cédée est vendue, son prix de vente est redistribué à part égale entre les membres du groupe.
+
+Céder ces " }{ $value0 }{ " m² de terrain au groupe '" }{ $group }' ?
 session-connection-to-the-region-was-lost = La connexion avec la région a été perdue.
 ui-inventory-controls-trash = La corbeille
 ui-inventory-dialogs-trash-contains-a-worn-item = La corbeille contient un élément porté.
@@ -5753,7 +5810,9 @@ interaction-the-objects-folder-is-not-available-yet = Le dossier Objets n'est pa
 world-appearance-the-current-outfit-folder-is-unavailable = Le dossier Tenue actuelle n’est pas disponible.
 world-appearance-the-outfit-folder-is-unavailable = Le dossier de tenue n’est pas disponible.
 world-inventory-actions-the-folder-is-empty = Le dossier est vide.
-ui-display-name-you-cannot-change-your-display-name-yet-see-http = { "Le délai au bout duquel vous pouvez changer de nom d'affichage n'est pas encore écoulé.\u000A\u000AVoir http://wiki.secondlife.com/wiki/Setting_your_display_name" }
+ui-display-name-you-cannot-change-your-display-name-yet-see-http = { "Le délai au bout duquel vous pouvez changer de nom d'affichage n'est pas encore écoulé.
+
+Voir http://wiki.secondlife.com/wiki/Setting_your_display_name" }
 app-inventory-thumbnail-the-file-exceeds-32-mb = Le fichier dépasse 32 Mo.
 app-inventory-thumbnail-could-not-read-the-file = Le fichier n’a pas pu être lu.
 ui-perf-the-graph-shows-fps-over-the-last-few-seconds = Le graphe montre les images/s des dernières secondes : un creux est un à-coup. Survolez-le pour lire une image.
@@ -5770,7 +5829,9 @@ ui-display-name-your-requested-display-name-contains-invalid-characters = Le nom
 ui-contacts-the-contact-s-username = Le nom d'utilisateur du contact.
 link-trust-the-site-name-contains-characters-that-may-imitate-another = Le nom du site contient des caractères qui peuvent en imiter un autre.
 ui-display-name-the-name-you-choose-for-your-avatar-is-your = Le nom que vous choisissez d'utiliser pour votre avatar est appelé le nom d'affichage. Vous pouvez le changer une fois par semaine.
-ui-display-name-the-name-is-too-long-the-maximum-length-is = { "Le nom saisi est trop long. Le nombre de caractères maximum est de " }{ $DISPLAY_NAME_MAX_LENGTH }{ ".\u000A\u000AVeuillez essayer avec un nom plus court." }
+ui-display-name-the-name-is-too-long-the-maximum-length-is = { "Le nom saisi est trop long. Le nombre de caractères maximum est de " }{ $DISPLAY_NAME_MAX_LENGTH }{ ".
+
+Veuillez essayer avec un nom plus court." }
 world-inventory-actions-sharing-is-limited-to-42-items-per-folder = Le partage est limité à 42 éléments par dossier.
 ui-options-the-first-click-goes-directly-to-the-page-when = Le premier clic va directement à la page quand l'objet l'autorise (MediaFirstClickInteract)
 app-inventory-thumbnail-the-clipboard-must-contain-an-image-uuid = Le presse-papiers doit contenir l’UUID d’une image.
@@ -5982,10 +6043,15 @@ ui-bars-block-list = Liste de blocage
 world-mutes-block-list-full-entries = Liste de blocage pleine ({ $MUTE_LIMIT }{ " entrées)." }
 build-ui-tools-local = Local
 ui-land-general-when-land-is-deeded-to-a-group-the-previous = Lorsqu'un terrain est cédé au groupe, l'ancien propriétaire fait également un don de terrain suffisant.
-ui-contacts-granting-modify-rights-lets-another-resident-change-delete-or = { "Lorsque vous accordez des droits de modification à un autre résident, vous lui permettez de changer, supprimer ou prendre n'importe lequel de vos objets dans Second Life. Réfléchissez bien avant d'accorder ces droits.\u000AVoulez-vous vraiment accorder des droits de modification à " }{ $value0 }{ " ?" }
+ui-contacts-granting-modify-rights-lets-another-resident-change-delete-or = { "Lorsque vous accordez des droits de modification à un autre résident, vous lui permettez de changer, supprimer ou prendre n'importe lequel de vos objets dans Second Life. Réfléchissez bien avant d'accorder ces droits.
+Voulez-vous vraiment accorder des droits de modification à " }{ $value0 }{ " ?" }
 demo-wolf = Loup
 demo-violet-wolf = Loup Violet
-demo-lone-wolf-weekend-builder-my-partner-secondlife-app-agent = { "Loup solitaire, bâtisseur du dimanche.\u000A\u000AMa partenaire : secondlife:///app/agent/" }{ $DEMO_NOVA }{ "/about\u000AMon site : https://example.com/loup 🐺\u000AMa maison : http://maps.secondlife.com/secondlife/DREAMZ%20D%C3%A9mo/140/120/25" }
+demo-lone-wolf-weekend-builder-my-partner-secondlife-app-agent = { "Loup solitaire, bâtisseur du dimanche.
+
+Ma partenaire : secondlife:///app/agent/" }{ $DEMO_NOVA }{ "/about
+Mon site : https://example.com/loup 🐺
+Ma maison : http://maps.secondlife.com/secondlife/DREAMZ%20D%C3%A9mo/140/120/25" }
 demo-northern-wolves = Loups du Nord
 build-ui-texture-glow = Lueur
 ui-perf-glow-anti-aliasing-taa-smaa-tone-mapping = Lueur, anticrénelage (TAA, SMAA), tonalité
@@ -6083,7 +6149,16 @@ demo-hud-masked = Masqué
 ui-bars-hidden = Masquées
 build-ui-texture-material = Matériau
 demo-material-normals-follow = Matériau : normales suivent
-world-inventory-preview-pbr-material-color-metallic-roughness-double-sided-base-color = { "Matériau PBR\u000A\u000ACouleur : " }{ $value0 }{ "\u000AMétal : " }{ $value1 }{ "\u000ARugosité : " }{ $value2 }{ "\u000ADouble face : " }{ $value3 }{ "\u000ATexture de couleur : " }{ $value4 }{ "\u000ATexture des normales : " }{ $value5 }{ "\u000ATexture métal / rugosité : " }{ $value6 }{ "\u000ATexture émissive : " }{ $value7 }
+world-inventory-preview-pbr-material-color-metallic-roughness-double-sided-base-color = { "Matériau PBR
+
+Couleur : " }{ $value0 }{ "
+Métal : " }{ $value1 }{ "
+Rugosité : " }{ $value2 }{ "
+Double face : " }{ $value3 }{ "
+Texture de couleur : " }{ $value4 }{ "
+Texture des normales : " }{ $value5 }{ "
+Texture métal / rugosité : " }{ $value6 }{ "
+Texture émissive : " }{ $value7 }
 world-inventory-demo-demo-material = Matériau de démonstration
 build-materials-material-rejected = { "Matériau refusé : " }{ $value0 }
 ui-inventory-view-materials = Matériaux
@@ -6230,11 +6305,14 @@ demo-building-class = Atelier construction du samedi
 demo-building-class-desc = Débutants bienvenus : prims, liens, textures. Rendez-vous à la Sablière à 15 h SLT.
 demo-nova-first-life = Graphiste le jour, musicienne le soir. J'habite près de la mer et je passe mes dimanches à jouer de la guitare avec des amis.
 demo-fireflies-club = Club des Lucioles
-demo-nova-about = { "Musicienne du dimanche, toujours à la scène de la Lagune le vendredi soir 🎶✨\u000AMa boutique : " }{ $slurl }{ "\u000AMes sons : [https://example.com/nova la page de sons de Nova] · www.example.org" }
+demo-nova-about = { "Musicienne du dimanche, toujours à la scène de la Lagune le vendredi soir 🎶✨
+Ma boutique : " }{ $slurl }{ "
+Mes sons : [https://example.com/nova la page de sons de Nova] · www.example.org" }
 demo-nova-notes = Rencontrée à la plage, très sympa. Lui prêter le kit de scène.
 common-my-inventory = Mon inventaire
 ui-options-my-name = Mon nom
-demo-my-demo-profile-it-can-be-edited-here-saving = { "Mon profil de démonstration.\u000AIl se modifie ici, l'enregistrement reste local." }
+demo-my-demo-profile-it-can-be-edited-here-saving = { "Mon profil de démonstration.
+Il se modifie ici, l'enregistrement reste local." }
 common-world = Monde
 ui-appearance-move-layer-up = Monter le calque
 ui-minimap-show-shout-range-100-m = Montrer la portée des cris (100 m)
@@ -6563,7 +6641,8 @@ demo-fav-cats-island = Île aux Chats
 demo-fav-prism-gallery = Galerie Prisme
 demo-fav-shadow-forest = Forêt d'Ombre
 demo-fav-orbital-station = Station Orbitale
-demo-land-aurora-viewer-s-offline-demo-parcel-visit-the-fountain = { "Parcelle de démonstration hors ligne d'DREAMZ Viewer.\u000AVisitez la fontaine, la plage et la colline." }
+demo-land-aurora-viewer-s-offline-demo-parcel-visit-the-fountain = { "Parcelle de démonstration hors ligne d'DREAMZ Viewer.
+Visitez la fontaine, la plage et la colline." }
 demo-aurora-viewer-s-offline-demo-parcel = Parcelle de démonstration hors-ligne d'DREAMZ Viewer.
 ui-parcel-icons-isolated-parcel-you-cannot-see-residents-on-other-parcels = Parcelle isolée : vous ne voyez pas les résidents des autres parcelles, ils ne vous voient pas et le chat local ne passe pas.
 ui-parcel-icons-frozen-you-cannot-move-or-interact = Gelé par un propriétaire de parcelle ou un gérant de domaine : vous ne pouvez ni bouger ni interagir avec le monde jusqu'à votre libération.
@@ -6815,7 +6894,8 @@ ui-options-system-fonts = Polices du système
 ui-options-bundled-fonts = Polices intégrées
 ui-options-dreamz-cute-fonts = Polices mignonnes DREAMZ
 ui-options-dreamz-cute-fonts-hint = Six polices uniquement dans DREAMZ — Script, Cursive, Rounded, Bubble, Bold et Handwritten — pour vos messages et tout le viewer.
-demo-place-pier-campfire-and-a-view-of-the-northern-lights = { "Ponton, feu de camp et vue sur les aurores boréales.\u000AMusique douce le soir, venez comme vous êtes !" }
+demo-place-pier-campfire-and-a-view-of-the-northern-lights = { "Ponton, feu de camp et vue sur les aurores boréales.
+Musique douce le soir, venez comme vous êtes !" }
 build-demo-sim-door-script = Porte (script)
 common-wear = Porter
 ui-inventory-context-wear-objects = Porter les objets
@@ -6838,7 +6918,9 @@ build-ui-tools-drag-the-colored-bands-to-rotate-the-object = Pour faire tourner 
 ui-land-general-you-must-approve-your-purchase-before-editing-this-land = Pour modifier ce terrain, vous devez approuver votre achat.
 ui-land-access-residents-must-have-payment-info-on-file-to-access = Pour pouvoir accéder à cette parcelle, les résidents doivent avoir enregistré des informations de paiement.
 ui-land-dialogs-the-asking-price-must-exceed-l-0-to-sell = Pour rendre l'annonce disponible à tous, le prix de vente doit être supérieur à 0 L$. Si le prix de vente est de 0 L$, vous devez choisir un acheteur spécifique.
-ui-land-dialogs-for-l-you-can-enter-this-parcel-and-stay = { "Pour " }{ $value0 }{ " L$ vous pouvez pénétrer sur ce terrain (" }{ $value1 }{ ") et y rester " }{ $value2 }{ " heures.\u000A\u000AAcheter un pass ?" }
+ui-land-dialogs-for-l-you-can-enter-this-parcel-and-stay = { "Pour " }{ $value0 }{ " L$ vous pouvez pénétrer sur ce terrain (" }{ $value1 }{ ") et y rester " }{ $value2 }{ " heures.
+
+Acheter un pass ?" }
 build-ui-tools-click-and-drag-to-stretch-the-selected-side = Pour étirer le côté sélectionné, cliquez et faites glisser.
 demo-premium = Premium
 world-profiles-lifetime-premium-plus = Premium Plus à vie
@@ -7221,7 +7303,9 @@ world-notifications-change-its-permissions = Modifier ses droits
 world-notifications-force-your-avatar-to-sit = Forcer votre avatar à s'asseoir
 world-notifications-change-your-environment-settings = Changer vos paramètres d'environnement
 world-notifications-sell-land-on-your-behalf = Vendre du terrain en votre nom
-ui-land-dialogs-return-objects-on-this-parcel-that-are-not-shared = { "Renvoyer les objets de cette parcelle qui ne sont PAS partagés avec le groupe " }{ $value0 }{ " à leur propriétaire ?\u000A\u000AObjets : " }{ $value1 }
+ui-land-dialogs-return-objects-on-this-parcel-that-are-not-shared = { "Renvoyer les objets de cette parcelle qui ne sont PAS partagés avec le groupe " }{ $value0 }{ " à leur propriétaire ?
+
+Objets : " }{ $value1 }
 ui-land-objects-return-objects-to-their-owners = Renvoyer les objets à leurs propriétaires.
 build-ui-mod-collapse = Replier
 common-landmark = Repère
@@ -7638,7 +7722,10 @@ ui-land-options-when-checked-residents-can-move-their-objects-from-other = Si la
 ui-land-options-when-checked-residents-can-run-scripts-on-your-parcel = Si la case est cochée, les résidents peuvent exécuter des scripts sur votre parcelle, y compris ceux de leurs attachements.
 ui-sound-when-the-conversation-is-not-in-the-foreground = Si la conversation n'est pas au premier plan
 build-ui-floaters-checking-hide-water-overrides-texture-bumpiness-and-shininess-choices = Si vous cochez la case « cacher l'eau », les choix de texture, d'aspérités et de brillance seront écrasés.
-build-ui-floaters-if-you-deed-this-object-the-group-will-receive = { "Si vous cédez cet objet, le groupe :\u000A* recevra les L$ versés pour l'objet ;\u000A* pourra le modifier et le vendre.\u000ACéder l'objet ?" }
+build-ui-floaters-if-you-deed-this-object-the-group-will-receive = { "Si vous cédez cet objet, le groupe :
+* recevra les L$ versés pour l'objet ;
+* pourra le modifier et le vendre.
+Céder l'objet ?" }
 cmdline-dice-to-use-a-modifier-provide-a-valid-number-and = Si vous souhaitez utiliser un modificateur, vous devez fournir un numéro de modificateur valide et le type de modificateur. Le modificateur doit être compris entre -1000 et 1000. Les types de modificateurs valides sont "+" (bonus), "-" (pénalités), ">", "<" (succès), "r>", "r<", "r" (relancer), "!p>", "!p<", "!p" (pénétrations), "!>", "!<" and "!" (explosions). Vous ne pouvez utiliser qu'un seul type de modificateur par tirage. Exemples : "{ $command }{ " 1 20 + 5\", \"" }{ $command }{ " 5 40 > 15\", \"" }{ $command }{ " 10 25 ! 25\", \"" }{ $command }{ " 15 25 !< 10\"." }
 ui-land-media-selecting-this-option-automatically-scales-the-content-of-this = Si vous sélectionnez cette option, le contenu de cette parcelle sera automatiquement mis à l'échelle. La qualité visuelle sera peut-être amoindrie mais vous n'aurez à faire aucune autre mise à l'échelle ou alignement.
 common-report = Signaler
@@ -7701,14 +7788,34 @@ report-abuse-screenshot = Capture d'écran
 report-abuse-no-screenshot = Pas de capture d'écran
 report-abuse-refresh-screenshot = Actualiser la capture d'écran
 report-abuse-sending = Chargement du rapport d'infraction...
-report-abuse-chat-format = { "Heure : " }{ $time }{ "\u000ATexte : " }{ $text }
-report-abuse-need-category = { "Veuillez choisir une catégorie pour ce rapport d'infraction.\u000ALe choix d'une catégorie nous permet de traiter les rapports d'infraction plus rapidement." }
-report-abuse-need-abuser = { "Veuillez saisir le nom du contrevenant.\u000ALorsque nous avons le nom du contrevenant, nous sommes en mesure de traiter les rapports plus rapidement." }
-report-abuse-need-location = { "Veuillez indiquer l'endroit où l'infraction a eu lieu.\u000ALes informations précises et exactes nous permettent de traiter les rapports plus rapidement." }
-report-abuse-need-summary = { "Veuillez saisir un récapitulatif de l'infraction.\u000ALes récapitulatifs précis nous permettent de traiter les rapports plus rapidement." }
-report-abuse-need-details = { "Veuillez saisir une description détaillée de l'infraction.\u000ASoyez aussi précis que possible et essayez de fournir des noms ainsi que des détails sur l'incident que vous signalez.\u000ALes descriptions précises nous permettent de traiter les rapports plus rapidement." }
-report-abuse-copyright = { "Cher résident,\u000A\u000AIl semble que vous souhaitiez reporter une infraction à des droits de propriété intellectuelle. Pour signaler correctement cette infraction :\u000A\u000A(1) Remplissez un rapport d'infraction. Vous pouvez soumettre un rapport d'infraction si vous pensez qu'un résident exploite le système de droits de " }{ $grid }{ ", par exemple en utilisant un CopyBot ou des outils similaires pour enfreindre des droits de propriété intellectuelle. Notre équipe chargée des infractions mènera une enquête et prendra les mesures nécessaires à l'encontre du résident non respectueux des Conditions d'utilisation (http://secondlife.com/corporate/tos.php) ou des Règles communautaires (http://secondlife.com/corporate/cs.php) de " }{ $grid }{ ". Sachez toutefois que l'équipe chargée des infractions ne supprimera pas de contenu à l'intérieur de " }{ $grid }{ ".\u000A\u000A(2) Demandez à ce que du contenu à l'intérieur de " }{ $grid }{ " soit supprimé. Pour demander à ce que du contenu soit supprimé de " }{ $grid }{ ", vous devez soumettre un rapport d'infraction valide, tel que fourni dans notre Règlement contre les violations des droits d'auteur (http://secondlife.com/corporate/dmca.php).\u000A\u000ASi vous souhaitez toujours reporter cette infraction, veuillez fermer cette fenêtre et soumettre votre rapport.  Vous devrez peut-être sélectionner la catégorie CopyBot ou exploitation abusive des droits.\u000A\u000AMerci,\u000A\u000ALinden Lab" }
-report-abuse-confirm = { "Nous vous remercions d'avoir pris le temps de nous signaler ce problème.\u000ANous lirons votre rapport pour identifier toute violation potentielle et prendrons les mesures nécessaires." }
+report-abuse-chat-format = { "Heure : " }{ $time }{ "
+Texte : " }{ $text }
+report-abuse-need-category = { "Veuillez choisir une catégorie pour ce rapport d'infraction.
+Le choix d'une catégorie nous permet de traiter les rapports d'infraction plus rapidement." }
+report-abuse-need-abuser = { "Veuillez saisir le nom du contrevenant.
+Lorsque nous avons le nom du contrevenant, nous sommes en mesure de traiter les rapports plus rapidement." }
+report-abuse-need-location = { "Veuillez indiquer l'endroit où l'infraction a eu lieu.
+Les informations précises et exactes nous permettent de traiter les rapports plus rapidement." }
+report-abuse-need-summary = { "Veuillez saisir un récapitulatif de l'infraction.
+Les récapitulatifs précis nous permettent de traiter les rapports plus rapidement." }
+report-abuse-need-details = { "Veuillez saisir une description détaillée de l'infraction.
+Soyez aussi précis que possible et essayez de fournir des noms ainsi que des détails sur l'incident que vous signalez.
+Les descriptions précises nous permettent de traiter les rapports plus rapidement." }
+report-abuse-copyright = { "Cher résident,
+
+Il semble que vous souhaitiez reporter une infraction à des droits de propriété intellectuelle. Pour signaler correctement cette infraction :
+
+(1) Remplissez un rapport d'infraction. Vous pouvez soumettre un rapport d'infraction si vous pensez qu'un résident exploite le système de droits de " }{ $grid }{ ", par exemple en utilisant un CopyBot ou des outils similaires pour enfreindre des droits de propriété intellectuelle. Notre équipe chargée des infractions mènera une enquête et prendra les mesures nécessaires à l'encontre du résident non respectueux des Conditions d'utilisation (http://secondlife.com/corporate/tos.php) ou des Règles communautaires (http://secondlife.com/corporate/cs.php) de " }{ $grid }{ ". Sachez toutefois que l'équipe chargée des infractions ne supprimera pas de contenu à l'intérieur de " }{ $grid }{ ".
+
+(2) Demandez à ce que du contenu à l'intérieur de " }{ $grid }{ " soit supprimé. Pour demander à ce que du contenu soit supprimé de " }{ $grid }{ ", vous devez soumettre un rapport d'infraction valide, tel que fourni dans notre Règlement contre les violations des droits d'auteur (http://secondlife.com/corporate/dmca.php).
+
+Si vous souhaitez toujours reporter cette infraction, veuillez fermer cette fenêtre et soumettre votre rapport.  Vous devrez peut-être sélectionner la catégorie CopyBot ou exploitation abusive des droits.
+
+Merci,
+
+Linden Lab" }
+report-abuse-confirm = { "Nous vous remercions d'avoir pris le temps de nous signaler ce problème.
+Nous lirons votre rapport pour identifier toute violation potentielle et prendrons les mesures nécessaires." }
 report-abuse-previous-screenshot = Voulez-vous utiliser la capture d'écran précédente pour votre rapport ?
 report-abuse-screenshot-failed = Une erreur est survenue lors du chargement de la capture d'écran destinée au rapport.
 report-abuse-send-failed = Le rapport d'infraction n'a pas pu être envoyé. Veuillez réessayer.
@@ -9485,8 +9592,10 @@ ui-contacts-looking-for-a-group-to-join-try-search = Vous cherchez à rejoindre 
 cmdline-dice-provide-positive-values-for-dice-max-100-and-faces = Vous devez fournir des valeurs positives pour les dés (max 100) et les faces (max 1000).
 ui-contacts-you-belong-to-groups-remaining = { "Vous faites partie de " }{ $count }{ " groupes (" }{ $value0 }{ " restant)." }
 ui-contacts-you-belong-to-groups = { "Vous faites partie de " }{ $count }{ " groupes." }
-ui-profile-you-have-not-created-any-picks-click-new-to = { "Vous n'avez pas créé de favoris.\u000ACliquez sur le bouton Nouveau pour créer un favori." }
-ui-profile-you-have-not-created-any-classifieds-click-new-to = { "Vous n'avez pas créé de petites annonces.\u000ACliquez sur le bouton Nouvelle pour créer une petite annonce." }
+ui-profile-you-have-not-created-any-picks-click-new-to = { "Vous n'avez pas créé de favoris.
+Cliquez sur le bouton Nouveau pour créer un favori." }
+ui-profile-you-have-not-created-any-classifieds-click-new-to = { "Vous n'avez pas créé de petites annonces.
+Cliquez sur le bouton Nouvelle pour créer une petite annonce." }
 ui-places-did-not-find-what-you-were-looking-for-try = Vous n'avez pas trouvé ce que vous cherchiez ? Essayez La recherche.
 ui-places-did-not-find-what-you-were-looking-for-try-2 = Vous n'avez pas trouvé ce que vous cherchiez ? Essayez Rechercher.
 ui-land-dialogs-you-do-not-belong-to-any-groups = Vous n'êtes membre d'aucun groupe.
@@ -9503,7 +9612,9 @@ ui-contacts-you-can-locate-this-person = Vous pouvez localiser cette personne
 build-ui-general-you-can-edit-these-objects = Vous pouvez modifier ces objets
 build-ui-general-you-can-edit-this-object = Vous pouvez modifier cet objet
 ui-contacts-you-can-edit-delete-or-take-this-person-s = Vous pouvez modifier, supprimer ou vous approprier les objets de cette personne
-ui-contacts-you-can-track-your-friends-on-the-map-and = { "Vous pouvez suivre les déplacements de vos amis sur la carte et voir lorsqu'ils se connectent.\u000A\u000AProposer à " }{ $value0 }{ " de devenir votre ami(e) ?" }
+ui-contacts-you-can-track-your-friends-on-the-map-and = { "Vous pouvez suivre les déplacements de vos amis sur la carte et voir lorsqu'ils se connectent.
+
+Proposer à " }{ $value0 }{ " de devenir votre ami(e) ?" }
 world-notifications-teleport = Vous téléporter
 ui-places-teleport-to = { "Vous téléporter vers " }{ $title }{ " ?" }
 ui-places-visit-today = Aujourd’hui, { $time }
@@ -9557,7 +9668,9 @@ ui-places-no-match = Aucun lieu ne correspond à « { $text } ».
 ui-places-no-favorites = Cliquez sur l’étoile d’un repère pour l’ajouter à vos favoris.
 ui-places-no-landmarks = Aucun repère pour l’instant. Créez-en un là où vous êtes avec « Repère ici ».
 ui-places-choose = Choisissez un lieu dans la liste.
-ui-land-dialogs-you-are-about-to-abandon-m2-of-land-if = { "Vous vous apprêtez à libérer " }{ $value0 }{ " m² de terrain. Si vous libérez cette parcelle, elle sera supprimée de votre patrimoine, mais vous ne recevrez pas de L$.\u000A\u000ALibérer ce terrain ?" }
+ui-land-dialogs-you-are-about-to-abandon-m2-of-land-if = { "Vous vous apprêtez à libérer " }{ $value0 }{ " m² de terrain. Si vous libérez cette parcelle, elle sera supprimée de votre patrimoine, mais vous ne recevrez pas de L$.
+
+Libérer ce terrain ?" }
 ui-worldmap-you-are-here = Vous êtes ici
 ui-land-dialogs-you-are-about-to-remove-all-applied-settings-do = Vous êtes sur le point de supprimer tous les paramètres appliqués. Voulez-vous vraiment continuer ?
 ui-emoji-travel = Voyages
@@ -9767,7 +9880,8 @@ world-teleport-access-preference-changed-title = Classement du contenu modifié
 world-teleport-access-preference-changed = { "Vous ne recevrez plus de notification avant de visiter une région au contenu " }{ $rating }{ ". Vous pourrez modifier vos préférences de contenu plus tard dans Préférences › Confidentialité." }
 world-teleport-invites-resident-cannot-visit = Le résident ne peut pas visiter cette région.
 world-teleport-invites-request-received = { $name }{ " demande à être téléporté à votre emplacement. " }{ $message }
-ui-bars-click-to-copy-the-slurl-or-enter-a-destination = { $loc }{ "\u000ACliquez pour copier la SLURL ou saisir une destination" }
+ui-bars-click-to-copy-the-slurl-or-enter-a-destination = { $loc }{ "
+Cliquez pour copier la SLURL ou saisir une destination" }
 ui-bars-place-menu-tip = SLURL, destination, droits, historique
 ui-bars-copy = Copier
 ui-bars-parcel-rights = Droits de la parcelle
@@ -9797,10 +9911,15 @@ world-names-is-now-named = { $old_display_name }{ " (" }{ $slid }{ ") a désorma
 build-ui-tools-objects-selected-land-impact-prims = { $roots }{ " objets sélectionnés, impact sur le terrain " }{ $impact }{ ", prims " }{ $prims }
 world-blocking-was-removed-from-the-block-list = { $shown }{ " a été retiré(e) de la liste de blocage." }
 ui-land-objects-of-will-be-removed = { $sw_total }{ " sur " }{ $sw_max }{ " (" }{ $value0 }{ " seront supprimés)" }
-ui-bars-click-sound-and-voice-settings = { $tip }{ "\u000AClic : paramètres son et voix" }
-ui-profile-click-change-permissions = { $tip }{ " : " }{ $state }{ "\u000AClic : modifier les droits" }
-ui-context-are-you-sure-you-want-to-delete-these-objects = { $value0 }{ "\u000A\u000AÊtes-vous certain de vouloir supprimer ces objets ?" }
-ui-parcel-icons-click-about-land = { $value0 }{ "\u000AClic : à propos du terrain" }
+ui-bars-click-sound-and-voice-settings = { $tip }{ "
+Clic : paramètres son et voix" }
+ui-profile-click-change-permissions = { $tip }{ " : " }{ $state }{ "
+Clic : modifier les droits" }
+ui-context-are-you-sure-you-want-to-delete-these-objects = { $value0 }{ "
+
+Êtes-vous certain de vouloir supprimer ces objets ?" }
+ui-parcel-icons-click-about-land = { $value0 }{ "
+Clic : à propos du terrain" }
 ui-parcel-icons-name-voice = Voix
 ui-parcel-icons-name-no-voice = Voix interdite
 ui-parcel-icons-name-fly = Vol
@@ -9816,8 +9935,10 @@ ui-parcel-icons-name-damage = Dégâts
 ui-parcel-icons-name-see = Avatars visibles
 ui-parcel-icons-name-isolated = Parcelle isolée
 ui-parcel-icons-name-frozen = Gelé
-ui-worldmap-l-unknown-area = { $value0 }{ "\u000AL$ " }{ $price }{ " (surface inconnue)" }
-ui-worldmap-at-utc = { $value0 }{ "\u000AÀ " }{ $h }:{ $m }{ " UTC" }
+ui-worldmap-l-unknown-area = { $value0 }{ "
+L$ " }{ $price }{ " (surface inconnue)" }
+ui-worldmap-at-utc = { $value0 }{ "
+À " }{ $h }:{ $m }{ " UTC" }
 ui-appearance-worn = Portée
 ui-bars-nearby-chat-and-conversations = Chat local et conversations
 ui-bars-conversations-open = Ouvrir les conversations
@@ -10147,11 +10268,27 @@ build-ui-tools-stretch-textures = Étirer les textures
 build-ui-tools-follow-edit-object = Suivre l’objet en édition
 build-wheel-on-hover = La molette change la valeur sous le pointeur
 ui-worldmap-events = Événements
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects = Êtes-vous certain de vouloir renvoyer tous les objets partagés par le groupe '{ $value0 }{ "' sur cette parcelle de terrain dans l'inventaire du propriétaire précédent ?\u000A\u000A*AVERTISSEMENT* Cela supprimera les objets non transférables cédés au groupe !\u000A\u000AObjets : " }{ $value1 }
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-2 = { "Êtes-vous certain de vouloir renvoyer tous les objets que vous ne possédez pas sur cette parcelle dans l'inventaire de leur propriétaire ? Les objets transférables cédés à un groupe seront renvoyés aux propriétaires précédents.\u000A\u000A*Avertissement* Tous les objets non transférables cédés au groupe seront supprimés !\u000A\u000AObjets : " }{ $value0 }
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-3 = { "Êtes-vous certain de vouloir renvoyer tous les objets que vous possédez sur cette parcelle dans votre inventaire ?\u000A\u000AObjets : " }{ $value0 }
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-4 = { "Êtes-vous certain de vouloir renvoyer tous les objets que " }{ $value0 }{ " ne possède pas sur cette parcelle dans l'inventaire de leur propriétaire ? Les objets transférables cédés à un groupe seront renvoyés aux propriétaires précédents.\u000A\u000A*Avertissement* Tous les objets non transférables cédés au groupe seront supprimés !\u000A\u000AObjets : " }{ $value1 }
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-5 = { "Êtes-vous certain de vouloir renvoyer tous les objets que " }{ $value0 }{ " possède sur cette parcelle dans son inventaire ?\u000A\u000AObjets : " }{ $value1 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects = Êtes-vous certain de vouloir renvoyer tous les objets partagés par le groupe '{ $value0 }{ "' sur cette parcelle de terrain dans l'inventaire du propriétaire précédent ?
+
+*AVERTISSEMENT* Cela supprimera les objets non transférables cédés au groupe !
+
+Objets : " }{ $value1 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-2 = { "Êtes-vous certain de vouloir renvoyer tous les objets que vous ne possédez pas sur cette parcelle dans l'inventaire de leur propriétaire ? Les objets transférables cédés à un groupe seront renvoyés aux propriétaires précédents.
+
+*Avertissement* Tous les objets non transférables cédés au groupe seront supprimés !
+
+Objets : " }{ $value0 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-3 = { "Êtes-vous certain de vouloir renvoyer tous les objets que vous possédez sur cette parcelle dans votre inventaire ?
+
+Objets : " }{ $value0 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-4 = { "Êtes-vous certain de vouloir renvoyer tous les objets que " }{ $value0 }{ " ne possède pas sur cette parcelle dans l'inventaire de leur propriétaire ? Les objets transférables cédés à un groupe seront renvoyés aux propriétaires précédents.
+
+*Avertissement* Tous les objets non transférables cédés au groupe seront supprimés !
+
+Objets : " }{ $value1 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-5 = { "Êtes-vous certain de vouloir renvoyer tous les objets que " }{ $value0 }{ " possède sur cette parcelle dans son inventaire ?
+
+Objets : " }{ $value1 }
 ui-contacts-are-you-sure-you-want-to-remove-these-avatars = { "Êtes-vous sûr de vouloir supprimer ces avatars " }{ $target }{ " de " }{ $set }{ " ?" }
 ui-contacts-are-you-sure-you-want-to-delete-you-cannot = { "Êtes-vous sûr de vouloir supprimer " }{ $s }{ " ? Vous ne pourrez pas le restaurer." }
 ui-contacts-are-you-sure-you-want-to-remove-from = { "Êtes-vous sûr de vouloir supprimer " }{ $target }{ " de " }{ $set }{ " ?" }
@@ -10189,7 +10326,8 @@ extra-i-can-see-them-on-the-map = Je le/la vois sur la carte
 extra-fly-land-f = Voler / atterrir (F)
 extra-sit-on-ground-stand-up = S'asseoir par terre / se lever
 extra-browser-unavailable-slplugin-cef-plugins = navigateur introuvable (plugins SLPlugin / CEF)
-extra-object-owned-by-requests-permission-to = { "L'objet « " }{ $object_name }{ " » de " }{ $owner_name }{ " demande l'autorisation de :\u000A• " }{ $value0 }
+extra-object-owned-by-requests-permission-to = { "L'objet « " }{ $object_name }{ " » de " }{ $owner_name }{ " demande l'autorisation de :
+• " }{ $value0 }
 extra-offers-a-link = { "« " }{ $object_name }{ " » propose un lien" }
 extra-jan = janv.
 extra-mar = mars
@@ -10256,7 +10394,27 @@ hud-move-locked = Verrouiller le déplacement rapide
 hud-local-scale-reset = Revenir à 100 %
 hud-local-scale-forget = Oublier le réglage mémorisé
 hud-local-scale-help = Maintenez la touche des HUDs : clic gauche pour déplacer, molette pour changer la taille, Maj pour affiner. La taille est mémorisée sur ce PC par nom et créateur, pour ce compte. En édition d’un HUD, la molette sans cette touche zoome la vue de tous les HUDs.
-cli-usage = { "DREAMZ Viewer\u000A\u000AUsage : aurora-viewer [--title <texte>] [--fps-limit <fps>] [--vr] [--language <code>] [--grid <nom>]\u000A                      [--login <prénom> <nom>] [--version] [--uninstall] [<slurl>]\u000A\u000A  --title <texte>  Nomme cette fenêtre et son journal (aurora-<texte>.log,\u000A                  aurora-demo-<texte>.log en démo)\u000A  --fps-limit <fps>  Limite cette instance à 1..500 FPS sans enregistrer le réglage\u000A  --language <code>  Force la langue de cette instance (" }{ $languages }{ ")\u000A  --grid <nom>    Démarre sur agni, aditi, une grille enregistrée ou une adresse de connexion (aussi --loginuri <uri>)\u000A  --login <prénom> <nom>  Se connecte tout de suite avec le mot de passe mémorisé de ce compte\u000A  <slurl>, --url <slurl>  Démarre à ce lieu ; rien n'est lu après. Un viewer déjà\u000A                  ouvert le reçoit à la place\u000A  --vr             Passer en VR dès que le monde s'affiche (casque connecté)\u000A  -V, --version   Affiche la version compilée puis quitte\u000A  --uninstall     Retire ce qu'DREAMZ a enregistré hors de ses dossiers (liens,\u000A                  coffre d'identifiants, module Blender), l'affiche avec les dossiers restants, puis quitte\u000A  -h, --help      Affiche cette aide\u000A\u000ALes scénarios de test utilisent des variables (AURORA_DEMO=1, AURORA_CAPTURE=...) :\u000Avoir README.md." }
+cli-usage = { "DREAMZ Viewer
+
+Usage : aurora-viewer [--title <texte>] [--fps-limit <fps>] [--vr] [--language <code>] [--grid <nom>]
+                      [--login <prénom> <nom>] [--version] [--uninstall] [<slurl>]
+
+  --title <texte>  Nomme cette fenêtre et son journal (aurora-<texte>.log,
+                  aurora-demo-<texte>.log en démo)
+  --fps-limit <fps>  Limite cette instance à 1..500 FPS sans enregistrer le réglage
+  --language <code>  Force la langue de cette instance (" }{ $languages }{ ")
+  --grid <nom>    Démarre sur agni, aditi, une grille enregistrée ou une adresse de connexion (aussi --loginuri <uri>)
+  --login <prénom> <nom>  Se connecte tout de suite avec le mot de passe mémorisé de ce compte
+  <slurl>, --url <slurl>  Démarre à ce lieu ; rien n'est lu après. Un viewer déjà
+                  ouvert le reçoit à la place
+  --vr             Passer en VR dès que le monde s'affiche (casque connecté)
+  -V, --version   Affiche la version compilée puis quitte
+  --uninstall     Retire ce qu'DREAMZ a enregistré hors de ses dossiers (liens,
+                  coffre d'identifiants, module Blender), l'affiche avec les dossiers restants, puis quitte
+  -h, --help      Affiche cette aide
+
+Les scénarios de test utilisent des variables (AURORA_DEMO=1, AURORA_CAPTURE=...) :
+voir README.md." }
 demo-media-page = { "data:text/html;charset=utf-8,<html><body style='margin:0;height:100vh;background:linear-gradient(135deg,%232a1f4a,%230f6d6d);color:white;font:56px sans-serif;text-align:center'><h1 style='margin:40px 0 10px'>DREAMZ media</h1><p id='t' style='font-size:90px;margin:10px'>--</p><button onclick=\"document.body.style.background='%237a3b9c';this.textContent='Cliqu%C3%A9 !'\" style='font-size:48px;padding:10px 40px'>Cliquer</button><br><input placeholder='Taper ici' style='font-size:44px;margin-top:30px;width:70%'><script>setInterval(function(){document.getElementById('t').textContent=new Date().toLocaleTimeString()},250)</script></body></html>" }
 demo-nearby-media-page-cinema = { "data:text/html;charset=utf-8,<html><head><title>Cinéma de la place</title></head><body style='margin:0;height:100vh;background:%23402060;color:white;font:64px sans-serif;text-align:center'><h1 style='margin-top:180px'>Cinéma</h1></body></html>" }
 demo-nearby-media-page-next-door = { "data:text/html;charset=utf-8,<html><head><title>Parcelle voisine</title></head><body style='margin:0;height:100vh;background:%23205040;color:white;font:64px sans-serif;text-align:center'><h1 style='margin-top:180px'>Chez le voisin</h1></body></html>" }
@@ -10287,7 +10445,8 @@ status-loading-3 = { "  (chargement…)" }
 status-terrain-objects-textures = { $value0 }{ "  ·  terrain " }{ $value1 }{ " %  ·  " }{ $value2 }{ " objets  ·  textures " }{ $value3 }/{ $value4 }
 status-v-version-available = v{ $version }{ " disponible" }
 status-second-life-beta-aditi = Second Life Beta (Aditi)
-status-name-distance-d-m = { $name }{ "\u000A(Distance : " }{ $d }{ " m)" }
+status-name-distance-d-m = { $name }{ "
+(Distance : " }{ $d }{ " m)" }
 status-budget-mb = { $budget }{ " Mo" }
 status-fps = { " img/s" }
 status-urls = URLs
@@ -10298,8 +10457,19 @@ status-fps-fps = { $fps }{ " i/s" }
 status-unknown = (inconnu)
 status-public = (public)
 status-readme-txt = LISEZ-MOI.txt
-status-aurora-viewer-skin-theme-json-colors = { "Skin DREAMZ Viewer\u000A\u000Atheme.json  : couleurs (#RRGGBB), arrondis, taille des polices\u000Alayout.json : boutons de la barre d'outils (icone + commande), options du chat\u000A(copiez les fichiers *.example.json pour partir des valeurs par defaut)\u000Aicons/      : PNG qui remplacent les icones integrees (meme nom de fichier)\u000A\u000ALes modifications sont rechargees automatiquement en jeu.\u000ACommandes : help, conversations, speak, fly, mouselook, people, friends, inventory,\u000Aappearance, search, worldmap, minimap, performance, sit, home, preferences.\u000A" }
-status-area-m-l-price-l-m = { $value0 }{ "\u000A" }{ $area }{ " m² L$ " }{ $price }{ " (" }{ $value1 }{ " L$/m²)" }
+status-aurora-viewer-skin-theme-json-colors = { "Skin DREAMZ Viewer
+
+theme.json  : couleurs (#RRGGBB), arrondis, taille des polices
+layout.json : boutons de la barre d'outils (icone + commande), options du chat
+(copiez les fichiers *.example.json pour partir des valeurs par defaut)
+icons/      : PNG qui remplacent les icones integrees (meme nom de fichier)
+
+Les modifications sont rechargees automatiquement en jeu.
+Commandes : help, conversations, speak, fly, mouselook, people, friends, inventory,
+appearance, search, worldmap, minimap, performance, sit, home, preferences.
+" }
+status-area-m-l-price-l-m = { $value0 }{ "
+" }{ $area }{ " m² L$ " }{ $price }{ " (" }{ $value1 }{ " L$/m²)" }
 status-days = { " jours" }
 status-hours = { " heures" }
 status-hrs = { $value0 }{ " hrs." }
@@ -13798,7 +13968,11 @@ currency-confirm-intro = Suite à cette transaction, vous allez :
 currency-confirm-action = Acheter { $lindens } L$ pour environ { $cost }
 currency-confirm-question = Êtes-vous certain de vouloir effectuer cette transaction ?
 currency-confirm-password = Veuillez saisir à nouveau votre mot de passe et cliquer sur OK.
-currency-bought = { "Nous vous remercions de votre paiement.\u000A\u000AVotre solde en L$ sera mis à jour une fois le traitement terminé. Si le traitement prend plus de 20 minutes, il est possible que votre transaction soit annulée. Dans ce cas, le montant de l'achat sera crédité sur votre solde en US$.\u000A\u000AVous pouvez consulter le statut de votre paiement à la page Historique de mes transactions de votre compte." }
+currency-bought = { "Nous vous remercions de votre paiement.
+
+Votre solde en L$ sera mis à jour une fois le traitement terminé. Si le traitement prend plus de 20 minutes, il est possible que votre transaction soit annulée. Dans ce cas, le montant de l'achat sera crédité sur votre solde en US$.
+
+Vous pouvez consulter le statut de votre paiement à la page Historique de mes transactions de votre compte." }
 demo-currency-refused = Refus simulé du service d'achat de L$ (démo).
 demo-pay-message = Merci pour le concert ✨
 

@@ -273,6 +273,59 @@ fn a_pause_waits_and_measures_again() {
     assert!(!r.changes.is_empty());
 }
 
+/// DREAMZ .25 (Kela: "my viewer keeps crashing when in places with
+/// more people"): landing in a crowd sheds avatars inside the resume
+/// wait, proportionally, instead of one per measurement after it.
+#[test]
+fn landing_in_a_crowd_sheds_avatars_inside_the_resume_wait() {
+    let mut r = Run::new(256.0, 16);
+    r.avatars = 60;
+    // the teleport pause, then 200 ms frames (5 fps) on landing
+    for _ in 0..100 {
+        assert_eq!(r.frame(200.0, true), Decision::Keep);
+    }
+    r.run(200.0, 3.0);
+    assert!(
+        r.live().max_avatars <= AVATAR_FLOOR + 2,
+        "near the floor within seconds of landing, got {} ({:?})",
+        r.live().max_avatars,
+        r.changes
+    );
+    assert_eq!(r.live().draw_distance, 256.0, "her draw distance is never the lever");
+    assert_eq!(r.user().max_avatars, 16, "her own value is untouched");
+    // the crowd thins and the frames recover: they come back, never
+    // above hers
+    r.run(FAST, 600.0);
+    assert_eq!(r.live().max_avatars, 16);
+    assert!(r.changes.iter().all(|(_, t)| t.max_avatars <= 16 && t.draw_distance == 256.0));
+}
+
+#[test]
+fn severe_overload_steps_proportionally_and_a_spike_still_changes_nothing() {
+    // 100 ms frames (10 fps) in a crowd: one step near the floor,
+    // not one avatar at a time
+    let mut r = Run::new(256.0, 16);
+    r.avatars = 60;
+    r.run(ON, 8.0);
+    r.run(100.0, 10.0);
+    assert!(r.live().max_avatars <= AVATAR_FLOOR + 2, "{:?}", r.changes);
+    assert!(
+        r.changes.iter().any(|(_, t)| t.max_avatars < 13),
+        "a step bigger than one avatar happened: {:?}",
+        r.changes
+    );
+    // a lone spike inside the resume wait is not an emergency
+    let mut r = Run::new(256.0, 16);
+    for _ in 0..100 {
+        r.frame(ON, true);
+    }
+    for _ in 0..3 {
+        r.frame(400.0, false);
+    }
+    r.run(ON, RESUME_WAIT.as_secs_f32());
+    assert!(r.changes.is_empty(), "{:?}", r.changes);
+}
+
 #[test]
 fn an_up_and_down_loop_backs_off_to_one_try_every_two_minutes() {
     // a scene right at the edge: fast with a step given back, slow with it

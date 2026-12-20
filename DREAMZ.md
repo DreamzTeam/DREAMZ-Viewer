@@ -1743,3 +1743,68 @@ behind the whole profile on every tab, under the theme veil so
 text stays readable. Test: edit own profile, pick Butterfly
 Garden / Flame King, try the new animations and frames, paste
 a texture UUID, save, and check every tab.
+
+### .25 Diamond Dream AFK effect
+
+Kela asked for a cool AFK screen effect instead of the GTA-feel
+idle, and approved Diamond Dream: when AFK idle starts (3
+minutes by default), the screen softly darkens at the edges,
+diamonds and sparkles drift down, the camera slowly orbits her
+like a movie (a full turn in about a minute, replacing the fast
+idle spin), and a small "DREAMZ • Away" glow sits at the
+bottom. Any key, click or movement snaps it back clear at once;
+clicking off to another app never starts it (no blur/pause);
+being away still never logs anyone off; cute idle poses/AO
+stands keep cycling underneath. Toggle: Preferences > Chat >
+Away and replies > Away > "Diamond Dream AFK effect" (on by
+default; off leaves plain away + idle poses). Reduce animations
+freezes the diamonds still and stops the orbit. Test on the
+Victus: go AFK 3 minutes and watch the vignette/diamonds/orbit/
+glow fade in, touch anything and confirm instant snap-back,
+click off to a browser and confirm no blur, then toggle it off
+in Preferences and confirm plain away.
+
+### .25 crowded-region crash guard (with Diamond Dream)
+
+Kela, 2026-12-19: "my viewer keeps crashing when in places with
+more people." Root cause hypothesis (no crash log from her Victus
+yet): continuous Autotune already protected crowded regions, but
+too slowly -- one avatar fewer per measurement (30 fresh frames
+plus a change interval) took a minute or more to reach the floor
+at packed-region frame rates, and the 5 s resume wait after a
+teleport left every avatar drawn in full through the landing
+load, exactly when a crowd hits. Now severe overload (median
+frame past twice the 30 fps target) steps the avatars drawn in
+full down proportionally to near the floor (ours plus the five
+nearest, friends/always-full still spared) in one or two steps,
+read from ten frames even inside the resume wait, so landing in
+a crowd sheds to impostors in seconds. Ordinary slowness still
+steps one at a time, avatars come back one at a time when there
+is room, and the levers are unchanged otherwise: her draw
+distance never moves, dynamic resolution never steps down (no
+blur walking), texture pressure still eases silently with no
+video-memory popup, her own skin/tattoos stay sharp, and being
+away/background still never logs anyone off. GPU device-lost
+recovery already never closes the viewer (second loss recovers
+with safe graphics). Test on the Victus: teleport into a busy
+place (30+ avatars), stay 5-10 minutes, walk through the crowd;
+farther people may turn to impostor cards quickly and come back
+as it thins -- that is the guard working. If it still crashes,
+screenshot any message and note roughly how many people were
+around, how long after landing, and whether the whole viewer
+closed or the screen froze/blacked first.
+Freeze and close are both covered: the emergency shed is the
+freeze guard (frames recover before the card stops answering),
+and shedding before video memory fills is the close guard --
+a lost device still recovers in place without closing (on by
+default, second loss within minutes recovers with safe
+graphics), and the only graphics-card boxes are the stall
+notice after 6 s with no frame ("the graphics card is not
+responding", Keep waiting / close, goes away by itself when
+frames return) and the recovered alert after a driver reset.
+There is no video-memory-full popup that stops the viewer;
+texture pressure eases silently as before. If it still
+happens, note: how long the freeze lasted, whether it closed,
+recovered by itself, or showed that box (and which button),
+roughly how many people were around, and how long after
+landing.

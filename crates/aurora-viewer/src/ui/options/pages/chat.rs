@@ -1691,6 +1691,11 @@ fn away_and_replies(cx: &mut Cx) {
             &field!(autoresponse.afk_idle_after_minutes),
         );
         cx.toggle(
+            tr!("ui-options-diamond-dream-afk"),
+            tr!("ui-options-diamond-dream-afk-help"),
+            &field!(autoresponse.diamond_dream_afk),
+        );
+        cx.toggle(
             tr!("ui-options-sit-when-away"),
             tr!("ui-options-sit-when-away-help"),
             &field!(autoresponse.sit_when_away),

@@ -1856,23 +1856,22 @@ impl Camera {
         1.0 - free_zoom_fraction(self.focus_offset_target.length(), min, max)
     }
 
-    /// DREAMZ AFK idle camera: a GTA-style cinematic shot that visibly
-    /// moves -- a full orbit in about eleven seconds with a speed
-    /// swell, a pitch bob, and a slow dolly breathing in and out
-    /// (Kela: the idle "doesn't move like how I wanted it to"; the old
-    /// orbit was easy to miss and the avatar sat in the static away
-    /// pose). `elapsed` is seconds since the last input; the pitch
-    /// and dolly terms are derivatives of bounded sines, so neither
-    /// drifts away over a long AFK.
+    /// DREAMZ Diamond Dream AFK camera (.25): a slow movie orbit
+    /// around the avatar -- a full turn in about a minute, with a
+    /// barely-there pitch bob and dolly breathing. Replaces the old
+    /// fast GTA-feel idle shot (Kela asked for a cool AFK screen
+    /// effect instead). `elapsed` is seconds since the last input;
+    /// the pitch and dolly terms are derivatives of bounded sines,
+    /// so neither drifts away over a long AFK.
     pub fn idle_cinematic(&mut self, dt: f32, elapsed: f32) {
-        let speed = 0.55 + 0.2 * (elapsed * 0.35).sin();
+        let speed = 0.10 + 0.02 * (elapsed * 0.08).sin();
         self.orbit_yaw += dt * speed;
         if self.orbit_yaw > TAU {
             self.orbit_yaw -= TAU;
         }
-        self.pitch += dt * 0.1 * (elapsed * 0.5).cos();
+        self.pitch += dt * 0.02 * (elapsed * 0.12).cos();
         if self.focus_on_avatar && self.third_person() {
-            let dolly = (dt * 0.0875 * (elapsed * 0.25).cos()).exp();
+            let dolly = (dt * 0.02 * (elapsed * 0.06).cos()).exp();
             self.zoom_fraction = (self.zoom_fraction * dolly).clamp(0.35, 2.5);
         }
     }
@@ -3969,15 +3968,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dreamz_object_zoom_goes_much_closer_and_idle_orbit_is_faster() {
+    fn dreamz_object_zoom_goes_much_closer_and_diamond_dream_orbit_is_slow() {
         assert!(MIN_ZOOM_FRACTION <= 0.05 && OBJECT_MIN_ZOOM <= 0.005 && AVATAR_MIN_ZOOM <= 0.05);
         let mut cam = Camera::default();
         for i in 0..600 {
             cam.idle_cinematic(1.0 / 60.0, 180.0 + i as f32 / 60.0);
         }
-        // ten seconds of idle: most of a full cinematic orbit, a real
-        // pitch bob, and the dolly breathing -- all bounded
-        assert!(cam.orbit_yaw > 4.0, "yaw {}", cam.orbit_yaw);
+        // ten seconds of Diamond Dream: a slow movie drift (about a
+        // radian), not the old fast GTA-feel spin -- all bounded
+        assert!((0.5..2.0).contains(&cam.orbit_yaw), "yaw {}", cam.orbit_yaw);
         assert!(cam.pitch.abs() < 0.25, "pitch stays bounded: {}", cam.pitch);
         assert!((0.35..=2.5).contains(&cam.zoom_fraction), "zoom {}", cam.zoom_fraction);
     }

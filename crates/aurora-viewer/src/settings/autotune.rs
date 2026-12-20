@@ -52,6 +52,15 @@
 //! 64 m as impostors first, then fewer avatars in full, given back when
 //! there is room, so quiet places keep the full Vivid/Deluxe look.
 //! (.18 also stepped the draw distance down; .21 removed that.)
+//! DREAMZ .25 (Kela: "my viewer keeps crashing when in places with
+//! more people"): the crowd emergency ([`SEVERE`], [`EMERGENCY`]).
+//! One avatar per measurement reached the floor a minute into a
+//! packed region, and the resume wait after a teleport left every
+//! avatar in full through the landing load. Severe overload now
+//! steps proportionally to near the floor in one or two steps, read
+//! from ten frames even inside the resume wait; the draw distance,
+//! the resolution and her own skin/tattoo sharpness are still never
+//! the lever, and the avatars come back one at a time as before.
 //! Turning it off in the Performance window afterwards stays. The
 //! frame time is the median of the last 50
 //! frames, without the frame limiter's wait; a 10 % band around the target;
@@ -136,6 +145,23 @@ pub const DD_FLOOR: f32 = crate::settings::DRAW_DISTANCE_MIN;
 /// The avatars Autotune keeps in full: ours and the five nearest
 /// (MIN_NONTUNED_AVS = 5, llvoavatar.cpp).
 pub const AVATAR_FLOOR: u32 = 6;
+/// DREAMZ .25 (Kela: "my viewer keeps crashing when in places with
+/// more people"): the crowd emergency. One avatar per measurement
+/// (30 fresh frames plus the change interval) took a minute or more
+/// to reach the floor at the frame rates a packed region gives --
+/// long past the point where the driver gives up. Past this multiple
+/// of the target frame time the step down is proportional instead
+/// (the share of avatars the frame time can carry), so a crowd sheds
+/// to near the floor in one or two steps; ordinary slowness (the
+/// Legacy Viewer's one at a time) is untouched.
+pub const SEVERE: f32 = 2.0;
+/// Frames enough for the emergency reading, taken even inside the
+/// resume wait after a teleport: landing in a crowd is when the load
+/// and the crash arrive, and the 5 s wait plus 30 frames left every
+/// avatar in full through exactly that window. The median of ten
+/// frames past this multiple cannot be a lone spike.
+pub const EMERGENCY_FRAMES: usize = 10;
+pub const EMERGENCY: f32 = 2.5;
 /// Bounds of the settings (the Legacy Viewer's spinner and sliders).
 pub const TARGET_FPS_MIN: u32 = 1;
 pub const TARGET_FPS_MAX: u32 = 300;
@@ -649,11 +675,14 @@ impl Tuner {
         if self.status == Status::Finished {
             return Decision::Keep;
         }
-        if self.resume_at.is_some_and(|t| frame.now < t) {
-            self.status = Status::Waiting;
-            return Decision::Keep;
+        // DREAMZ .25: frames are collected through the resume wait so
+        // the crowd emergency below can read them; when the wait ends
+        // on its own they are dropped, and the ordinary measurement
+        // still starts fresh as before.
+        let resuming = self.resume_at.is_some_and(|t| frame.now < t);
+        if !resuming && self.resume_at.take().is_some() {
+            self.frames.clear();
         }
-        self.resume_at = None;
         if self.frames.len() == FRAMES {
             self.frames.pop_front();
         }
@@ -711,14 +740,28 @@ impl Tuner {
             return self.set(want);
         }
 
-        let Some(frame_ms) = self.frame_ms() else {
+        let target_ms = 1000.0 / effective_target(config, frame.cap_fps);
+        // DREAMZ .25 crowd emergency: a median past EMERGENCY times
+        // the target over EMERGENCY_FRAMES frames steps down at once,
+        // inside the resume wait and before a full measurement --
+        // landing in a packed place must shed avatars in seconds, not
+        // after the wait, 30 frames and one avatar at a time.
+        let emergency_ms = (self.frames.len() >= EMERGENCY_FRAMES).then(|| median(&self.frames));
+        if resuming && !emergency_ms.is_some_and(|ms| ms > target_ms * EMERGENCY) {
             self.status = Status::Waiting;
             return Decision::Keep;
+        }
+        let frame_ms = match self.frame_ms() {
+            Some(ms) => ms,
+            None if emergency_ms.is_some_and(|ms| ms > target_ms * EMERGENCY) => emergency_ms.expect("checked above"),
+            None => {
+                self.status = Status::Waiting;
+                return Decision::Keep;
+            }
         };
         if self.last_change.is_some_and(|t| frame.now < t + CHANGE_INTERVAL) {
             return Decision::Keep;
         }
-        let target_ms = 1000.0 / effective_target(config, frame.cap_fps);
         // avatars in full now (a step only changes something when more are around)
         let shown = applied.max_avatars.min(frame.avatars.max(1));
 
@@ -731,7 +774,15 @@ impl Tuner {
                 self.up_wait = (self.up_wait * 2).min(MAX_UP_WAIT);
             }
             if shown > floor {
-                level = shown - 1;
+                // DREAMZ .25: ordinary slowness steps one at a time;
+                // a severe overload (a crowd) steps straight to the
+                // share of avatars this frame time can carry, never
+                // under the floor and always at least one down.
+                level = if frame_ms > target_ms * SEVERE {
+                    ((shown as f32 * target_ms / frame_ms) as u32).clamp(floor, shown - 1)
+                } else {
+                    shown - 1
+                };
                 self.level = Some(level);
                 self.status = Status::Lowering;
                 return self.change(

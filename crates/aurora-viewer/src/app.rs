@@ -264,6 +264,7 @@ mod window_drag_cursor;
 use folders::bind_chat_log_folder;
 mod admin_status;
 mod avatar_studio;
+mod diamond_dream;
 mod contents_drop_demo;
 mod contents_folder_drag_demo;
 mod director;
@@ -1610,6 +1611,8 @@ pub struct App {
     /// whether the current away status was set by that timer.
     last_input: Instant,
     auto_away: bool,
+    /// When Diamond Dream AFK began (fade-in clock); None = clear.
+    diamond_dream_since: Option<Instant>,
     /// What the network was last told about the neighbouring regions.
     neighbours_refused: bool,
     /// The cache and transcript folders being chosen (app/folders.rs).
@@ -2989,6 +2992,7 @@ impl App {
             last_social_poll: Instant::now(),
             last_input: Instant::now(),
             auto_away: false,
+            diamond_dream_since: None,
             neighbours_refused: false,
             folders: Default::default(),
             settings_backup: Default::default(),
@@ -12819,16 +12823,31 @@ impl App {
                 self.world.set_away(true);
                 self.auto_away = true;
             } else if self.auto_away && self.last_input.elapsed().as_secs() < 1 {
+                // Any input: snap back clear at once.
                 self.world.set_away(false);
                 self.auto_away = false;
+                self.diamond_dream_since = None;
             }
-            // DREAMZ AFK cinematic orbit: while away on the AFK idle timer,
-            // the camera circles the avatar in a faster cinematic orbit
-            // with a gentle speed swell and pitch bob (GTA-style idle shot).
-            // Any input clears auto_away above, so the orbit stops at once;
-            // the camera stays at the angle it reached (Esc resets the view).
-            if self.auto_away && self.settings.autoresponse.afk_idle && !self.camera.mouselook() && self.camera.free().is_none() {
-                self.camera.idle_cinematic(dt, self.last_input.elapsed().as_secs_f32());
+            // DREAMZ Diamond Dream AFK (.25): while away on the AFK
+            // idle timer, a soft vignette + falling diamonds/sparkles
+            // + "DREAMZ • Away" glow (drawn in the UI pass) and a
+            // slow movie orbit replace the old GTA-feel idle shot.
+            // Only inactivity starts it -- clicking off to another
+            // app never blurs/pauses the viewer -- and any input
+            // clears auto_away above, so it snaps back instantly.
+            // The camera stays at the angle it reached (Esc resets).
+            let diamond_dream = self.auto_away
+                && self.settings.autoresponse.afk_idle
+                && self.settings.autoresponse.diamond_dream_afk;
+            if diamond_dream {
+                if self.diamond_dream_since.is_none() {
+                    self.diamond_dream_since = Some(Instant::now());
+                }
+                if !self.settings.reduce_motion && !self.camera.mouselook() && self.camera.free().is_none() {
+                    self.camera.idle_cinematic(dt, self.last_input.elapsed().as_secs_f32());
+                }
+            } else {
+                self.diamond_dream_since = None;
             }
             // DREAMZ: being away/AFK never quits or logs anyone off,
             // however long it lasts; the session stays logged in.
@@ -15479,6 +15498,7 @@ impl App {
             // gets no input events: what the first pass clicked must survive
             // the second, or a click that changed a row's size is lost.
             actions.merge(self.draw_ui(ui, &projector, &gfx.renderer));
+            self.diamond_dream_overlay(ui.ctx());
             // the layers the bars no longer draw at their scale lose it
             ui::bar_scale::end_frame(ui.ctx());
             self.ao_preview_unseen();
