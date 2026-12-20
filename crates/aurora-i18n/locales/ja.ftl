@@ -1875,8 +1875,7 @@ notecard-demo-text =
     アクセント：été, forêt。絵文字：🐺
 notecard-demo-description = このアイテムのメモと説明
 notecard-demo-edit =
-    { "
-" }テスト中に追加されたテキスト。
+    { "\u000A" }テスト中に追加されたテキスト。
 script-save-unconfirmed = サーバーはスクリプトの保存を確認しませんでした。
 script-source-too-large = スクリプトが最大サイズの１㎆を超えています。
 script-save-failed = 保存に失敗しました。変更は保持されています。再試行してください。
@@ -2072,8 +2071,7 @@ map-dir-s = 南
 map-dir-sw = 南西
 map-dir-w = 西
 map-dir-nw = 北西
-profile-birth-age = { $date }{ "
-（" }{ $age }歳）
+profile-birth-age = { $date }{ "\u000A（" }{ $age }歳）
 profile-age-parts = { $years }年{ $months }月
 profile-age-total = { $age }歳（{ $days }日経過）
 profile-age-days = { $count ->
@@ -2176,26 +2174,16 @@ keybinds-numpad-4 = .（テンキー）
 keybinds-numpad-5 = /（テンキー）
 ui-options-0-hide-avatar-names = 0 = アバター名を非表示
 ui-options-0-no-chat-bubbles-above-the-chat-bar = 0 = チャットバーの上にチャットの吹き出しを表示しない
-demo-1-violet-wolf-0-2-spam-box-0-0 = { "1 " }{ $value0 }{ " Violet Wolf|0
-2 " }{ $value1 }{ " スパムボックス|0
-0 " }{ $value2 }{ " 広告看板|
-0 " }{ $value3 }{ " Group:" }{ $value4 }{ "|
-" }
+demo-1-violet-wolf-0-2-spam-box-0-0 = { "1 " }{ $value0 }{ " Violet Wolf|0\u000A2 " }{ $value1 }{ " スパムボックス|0\u000A0 " }{ $value2 }{ " 広告看板|\u000A0 " }{ $value3 }{ " Group:" }{ $value4 }{ "|\u000A" }
 ui-land-dialogs-1-set-a-price = ⒈価格の設定：
 build-ui-general-127-bytes-maximum = 最大１２７バイト。
 ui-land-dialogs-2-sell-the-land-to = ⒉特定の人物に販売：
 ui-land-dialogs-3-sell-the-objects-with-the-land = ⒊オブジェクトと土地を一緒に販売しますか？
 build-ui-general-63-characters-maximum-printable-ascii-excluding = 最大６３文字、「|」を除く記入可能なASCII文字。
-demo-game-table-current-game-category-8-players-select-a = { "==== ゲームテーブル ====
-
-現在のゲームカテゴリ：「８人用」
-
-ゲームを選択" }
+demo-game-table-current-game-category-8-players-select-a = { "==== ゲームテーブル ====\u000A\u000A現在のゲームカテゴリ：「８人用」\u000A\u000Aゲームを選択" }
 world-inventory-demo-a-personal-folder = A‐個人用フォルダ
 ui-land-dialogs-warning-all-sales-are-final = 警告：販売はすべて最終的なものです。
-ui-land-dialogs-warning-clicking-sell-to-anyone-makes-your-land-available = { "警告：「誰にでも販売」をクリックすると、このリージョン外の人々を含むSecond Lifeのコミュニティ全体があなたの土地を購入できるようになります。
-
-選択した" }{ $value0 }{ "㎡の土地が販売に出されます。希望価格はL$ " }{ $price }{ "、購入者は" }{ $name }{ "になります。" }
+ui-land-dialogs-warning-clicking-sell-to-anyone-makes-your-land-available = { "警告：「誰にでも販売」をクリックすると、このリージョン外の人々を含むSecond Lifeのコミュニティ全体があなたの土地を購入できるようになります。\u000A\u000A選択した" }{ $value0 }{ "㎡の土地が販売に出されます。希望価格はL$ " }{ $price }{ "、購入者は" }{ $name }{ "になります。" }
 build-land-lower = 低くする
 build-ui-floaters-abandon = 放棄
 build-ui-floaters-abandon-this-parcel-it-will-return-to-the-region = この区画を放棄してしまってもよろしいですか？区画はリージョンの所有者に戻ります。
@@ -2822,10 +2810,8 @@ ui-texture-picker-no-textures-in-the-loaded-inventory = 読み込まれたイン
 world-tphistory-today = 今日
 app-aurora-elsewhere = DREAMZの別エリア
 common-aurora-demo = DREAMZのデモ
-demo-aurora-viewer-rust-vulkan = { "DREAMZビューア
-Rust・Vulkan" }
-demo-aurora-viewer-rust-metal = { "DREAMZビューア
-Rust・Metal" }
+demo-aurora-viewer-rust-vulkan = { "DREAMZビューア\u000ARust・Vulkan" }
+demo-aurora-viewer-rust-metal = { "DREAMZビューア\u000ARust・Metal" }
 ui-login-aurora-viewer-v = DREAMZビューア　v{ $value0 }
 cli-aurora-viewer = { "DREAMZビューア" }{ $version }
 cli-aurora-viewer-2 = { "DREAMZビューア" }{ $version }{ "‐" }{ $t }
@@ -2935,16 +2921,7 @@ world-notifications-caution-denied = { $owner_name }が所有するオブジェ�
 world-notifications-caution-unknown-region = （不明なリージョン）
 world-notifications-caution-unknown-position = （不明な位置）
 world-experiences-question-title = 体験：{ $name }
-world-experiences-question = { "「" }{ $owner_name }{ "」が所有するオブジェクト「" }{ $object_name }{ "」が、" }{ $scope }{ "の体験への参加を求めています：
-
-" }{ $experience }{ "
-
-許可すると、体験のプロフィールから取り消さない限り、この体験についてこのメッセージは再び表示されません。
-
-この体験に関連付けられたスクリプトは、体験が有効なリージョンで次のことができるようになります：
-•" }{ $questions }{ "
-
-よろしいですか？" }
+world-experiences-question = { "「" }{ $owner_name }{ "」が所有するオブジェクト「" }{ $object_name }{ "」が、" }{ $scope }{ "の体験への参加を求めています：\u000A\u000A" }{ $experience }{ "\u000A\u000A許可すると、体験のプロフィールから取り消さない限り、この体験についてこのメッセージは再び表示されません。\u000A\u000Aこの体験に関連付けられたスクリプトは、体験が有効なリージョンで次のことができるようになります：\u000A•" }{ $questions }{ "\u000A\u000Aよろしいですか？" }
 world-experiences-grid-scope = グリッドスコープ
 world-experiences-land-scope = ランドスコープ
 ui-notifications-block-experience = 体験をブロック
@@ -3117,8 +3094,7 @@ ui-options-trusted-sites-built-in = 組み込みのサイト
 common-group-notice = グループ通知
 build-ui-tools-edit-axis-at-root = 軸をルートとして編集
 ui-environment-azimuth = 方位角
-ui-inventory-properties-b-base-o-owner-g-group-e-everyone-n = { "Ｂ：ベース・Ｏ：所有者・Ｇ：グループ・Ｅ：全員・Ｎ：次の所有者
-V：移動・Ｍ：修正・Ｃ：コピー・Ｔ：再販・譲渡" }
+ui-inventory-properties-b-base-o-owner-g-group-e-everyone-n = { "Ｂ：ベース・Ｏ：所有者・Ｇ：グループ・Ｅ：全員・Ｎ：次の所有者\u000AV：移動・Ｍ：修正・Ｃ：コピー・Ｔ：再販・譲渡" }
 world-worldmap-sandbox = サンドボックス
 ui-worldmap-friend-altitude-unknown = 高度は利用できません。Ｚを指定しない場合、到着後にフレンドの位置がわかった時点で２回目のテレポートでフレンドの元へ移動します。
 world-appearance-silver-ring = 銀の指輪
@@ -3156,16 +3132,7 @@ demo-region-notecard-rules = 不動産のルール
 demo-region-notecard-welcome = ウェルカムノートカード
 demo-region-notecard-rules-text = DREAMZデモ不動産のルール：建築は整然と、スクリプトは軽く、近隣の人には親切に。
 demo-region-notecard-welcome-text = DREAMZデモ不動産へようこそ！広場はどなたでも利用できます。区画は週単位で貸し出しています。
-demo-land-welcome-to-the-aurora-demo-estate-by-buying-land = { "DREAMZ Demo 不動産へようこそ。
-
-この不動産の土地を購入することで、以下のルールに同意したものとみなされます：
-
-1. 建築物は不動産の北欧風テーマに合わせてください。
-2. 隣接する区画から見える広告看板は禁止です。
-3. 環境音（ラジオ、サウンドスクリプト）は自分の区画内に収めてください。
-4. 90日間使用されていない区画は回収される場合があります。
-
-DREAMZの広場を誰にとっても居心地のよい場所に保つためのご協力に感謝します。" }
+demo-land-welcome-to-the-aurora-demo-estate-by-buying-land = { "DREAMZ Demo 不動産へようこそ。\u000A\u000Aこの不動産の土地を購入することで、以下のルールに同意したものとみなされます：\u000A\u000A1. 建築物は不動産の北欧風テーマに合わせてください。\u000A2. 隣接する区画から見える広告看板は禁止です。\u000A3. 環境音（ラジオ、サウンドスクリプト）は自分の区画内に収めてください。\u000A4. 90日間使用されていない区画は回収される場合があります。\u000A\u000ADREAMZの広場を誰にとっても居心地のよい場所に保つためのご協力に感謝します。" }
 app-welcome-2 = { "ようこそ、" }{ $value0 }{ "" }{ $value1 }{ "さん。" }
 build-ui-object-bevel = 面取り
 ui-minimap-blue = 青
@@ -3216,9 +3183,7 @@ ui-hud-blocked = ブロック
 build-ui-features-wood = 木
 build-demo-sim-light-wood = 明るい木材
 build-demo-sim-chair = 椅子
-ui-display-name-hello-as-in-real-life-people-need-some-time = { "こんにちは、" }{ $name }{ "さん。
-
-現実の世界と同じように、新しい名前に慣れるまでには時間がかかります。オブジェクト、スクリプト、検索などで名前が更新されるまで数日お待ちください。" }
+ui-display-name-hello-as-in-real-life-people-need-some-time = { "こんにちは、" }{ $name }{ "さん。\u000A\u000A現実の世界と同じように、新しい名前に慣れるまでには時間がかかります。オブジェクト、スクリプト、検索などで名前が更新されるまで数日お待ちください。" }
 build-land-bump = バンプ
 world-appearance-boots = ブーツ
 ui-appearance-items-mouth = 口
@@ -3433,13 +3398,7 @@ ui-appearance-choose-an-outfit-manage-worn-items-or-save-your = アウトフィ�
 ui-perf-visibility-choices-and-draw-lists = 可視性の判定と描画リスト
 ui-options-per-sound-choices = サウンドごとの設定
 ui-environment-sky = 空
-world-inventory-preview-sky-haze-density-cloud-coverage-cloud-scale-star-brightness = { "空
-
-もやの密度：" }{ $value0 }{ "
-雲の量：" }{ $value1 }{ "
-雲のスケール：" }{ $value2 }{ "
-星の輝度：" }{ $value3 }{ "
-月の輝度：" }{ $value4 }
+world-inventory-preview-sky-haze-density-cloud-coverage-cloud-scale-star-brightness = { "空\u000A\u000Aもやの密度：" }{ $value0 }{ "\u000A雲の量：" }{ $value1 }{ "\u000A雲のスケール：" }{ $value2 }{ "\u000A星の輝度：" }{ $value3 }{ "\u000A月の輝度：" }{ $value4 }
 world-inventory-demo-demo-sky = デモの空
 ui-options-sky-only = 空のみ
 ui-land-environment-sky-m = { "スカイ" }{ $sky }{ "　" }{ $alt }{ "ｍ" }
@@ -3454,8 +3413,7 @@ ui-sound-click-button-released = クリック（ボタンを離したとき）
 ui-profile-click-change-image = クリック：画像を変更
 ui-profile-click-change-picture = クリック：画像を変更
 ui-options-click-change-right-click-clear = クリック：変更・右クリック：クリア
-ui-options-click-change-right-click-clear-also-used-by = { "クリック：変更・右クリック：クリア
-他の使用箇所：" }{ $value0 }
+ui-options-click-change-right-click-clear-also-used-by = { "クリック：変更・右クリック：クリア\u000A他の使用箇所：" }{ $value0 }
 ui-worldmap-click-place-marker-double-click-teleport-wheel-zoom-drag = クリック：ビーコンを置く・ダブルクリック：テレポート・ホイール：ズーム・ドラッグ：パン
 ui-chat-click-profile = クリック：プロフィール
 ui-bars-right-click-drag-orbit-wheel-zoom = 右クリック＋ドラッグ：旋回　・ホイール：ズーム
@@ -3870,9 +3828,7 @@ common-culling = カリング
 ui-perf-culling-and-lists = カリングとリスト
 world-inventory-actions-cycle-in-the-selected-folders = 選択したフォルダ内を順に切り替えます。
 world-appearance-cycle-in-outfit-folders = アウトフィットフォルダ内を順に切り替えます。
-world-inventory-preview-day-cycle-this-cycle-animates-sky-and-water-settings = { "デイサイクル
-
-このサイクルでは空と水の設定がアニメーションします。ワールド内でプレビューするには「自分にのみ適用」を使用してください。" }
+world-inventory-preview-day-cycle-this-cycle-animates-sky-and-water-settings = { "デイサイクル\u000A\u000Aこのサイクルでは空と水の設定がアニメーションします。ワールド内でプレビューするには「自分にのみ適用」を使用してください。" }
 common-cylinder = 円柱
 common-deed = 譲渡
 build-ui-general-deed-this-object-to-group = このオブジェクトをグループに譲渡
@@ -3916,8 +3872,7 @@ build-shapes-half-cone = 半円錐
 build-shapes-half-sphere = 半球
 ui-environment-blue-density = 青の濃度
 ui-environment-haze-density = 霞の濃度
-build-ui-features-density-in-100-kg-m-3 = { "密度
-100 ㎏/㎥" }
+build-ui-features-density-in-100-kg-m-3 = { "密度\u000A100 ㎏/㎥" }
 ui-inventory-controls-since-last-logout = 前回のログアウト以降
 ui-land-covenant-last-modified = 最終更新：{ $when }
 ui-login-last-location = 前回の場所
@@ -4536,12 +4491,7 @@ ui-inventory-controls-expand-displayed-folders = 表示中のフォルダを展�
 ui-places-expand-all-folders = すべてのフォルダを展開
 demo-aurora-viewer-developer = DREAMZビューアの開発者。
 common-water = 水
-world-inventory-preview-water-haze-density-refraction-wave-scale-normal-texture = { "水
-
-霞の濃度：" }{ $value0 }{ "
-屈折：" }{ $value1 }{ "
-波のスケール：" }{ $value2 }{ "
-法線テクスチャ：" }{ $value3 }
+world-inventory-preview-water-haze-density-refraction-wave-scale-normal-texture = { "水\u000A\u000A霞の濃度：" }{ $value0 }{ "\u000A屈折：" }{ $value1 }{ "\u000A波のスケール：" }{ $value2 }{ "\u000A法線テクスチャ：" }{ $value3 }
 demo-env-turquoise-water = ターコイズ色の水
 ui-notifications-clear-notifications-that-are-not-awaiting-a-response = 返答待ちではない通知を消去
 common-clear = 消去
@@ -5260,9 +5210,7 @@ ui-display-name-cannot-change-your-display-name-if-you-think-this = 表示名を
 session-object-actions-could-not-load-the-object-s-inventory = オブジェクトの持ち物を読み込めませんでした。
 world-land-could-not-load-this-estate-s-covenant = このエステートの約款を読み込めませんでした。
 app-could-not-load-settings-from-the-database = { $name }の設定をデータベースから読み込めませんでした。
-ui-display-name-cannot-set-this-name-because-it-contains-a-prohibited = { "禁止されている語句が含まれているため、この名前は設定できません。
-
-別の名前をお試しください。" }
+ui-display-name-cannot-set-this-name-because-it-contains-a-prohibited = { "禁止されている語句が含まれているため、この名前は設定できません。\u000A\u000A別の名前をお試しください。" }
 ui-display-name-could-not-set-your-display-name-please-try-again = 表示名を設定できませんでした。後でもう一度お試しください。
 ui-land-options-cannot-disable-scripts-damage-is-enabled-throughout-the-region = スクリプトを無効にできません。このリージョンではダメージが有効なため、武器を使うにはスクリプトを許可する必要があります。
 ui-land-files-could-not-read-the-file = ファイルを読み込めませんでした。
@@ -5576,9 +5524,7 @@ ui-options-camera-after-a-teleport-in-the-region-the-camera-returns = リージ�
 ui-options-camera-the-camera-follows-your-avatar-with-a-slight-lag = カメラが遅れてアバターを追従します。値が大きいほど滑らかにゆっくり動きます（デフォルトは1、0で遅れなし）
 ui-options-camera-the-camera-follows-the-object-it-is-focused-on = 焦点を合わせたオブジェクトの移動にカメラが追従する
 app-inventory-thumbnail-invalid-capture = キャプチャが無効です。
-ui-land-dialogs-deeding-this-parcel-requires-the-group-to-permanently-have = この区画をグループに譲渡するには、グループが十分な土地利用クレジットを継続的に保有する必要があります。{ $contribution }{ "購入価格は所有者に返金されません。譲渡した土地を売却すると、売上はグループメンバーに均等に分配されます。
-
-この" }{ $value0 }{ "㎡の土地をグループ「" }{ $group }に譲渡しますか？
+ui-land-dialogs-deeding-this-parcel-requires-the-group-to-permanently-have = この区画をグループに譲渡するには、グループが十分な土地利用クレジットを継続的に保有する必要があります。{ $contribution }{ "購入価格は所有者に返金されません。譲渡した土地を売却すると、売上はグループメンバーに均等に分配されます。\u000A\u000Aこの" }{ $value0 }{ "㎡の土地をグループ「" }{ $group }に譲渡しますか？
 session-connection-to-the-region-was-lost = リージョンとの接続が失われました。
 ui-inventory-controls-trash = ごみ箱
 ui-inventory-dialogs-trash-contains-a-worn-item = ごみ箱に装着中のアイテムがあります。
@@ -5715,9 +5661,7 @@ interaction-the-objects-folder-is-not-available-yet = オブジェクトフォ�
 world-appearance-the-current-outfit-folder-is-unavailable = 「現在のアウトフィット」フォルダを利用できません。
 world-appearance-the-outfit-folder-is-unavailable = アウトフィットフォルダを利用できません。
 world-inventory-actions-the-folder-is-empty = フォルダは空です。
-ui-display-name-you-cannot-change-your-display-name-yet-see-http = { "表示名はまだ変更できません。
-
-詳しくは http://wiki.secondlife.com/wiki/Setting_your_display_name をご覧ください。" }
+ui-display-name-you-cannot-change-your-display-name-yet-see-http = { "表示名はまだ変更できません。\u000A\u000A詳しくは http://wiki.secondlife.com/wiki/Setting_your_display_name をご覧ください。" }
 app-inventory-thumbnail-the-file-exceeds-32-mb = ファイルが３２㎆を超えています。
 app-inventory-thumbnail-could-not-read-the-file = ファイルを読み込めませんでした。
 ui-perf-the-graph-shows-fps-over-the-last-few-seconds = グラフに過去数秒間のＦＰＳを表示します。
@@ -5734,9 +5678,7 @@ ui-display-name-your-requested-display-name-contains-invalid-characters = 希望
 ui-contacts-the-contact-s-username = コンタクトのユーザ名。
 link-trust-the-site-name-contains-characters-that-may-imitate-another = サイト名に別の名前を模倣している可能性のある文字が含まれています。
 ui-display-name-the-name-you-choose-for-your-avatar-is-your = アバターに付けた名前が表示名です。週に1回変更できます。
-ui-display-name-the-name-is-too-long-the-maximum-length-is = { "名前が長すぎます。最大の長さは" }{ $DISPLAY_NAME_MAX_LENGTH }{ "文字です。
-
-もっと短い名前にしてください。" }
+ui-display-name-the-name-is-too-long-the-maximum-length-is = { "名前が長すぎます。最大の長さは" }{ $DISPLAY_NAME_MAX_LENGTH }{ "文字です。\u000A\u000Aもっと短い名前にしてください。" }
 world-inventory-actions-sharing-is-limited-to-42-items-per-folder = 共有は1フォルダあたり42アイテムまでに制限されています。
 ui-options-the-first-click-goes-directly-to-the-page-when = オブジェクトが許可している場合、最初のクリックで直接ページを操作します（MediaFirstClickInteract）
 app-inventory-thumbnail-the-clipboard-must-contain-an-image-uuid = クリップボードには画像のＵＵＩＤが含まれている必要があります。
@@ -5948,15 +5890,10 @@ ui-bars-block-list = ブロックリスト
 world-mutes-block-list-full-entries = ブロックリストがいっぱいです（{ $MUTE_LIMIT }件）。
 build-ui-tools-local = ローカル
 ui-land-general-when-land-is-deeded-to-a-group-the-previous = 土地をグループに譲渡すると、以前の所有者は十分な土地使用クレジットも寄付します。
-ui-contacts-granting-modify-rights-lets-another-resident-change-delete-or = { "修正の権限を与えると、他の住人があなたのSecond Lifeのオブジェクトを変更、削除、または取得できるようになります。権限を与える前によく考えてください。
-本当に" }{ $value0 }{ "に修正の権限を与えますか？" }
+ui-contacts-granting-modify-rights-lets-another-resident-change-delete-or = { "修正の権限を与えると、他の住人があなたのSecond Lifeのオブジェクトを変更、削除、または取得できるようになります。権限を与える前によく考えてください。\u000A本当に" }{ $value0 }{ "に修正の権限を与えますか？" }
 demo-wolf = Wolf
 demo-violet-wolf = Violet Wolf
-demo-lone-wolf-weekend-builder-my-partner-secondlife-app-agent = { "一匹狼、週末ビルダー。
-
-パートナー：secondlife:///app/agent/" }{ $DEMO_NOVA }{ "/about
-サイト：https://example.com/loup 🐺
-ホーム：http://maps.secondlife.com/secondlife/DREAMZ%20D%C3%A9mo/140/120/25" }
+demo-lone-wolf-weekend-builder-my-partner-secondlife-app-agent = { "一匹狼、週末ビルダー。\u000A\u000Aパートナー：secondlife:///app/agent/" }{ $DEMO_NOVA }{ "/about\u000Aサイト：https://example.com/loup 🐺\u000Aホーム：http://maps.secondlife.com/secondlife/DREAMZ%20D%C3%A9mo/140/120/25" }
 demo-northern-wolves = Northern Wolves
 build-ui-texture-glow = グロー
 ui-perf-glow-anti-aliasing-taa-smaa-tone-mapping = グロー、アンチエイリアシング（TAA、SMAA）、トーンマッピング
@@ -6054,16 +5991,7 @@ demo-hud-masked = マスク済み
 ui-bars-hidden = 非表示
 build-ui-texture-material = マテリアル
 demo-material-normals-follow = マテリアル：法線を追従
-world-inventory-preview-pbr-material-color-metallic-roughness-double-sided-base-color = { "ＰＢＲマテリアル
-
-色：" }{ $value0 }{ "
-メタリック：" }{ $value1 }{ "
-粗さ：" }{ $value2 }{ "
-両面：" }{ $value3 }{ "
-ベースカラー（アルベド）：" }{ $value4 }{ "
-法線マップ：" }{ $value5 }{ "
-メタリック／粗さテクスチャ：" }{ $value6 }{ "
-放射マップ：" }{ $value7 }
+world-inventory-preview-pbr-material-color-metallic-roughness-double-sided-base-color = { "ＰＢＲマテリアル\u000A\u000A色：" }{ $value0 }{ "\u000Aメタリック：" }{ $value1 }{ "\u000A粗さ：" }{ $value2 }{ "\u000A両面：" }{ $value3 }{ "\u000Aベースカラー（アルベド）：" }{ $value4 }{ "\u000A法線マップ：" }{ $value5 }{ "\u000Aメタリック／粗さテクスチャ：" }{ $value6 }{ "\u000A放射マップ：" }{ $value7 }
 world-inventory-demo-demo-material = デモマテリアル
 build-materials-material-rejected = { "マテリアルが拒否されました：" }{ $value0 }
 ui-inventory-view-materials = マテリアル
@@ -6204,14 +6132,11 @@ demo-building-class = 土曜の建築教室
 demo-building-class-desc = 初心者歓迎：プリム、リンク、テクスチャを学べます。午後3時（ＳＬＴ）にサンドボックス集合。
 demo-nova-first-life = 昼はグラフィックデザイナー、夜はミュージシャン。海のそばに住み、日曜は友人とギターを弾いて過ごします。
 demo-fireflies-club = ホタルのクラブ
-demo-nova-about = { "日曜はミュージシャン。金曜の夜はいつもラグーンのステージにいます 🎶✨
-ショップ：" }{ $slurl }{ "
-サウンド：[https://example.com/nova Novaのサウンドページ]・www.example.org" }
+demo-nova-about = { "日曜はミュージシャン。金曜の夜はいつもラグーンのステージにいます 🎶✨\u000Aショップ：" }{ $slurl }{ "\u000Aサウンド：[https://example.com/nova Novaのサウンドページ]・www.example.org" }
 demo-nova-notes = 浜辺で知り合いました。とても親切な人です。ステージ機材を貸してください。
 common-my-inventory = 自分の持ち物
 ui-options-my-name = 自分の名前
-demo-my-demo-profile-it-can-be-edited-here-saving = { "自分のデモプロフィールです。
-ここで編集できます。保存内容はローカルに限られます。" }
+demo-my-demo-profile-it-can-be-edited-here-saving = { "自分のデモプロフィールです。\u000Aここで編集できます。保存内容はローカルに限られます。" }
 common-world = ワールド
 ui-appearance-move-layer-up = レイヤーを上へ移動
 ui-minimap-show-shout-range-100-m = 大声の範囲を表示（１００ｍ）
@@ -6540,8 +6465,7 @@ demo-fav-cats-island = 猫島
 demo-fav-prism-gallery = プリズムギャラリー
 demo-fav-shadow-forest = 影の森
 demo-fav-orbital-station = 軌道ステーション
-demo-land-aurora-viewer-s-offline-demo-parcel-visit-the-fountain = { "DREAMZビューアのオフラインデモ区画です。
-噴水、ビーチ、丘を訪れてみてください。" }
+demo-land-aurora-viewer-s-offline-demo-parcel-visit-the-fountain = { "DREAMZビューアのオフラインデモ区画です。\u000A噴水、ビーチ、丘を訪れてみてください。" }
 demo-aurora-viewer-s-offline-demo-parcel = DREAMZビューアのオフラインデモ区画です。
 ui-parcel-icons-isolated-parcel-you-cannot-see-residents-on-other-parcels = 隔離された区画：他の区画の住人は見えず、相手からもあなたは見えません。近くのチャットも境界を越えません。
 ui-parcel-icons-frozen-you-cannot-move-or-interact = 区画所有者または不動産の管理者によりフリーズされています：解放されるまで、移動したりワールドに干渉したりできません。
@@ -6793,8 +6717,7 @@ ui-options-system-fonts = システムフォント
 ui-options-bundled-fonts = 同梱フォント
 ui-options-dreamz-cute-fonts = DREAMZ キュートフォント
 ui-options-dreamz-cute-fonts-hint = DREAMZだけの6つのフォント（Script、Cursive、Rounded、Bubble、Bold、Handwritten）をメッセージとビューア全体に使えます。
-demo-place-pier-campfire-and-a-view-of-the-northern-lights = { "桟橋、キャンプファイヤー、そしてオーロラの眺め。
-夜には穏やかな音楽が流れます。気軽にお越しください！" }
+demo-place-pier-campfire-and-a-view-of-the-northern-lights = { "桟橋、キャンプファイヤー、そしてオーロラの眺め。\u000A夜には穏やかな音楽が流れます。気軽にお越しください！" }
 build-demo-sim-door-script = ドア（スクリプト）
 common-wear = 着用
 ui-inventory-context-wear-objects = オブジェクトを着用
@@ -6817,9 +6740,7 @@ build-ui-tools-drag-the-colored-bands-to-rotate-the-object = 色付きの帯を�
 ui-land-general-you-must-approve-your-purchase-before-editing-this-land = この土地を編集する前に、購入を承認する必要があります。
 ui-land-access-residents-must-have-payment-info-on-file-to-access = この区画にアクセスするには、支払情報が登録されている必要があります。
 ui-land-dialogs-the-asking-price-must-exceed-l-0-to-sell = 誰にでも販売するには、希望価格をL$ 0より高くする必要があります。L$ 0の場合は、特定の購入者を選択する必要があります。
-ui-land-dialogs-for-l-you-can-enter-this-parcel-and-stay = { "L$ " }{ $value0 }{ "でこの区画（" }{ $value1 }{ "）に入場し、" }{ $value2 }{ "時間滞在できます。
-
-入場許可を購入しますか？" }
+ui-land-dialogs-for-l-you-can-enter-this-parcel-and-stay = { "L$ " }{ $value0 }{ "でこの区画（" }{ $value1 }{ "）に入場し、" }{ $value2 }{ "時間滞在できます。\u000A\u000A入場許可を購入しますか？" }
 build-ui-tools-click-and-drag-to-stretch-the-selected-side = クリックしてドラッグすると、選択した面を引き伸ばします。
 demo-premium = プレミアム
 world-profiles-lifetime-premium-plus = 永久プレミアム・プラス
@@ -7200,9 +7121,7 @@ world-notifications-change-its-permissions = 権限の変更
 world-notifications-force-your-avatar-to-sit = あなたのアバターを強制的に座らせる
 world-notifications-change-your-environment-settings = 自然環境の設定を変更する
 world-notifications-sell-land-on-your-behalf = 代理で土地を売却する
-ui-land-dialogs-return-objects-on-this-parcel-that-are-not-shared = { "この区画にある、グループ" }{ $value0 }{ "と共有されていないオブジェクトを所有者に返却しますか？
-
-オブジェクト：" }{ $value1 }
+ui-land-dialogs-return-objects-on-this-parcel-that-are-not-shared = { "この区画にある、グループ" }{ $value0 }{ "と共有されていないオブジェクトを所有者に返却しますか？\u000A\u000Aオブジェクト：" }{ $value1 }
 ui-land-objects-return-objects-to-their-owners = オブジェクトを所有者に返却します。
 build-ui-mod-collapse = 折りたたむ
 common-landmark = ランドマーク
@@ -7606,10 +7525,7 @@ ui-land-options-when-checked-residents-can-move-their-objects-from-other = オ�
 ui-land-options-when-checked-residents-can-run-scripts-on-your-parcel = オンにすると、住人が装着物のスクリプトを含め、あなたの区画でスクリプトを実行できます。
 ui-sound-when-the-conversation-is-not-in-the-foreground = 会話が前面にないとき
 build-ui-floaters-checking-hide-water-overrides-texture-bumpiness-and-shininess-choices = 「水面を隠す」をオンにすると、テクスチャ、凹凸、光沢の選択が上書きされます。
-build-ui-floaters-if-you-deed-this-object-the-group-will-receive = { "このオブジェクトを譲渡すると、グループは次のことができるようになります：
-* オブジェクトに支払われたL$を受け取る
-* 編集・販売する
-オブジェクトを譲渡しますか？" }
+build-ui-floaters-if-you-deed-this-object-the-group-will-receive = { "このオブジェクトを譲渡すると、グループは次のことができるようになります：\u000A* オブジェクトに支払われたL$を受け取る\u000A* 編集・販売する\u000Aオブジェクトを譲渡しますか？" }
 cmdline-dice-to-use-a-modifier-provide-a-valid-number-and = 修正値を使うには、有効な数値と修正の種類を指定してください。修正値は-1000から1000の間である必要があります。有効な種類は「+」（ボーナス）、「-」（ペナルティ）、「>」「<」（成功数）、「r>」「r<」「r」（振り直し）、「!p>」「!p<」「!p」（貫通）、「!>」「!<」「!」（爆発）です。1回のロールで使える修正の種類は１つだけです。例：「{ $command }{ " 1 20 + 5」、「" }{ $command }{ " 5 40 > 15」、「" }{ $command }{ " 10 25 ! 25」、「" }{ $command }{ " 15 25 !< 10」。" }
 ui-land-media-selecting-this-option-automatically-scales-the-content-of-this = このオプションを選択すると、この区画のコンテンツが自動的に拡大縮小されます。画質が下がる場合がありますが、それ以上の拡大縮小や位置合わせは不要になります。
 common-report = 報告
@@ -7672,34 +7588,14 @@ report-abuse-screenshot = スクリーンショット
 report-abuse-no-screenshot = スクリーンショットなし
 report-abuse-refresh-screenshot = スクリーンショットをリフレッシュします
 report-abuse-sending = 嫌がらせの報告をアップロードしています…
-report-abuse-chat-format = { "時刻：" }{ $time }{ "
-テキスト：" }{ $text }
-report-abuse-need-category = { "この嫌がらせの報告のカテゴリを選択してください。
-カテゴリを選択すると、報告の整理と処理に役立ちます。" }
-report-abuse-need-abuser = { "嫌がらせをした人の名前を入力してください。
-正確な値を入力すると、報告の整理と処理に役立ちます。" }
-report-abuse-need-location = { "嫌がらせが起きた場所を入力してください。
-正確な値を入力すると、報告の整理と処理に役立ちます。" }
-report-abuse-need-summary = { "起きた嫌がらせの概要を入力してください。
-正確な概要を入力すると、報告の整理と処理に役立ちます。" }
-report-abuse-need-details = { "起きた嫌がらせについて詳しく説明してください。
-名前や報告する出来事の詳細を含め、できるだけ具体的に記入してください。
-正確な説明を入力すると、報告の整理と処理に役立ちます。" }
-report-abuse-copyright = { "住人の皆様へ
-
-知的財産権の侵害を報告しようとしているようです。正しく報告しているか確認してください：
-
-(1) 嫌がらせの報告の手続き。住人が" }{ $grid }{ "の権限システムを悪用している（たとえばCopyBotや同様のコピーツールを使って知的財産権を侵害している）と思われる場合は、嫌がらせの報告を提出できます。嫌がらせ対策チームは、" }{ $grid }{ "の利用規約（http://secondlife.com/corporate/tos.php）またはコミュニティスタンダード（http://secondlife.com/corporate/cs.php）に違反する行為を調査し、適切な処分を行います。ただし、嫌がらせ対策チームは" }{ $grid }{ "のワールドからコンテンツを削除する依頼には対応しません。
-
-(2) DMCAまたはコンテンツ削除の手続き。" }{ $grid }{ "からコンテンツの削除を依頼するには、DMCAポリシー（http://secondlife.com/corporate/dmca.php）に定められた有効な侵害通知を提出する必要があります。
-
-それでも嫌がらせの報告の手続きを続ける場合は、このウィンドウを閉じて報告の送信を完了してください。「CopyBotまたは権限の悪用」という特定のカテゴリを選択する必要がある場合があります。
-
-よろしくお願いいたします。
-
-Linden Lab" }
-report-abuse-confirm = { "この問題についてお知らせいただき、ありがとうございます。
-報告内容に違反がないかを確認し、適切な対応を行います。" }
+report-abuse-chat-format = { "時刻：" }{ $time }{ "\u000Aテキスト：" }{ $text }
+report-abuse-need-category = { "この嫌がらせの報告のカテゴリを選択してください。\u000Aカテゴリを選択すると、報告の整理と処理に役立ちます。" }
+report-abuse-need-abuser = { "嫌がらせをした人の名前を入力してください。\u000A正確な値を入力すると、報告の整理と処理に役立ちます。" }
+report-abuse-need-location = { "嫌がらせが起きた場所を入力してください。\u000A正確な値を入力すると、報告の整理と処理に役立ちます。" }
+report-abuse-need-summary = { "起きた嫌がらせの概要を入力してください。\u000A正確な概要を入力すると、報告の整理と処理に役立ちます。" }
+report-abuse-need-details = { "起きた嫌がらせについて詳しく説明してください。\u000A名前や報告する出来事の詳細を含め、できるだけ具体的に記入してください。\u000A正確な説明を入力すると、報告の整理と処理に役立ちます。" }
+report-abuse-copyright = { "住人の皆様へ\u000A\u000A知的財産権の侵害を報告しようとしているようです。正しく報告しているか確認してください：\u000A\u000A(1) 嫌がらせの報告の手続き。住人が" }{ $grid }{ "の権限システムを悪用している（たとえばCopyBotや同様のコピーツールを使って知的財産権を侵害している）と思われる場合は、嫌がらせの報告を提出できます。嫌がらせ対策チームは、" }{ $grid }{ "の利用規約（http://secondlife.com/corporate/tos.php）またはコミュニティスタンダード（http://secondlife.com/corporate/cs.php）に違反する行為を調査し、適切な処分を行います。ただし、嫌がらせ対策チームは" }{ $grid }{ "のワールドからコンテンツを削除する依頼には対応しません。\u000A\u000A(2) DMCAまたはコンテンツ削除の手続き。" }{ $grid }{ "からコンテンツの削除を依頼するには、DMCAポリシー（http://secondlife.com/corporate/dmca.php）に定められた有効な侵害通知を提出する必要があります。\u000A\u000Aそれでも嫌がらせの報告の手続きを続ける場合は、このウィンドウを閉じて報告の送信を完了してください。「CopyBotまたは権限の悪用」という特定のカテゴリを選択する必要がある場合があります。\u000A\u000Aよろしくお願いいたします。\u000A\u000ALinden Lab" }
+report-abuse-confirm = { "この問題についてお知らせいただき、ありがとうございます。\u000A報告内容に違反がないかを確認し、適切な対応を行います。" }
 report-abuse-previous-screenshot = 前回のスクリーンショットを報告に使用しますか？
 report-abuse-screenshot-failed = 報告のスクリーンショットのアップロード中に問題が発生しました。
 report-abuse-send-failed = 嫌がらせの報告を送信できませんでした。もう一度お試しください。
@@ -9470,10 +9366,8 @@ ui-contacts-looking-for-a-group-to-join-try-search = 参加するグループを
 cmdline-dice-provide-positive-values-for-dice-max-100-and-faces = ダイスの数（最大100）と面の数（最大1000）に正の値を指定してください。
 ui-contacts-you-belong-to-groups-remaining = { $count }{ "件のグループに所属しています（残り" }{ $value0 }{ "件）。" }
 ui-contacts-you-belong-to-groups = { $count }{ "件のグループに所属しています。" }
-ui-profile-you-have-not-created-any-picks-click-new-to = { "ピックを作成していません。
-「新規」をクリックしてピックを作成してください。" }
-ui-profile-you-have-not-created-any-classifieds-click-new-to = { "クラシファイド広告を作成していません。
-「新規」をクリックしてクラシファイド広告を作成してください。" }
+ui-profile-you-have-not-created-any-picks-click-new-to = { "ピックを作成していません。\u000A「新規」をクリックしてピックを作成してください。" }
+ui-profile-you-have-not-created-any-classifieds-click-new-to = { "クラシファイド広告を作成していません。\u000A「新規」をクリックしてクラシファイド広告を作成してください。" }
 ui-places-did-not-find-what-you-were-looking-for-try = 探しているものが見つかりませんでしたか？検索を使ってみてください。
 ui-places-did-not-find-what-you-were-looking-for-try-2 = 探しているものが見つかりませんでしたか？検索を使ってみてください。
 ui-land-dialogs-you-do-not-belong-to-any-groups = どのグループにも所属していません。
@@ -9490,9 +9384,7 @@ ui-contacts-you-can-locate-this-person = この人の居場所を確認できま
 build-ui-general-you-can-edit-these-objects = これらのオブジェクトを編集できます
 build-ui-general-you-can-edit-this-object = このオブジェクトを編集できます
 ui-contacts-you-can-edit-delete-or-take-this-person-s = この人のオブジェクトを編集、削除、取得できます
-ui-contacts-you-can-track-your-friends-on-the-map-and = { "フレンドをマップで追跡したり、ログインしたときに知ることができます。
-
-" }{ $value0 }{ "にフレンド登録を申し込みますか？" }
+ui-contacts-you-can-track-your-friends-on-the-map-and = { "フレンドをマップで追跡したり、ログインしたときに知ることができます。\u000A\u000A" }{ $value0 }{ "にフレンド登録を申し込みますか？" }
 world-notifications-teleport = テレポート
 ui-places-teleport-to = { $title }{ "にテレポートしてもよろしいですか？" }
 ui-places-visit-today = 本日{ $time }
@@ -9543,9 +9435,7 @@ ui-places-no-match = 「{ $text }」に一致する場所はありません。
 ui-places-no-favorites = ランドマークの星をクリックするとお気に入りに追加されます。
 ui-places-no-landmarks = ランドマークはまだありません。「ここにランドマーク」で現在地に作成できます。
 ui-places-choose = リストから場所を選択してください。
-ui-land-dialogs-you-are-about-to-abandon-m2-of-land-if = { $value0 }{ "㎡の土地を放棄しようとしています。この区画を放棄すると、あなたのものではなくなりますが、L$は受け取れません。
-
-この土地を放棄してもよろしいですか？" }
+ui-land-dialogs-you-are-about-to-abandon-m2-of-land-if = { $value0 }{ "㎡の土地を放棄しようとしています。この区画を放棄すると、あなたのものではなくなりますが、L$は受け取れません。\u000A\u000Aこの土地を放棄してもよろしいですか？" }
 ui-worldmap-you-are-here = 現在地
 ui-land-dialogs-you-are-about-to-remove-all-applied-settings-do = 適用されたすべての設定を削除しようとしています。本当に続けてもよろしいですか？
 ui-emoji-travel = 旅行
@@ -9755,8 +9645,7 @@ world-teleport-access-preference-changed-title = コンテンツのレーティ�
 world-teleport-access-preference-changed = { "今後、" }{ $rating }{ "のコンテンツがあるリージョンを訪問する前の通知は表示されません。コンテンツの設定は、後で初期設定 › プライバシーで変更できます。" }
 world-teleport-invites-resident-cannot-visit = 住人はこのリージョンを訪問できません。
 world-teleport-invites-request-received = { $name }{ "があなたの場所へのテレポートをリクエストしています。" }{ $message }
-ui-bars-click-to-copy-the-slurl-or-enter-a-destination = { $loc }{ "
-クリックしてSlurlをコピーするか、行き先を入力" }
+ui-bars-click-to-copy-the-slurl-or-enter-a-destination = { $loc }{ "\u000AクリックしてSlurlをコピーするか、行き先を入力" }
 ui-bars-place-menu-tip = Slurl、行き先、権限、履歴
 ui-bars-copy = コピー
 ui-bars-parcel-rights = 区画の権限
@@ -9789,15 +9678,10 @@ world-names-is-now-named = { $old_display_name }{ "（" }{ $slid }{ "）は" }{ 
 build-ui-tools-objects-selected-land-impact-prims = { $roots }{ "個のオブジェクトを選択中、ランドインパクト" }{ $impact }{ "、プリム数" }{ $prims }
 world-blocking-was-removed-from-the-block-list = { $shown }{ "をブロックリストから削除しました。" }
 ui-land-objects-of-will-be-removed = { $sw_total }{ "／" }{ $sw_max }{ "（" }{ $value0 }{ "個が削除されます）" }
-ui-bars-click-sound-and-voice-settings = { $tip }{ "
-クリック：サウンドとボイスの設定" }
-ui-profile-click-change-permissions = { $tip }{ "：" }{ $state }{ "
-クリック：権限を変更" }
-ui-context-are-you-sure-you-want-to-delete-these-objects = { $value0 }{ "
-
-これらのオブジェクトを削除してもよろしいですか？" }
-ui-parcel-icons-click-about-land = { $value0 }{ "
-クリック：土地情報" }
+ui-bars-click-sound-and-voice-settings = { $tip }{ "\u000Aクリック：サウンドとボイスの設定" }
+ui-profile-click-change-permissions = { $tip }{ "：" }{ $state }{ "\u000Aクリック：権限を変更" }
+ui-context-are-you-sure-you-want-to-delete-these-objects = { $value0 }{ "\u000A\u000Aこれらのオブジェクトを削除してもよろしいですか？" }
+ui-parcel-icons-click-about-land = { $value0 }{ "\u000Aクリック：土地情報" }
 ui-parcel-icons-name-voice = ボイス
 ui-parcel-icons-name-no-voice = ボイスなし
 ui-parcel-icons-name-fly = 飛行
@@ -9813,10 +9697,8 @@ ui-parcel-icons-name-damage = ダメージ
 ui-parcel-icons-name-see = アバターが見える
 ui-parcel-icons-name-isolated = 隔離された区画
 ui-parcel-icons-name-frozen = フリーズ
-ui-worldmap-l-unknown-area = { $value0 }{ "
-L$ " }{ $price }{ "（面積不明）" }
-ui-worldmap-at-utc = { $value0 }{ "
-" }{ $h }：{ $m }{ "ＵＴＣ" }
+ui-worldmap-l-unknown-area = { $value0 }{ "\u000AL$ " }{ $price }{ "（面積不明）" }
+ui-worldmap-at-utc = { $value0 }{ "\u000A" }{ $h }：{ $m }{ "ＵＴＣ" }
 ui-appearance-worn = 着用中
 ui-bars-nearby-chat-and-conversations = 近くのチャットと会話
 ui-bars-conversations-open = 会話を開く
@@ -10143,27 +10025,11 @@ build-ui-tools-stretch-textures = テクスチャを引き延ばす
 build-ui-tools-follow-edit-object = 編集中はオブジェクトを追う
 build-wheel-on-hover = ポインター下の値をホイールで変更
 ui-worldmap-events = イベント
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects = この区画でグループ「{ $value0 }{ "」と共有されているすべてのオブジェクトを、以前の所有者のインベントリに返却してもよろしいですか？
-
-*警告* グループに譲渡された譲渡不可のオブジェクトは削除されます！
-
-オブジェクト：" }{ $value1 }
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-2 = { "この区画にある、あなたが所有していないすべてのオブジェクトを所有者のインベントリに返却してもよろしいですか？グループに譲渡された譲渡可能なオブジェクトは以前の所有者に返却されます。
-
-*警告* グループに譲渡された譲渡不可のオブジェクトはすべて削除されます！
-
-オブジェクト：" }{ $value0 }
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-3 = { "この区画にある、あなたが所有するすべてのオブジェクトをインベントリに返却してもよろしいですか？
-
-オブジェクト：" }{ $value0 }
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-4 = { "この区画にある、" }{ $value0 }{ "が所有していないすべてのオブジェクトを所有者のインベントリに返却してもよろしいですか？グループに譲渡された譲渡可能なオブジェクトは以前の所有者に返却されます。
-
-*警告* グループに譲渡された譲渡不可のオブジェクトはすべて削除されます！
-
-オブジェクト：" }{ $value1 }
-ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-5 = { "この区画にある、" }{ $value0 }{ "が所有するすべてのオブジェクトをそのインベントリに返却してもよろしいですか？
-
-オブジェクト：" }{ $value1 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects = この区画でグループ「{ $value0 }{ "」と共有されているすべてのオブジェクトを、以前の所有者のインベントリに返却してもよろしいですか？\u000A\u000A*警告* グループに譲渡された譲渡不可のオブジェクトは削除されます！\u000A\u000Aオブジェクト：" }{ $value1 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-2 = { "この区画にある、あなたが所有していないすべてのオブジェクトを所有者のインベントリに返却してもよろしいですか？グループに譲渡された譲渡可能なオブジェクトは以前の所有者に返却されます。\u000A\u000A*警告* グループに譲渡された譲渡不可のオブジェクトはすべて削除されます！\u000A\u000Aオブジェクト：" }{ $value0 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-3 = { "この区画にある、あなたが所有するすべてのオブジェクトをインベントリに返却してもよろしいですか？\u000A\u000Aオブジェクト：" }{ $value0 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-4 = { "この区画にある、" }{ $value0 }{ "が所有していないすべてのオブジェクトを所有者のインベントリに返却してもよろしいですか？グループに譲渡された譲渡可能なオブジェクトは以前の所有者に返却されます。\u000A\u000A*警告* グループに譲渡された譲渡不可のオブジェクトはすべて削除されます！\u000A\u000Aオブジェクト：" }{ $value1 }
+ui-land-dialogs-are-you-sure-you-want-to-return-all-objects-5 = { "この区画にある、" }{ $value0 }{ "が所有するすべてのオブジェクトをそのインベントリに返却してもよろしいですか？\u000A\u000Aオブジェクト：" }{ $value1 }
 ui-contacts-are-you-sure-you-want-to-remove-these-avatars = { "これらのアバター" }{ $target }{ "を" }{ $set }{ "から削除してもよろしいですか？" }
 ui-contacts-are-you-sure-you-want-to-delete-you-cannot = { $s }{ "を削除してもよろしいですか？元に戻すことはできません。" }
 ui-contacts-are-you-sure-you-want-to-remove-from = { $target }{ "を" }{ $set }{ "から削除してもよろしいですか？" }
@@ -10201,8 +10067,7 @@ extra-i-can-see-them-on-the-map = マップでこの人を見られる
 extra-fly-land-f = 飛ぶ／着地（F）
 extra-sit-on-ground-stand-up = 地面に座る／立ち上がる
 extra-browser-unavailable-slplugin-cef-plugins = ブラウザは利用できません（SLPlugin／CEFプラグイン）
-extra-object-owned-by-requests-permission-to = { $owner_name }{ "が所有するオブジェクト「" }{ $object_name }{ "」が次の権限を求めています：
-•" }{ $value0 }
+extra-object-owned-by-requests-permission-to = { $owner_name }{ "が所有するオブジェクト「" }{ $object_name }{ "」が次の権限を求めています：\u000A•" }{ $value0 }
 extra-offers-a-link = 「{ $object_name }」がリンクを提示しています
 extra-jan = 1月
 extra-mar = 3月
@@ -10269,27 +10134,7 @@ hud-move-locked = クイック移動をロック
 hud-local-scale-reset = １００％にリセット
 hud-local-scale-forget = 保存したサイズを消去
 hud-local-scale-help = ＨＵＤでキーを押したまま、左ドラッグで移動、ホイールでサイズ変更、Shiftでより細かく調整します。サイズは名前と制作者ごとに、このアカウント用としてこのＰＣに保存されます。ＨＵＤの編集中は、このキーを押さずにホイールを回すとすべてのＨＵＤの表示がズームします。
-cli-usage = { "DREAMZビューア
-
-使い方：aurora-viewer [--title <text>] [--fps-limit <fps>] [--vr] [--language <code>] [--grid <name>]
-                     [--login <first> <last>] [--version] [--uninstall] [<slurl>]
-
-  --title <text>   このウィンドウ（\"DREAMZビューア <version> - <text>\"）とログファイル
-                   （aurora-<text>.log、デモモードでは aurora-demo-<text>.log）に名前を付ける
-  --fps-limit <fps>  初期設定を保存せずに、このプロセスを1～500 ＦＰＳに制限する
-  --language <code>  このプロセスのＵＩ言語を上書きする（" }{ $languages }{ "）
-  --grid <name>    agni、aditi、保存されたグリッド名、またはログインＵＲＩで起動する（--loginuri <uri> も可）
-  --login <first> <last>  このアカウントに記憶されたパスワードですぐにログインする
-  <slurl>, --url <slurl>  この場所から開始する。以降の引数は読み込まれない。すでに
-                   起動しているビューアがあれば、そちらが受け取る
-  --vr             ワールドが表示されたらVRに入ります（ヘッドセット接続時）
-  -V, --version   起動せずにコンパイルされたビューアのバージョンを表示する
-  --uninstall      DREAMZがフォルダの外に登録したもの（リンクハンドラ、資格情報ストア、
-                   Blenderアドオン）を削除し、その内容と残りのフォルダを表示して終了する
-  -h, --help       このヘルプを表示する
-
-テスト用のスイッチは環境変数です（AURORA_DEMO=1、AURORA_CAPTURE=...）：
-README.md を参照してください。" }
+cli-usage = { "DREAMZビューア\u000A\u000A使い方：aurora-viewer [--title <text>] [--fps-limit <fps>] [--vr] [--language <code>] [--grid <name>]\u000A                     [--login <first> <last>] [--version] [--uninstall] [<slurl>]\u000A\u000A  --title <text>   このウィンドウ（\"DREAMZビューア <version> - <text>\"）とログファイル\u000A                   （aurora-<text>.log、デモモードでは aurora-demo-<text>.log）に名前を付ける\u000A  --fps-limit <fps>  初期設定を保存せずに、このプロセスを1～500 ＦＰＳに制限する\u000A  --language <code>  このプロセスのＵＩ言語を上書きする（" }{ $languages }{ "）\u000A  --grid <name>    agni、aditi、保存されたグリッド名、またはログインＵＲＩで起動する（--loginuri <uri> も可）\u000A  --login <first> <last>  このアカウントに記憶されたパスワードですぐにログインする\u000A  <slurl>, --url <slurl>  この場所から開始する。以降の引数は読み込まれない。すでに\u000A                   起動しているビューアがあれば、そちらが受け取る\u000A  --vr             ワールドが表示されたらVRに入ります（ヘッドセット接続時）\u000A  -V, --version   起動せずにコンパイルされたビューアのバージョンを表示する\u000A  --uninstall      DREAMZがフォルダの外に登録したもの（リンクハンドラ、資格情報ストア、\u000A                   Blenderアドオン）を削除し、その内容と残りのフォルダを表示して終了する\u000A  -h, --help       このヘルプを表示する\u000A\u000Aテスト用のスイッチは環境変数です（AURORA_DEMO=1、AURORA_CAPTURE=...）：\u000AREADME.md を参照してください。" }
 demo-media-page = { "data:text/html;charset=utf-8,<html><body style='margin:0;height:100vh;background:linear-gradient(135deg,%232a1f4a,%230f6d6d);color:white;font:56px sans-serif;text-align:center'><h1 style='margin:40px 0 10px'>DREAMZメディア</h1><p id='t' style='font-size:90px;margin:10px'>--</p><button onclick=\"document.body.style.background='%237a3b9c';this.textContent='クリックされました！'\" style='font-size:48px;padding:10px 40px'>クリック</button><br><input placeholder='ここに記入' style='font-size:44px;margin-top:30px;width:70%'><script>setInterval(function(){document.getElementById('t').textContent=new Date().toLocaleTimeString()},250)</script></body></html>" }
 demo-nearby-media-page-cinema = { "data:text/html;charset=utf-8,<html><head><title>広場の映画館</title></head><body style='margin:0;height:100vh;background:%23402060;color:white;font:64px sans-serif;text-align:center'><h1 style='margin-top:180px'>映画館</h1></body></html>" }
 demo-nearby-media-page-next-door = { "data:text/html;charset=utf-8,<html><head><title>隣の区画</title></head><body style='margin:0;height:100vh;background:%23205040;color:white;font:64px sans-serif;text-align:center'><h1 style='margin-top:180px'>隣の区画</h1></body></html>" }
@@ -10320,8 +10165,7 @@ status-loading-3 = { "　（読み込んでいます…）" }
 status-terrain-objects-textures = { $value0 }{ "・地形" }{ $value1 }{ "％・オブジェクト" }{ $value2 }{ "・テクスチャ" }{ $value3 }／{ $value4 }
 status-v-version-available = v{ $version }{ "が利用可能" }
 status-second-life-beta-aditi = Second Lifeベータ（Aditi）
-status-name-distance-d-m = { $name }{ "
-（距離：" }{ $d }{ "ｍ）" }
+status-name-distance-d-m = { $name }{ "\u000A（距離：" }{ $d }{ "ｍ）" }
 status-budget-mb = { $budget }{ "㎆" }
 status-fps = { "fps" }
 status-urls = 件のＵＲＬ
@@ -10332,19 +10176,8 @@ status-fps-fps = { $fps }{ "fps" }
 status-unknown = （不明）
 status-public = （公開）
 status-readme-txt = README.txt
-status-aurora-viewer-skin-theme-json-colors = { "DREAMZビューアのスキン
-
-theme.json  : 色（#RRGGBB）、角、フォントサイズ
-layout.json : ツールバーのボタン（アイコン＋コマンド）、チャットのオプション
-（デフォルト値から始めるには *.example.json ファイルをコピーしてください）
-icons/      : 組み込みのアイコンを置き換えるPNGファイル（同じファイル名）
-
-ワールド内にいる間、変更は自動的に再読み込みされます。
-コマンド：help, conversations, speak, fly, mouselook, people, friends, inventory,
-appearance, search, worldmap, minimap, performance, sit, home, preferences。
-" }
-status-area-m-l-price-l-m = { $value0 }{ "
-" }{ $area }{ "㎡　L$ " }{ $price }{ "（" }{ $value1 }{ "L$／㎡）" }
+status-aurora-viewer-skin-theme-json-colors = { "DREAMZビューアのスキン\u000A\u000Atheme.json  : 色（#RRGGBB）、角、フォントサイズ\u000Alayout.json : ツールバーのボタン（アイコン＋コマンド）、チャットのオプション\u000A（デフォルト値から始めるには *.example.json ファイルをコピーしてください）\u000Aicons/      : 組み込みのアイコンを置き換えるPNGファイル（同じファイル名）\u000A\u000Aワールド内にいる間、変更は自動的に再読み込みされます。\u000Aコマンド：help, conversations, speak, fly, mouselook, people, friends, inventory,\u000Aappearance, search, worldmap, minimap, performance, sit, home, preferences。\u000A" }
+status-area-m-l-price-l-m = { $value0 }{ "\u000A" }{ $area }{ "㎡　L$ " }{ $price }{ "（" }{ $value1 }{ "L$／㎡）" }
 status-days = { "日" }
 status-hours = { "時間" }
 status-hrs = { $value0 }{ "時間" }
@@ -13779,11 +13612,7 @@ currency-confirm-intro = この取引では：
 currency-confirm-action = L$ { $lindens }を約{ $cost }で購入
 currency-confirm-question = この購入を続けてもよろしいですか？
 currency-confirm-password = パスワードを再入力してＯＫをクリックしてください。
-currency-bought = { "お支払いありがとうございます！
-
-処理が完了するとL$の残高が更新されます。処理に２０分以上かかった場合、取引はキャンセルされる場合があります。その場合、購入金額は米ドル残高に入金されます。
-
-支払いの状況は、アカウントの取引履歴ページで確認できます。" }
+currency-bought = { "お支払いありがとうございます！\u000A\u000A処理が完了するとL$の残高が更新されます。処理に２０分以上かかった場合、取引はキャンセルされる場合があります。その場合、購入金額は米ドル残高に入金されます。\u000A\u000A支払いの状況は、アカウントの取引履歴ページで確認できます。" }
 demo-currency-refused = L$購入サービスの拒否をシミュレートしました（デモ）。
 demo-pay-message = コンサートをありがとう ✨
 

@@ -1808,3 +1808,15 @@ happens, note: how long the freeze lasted, whether it closed,
 recovered by itself, or showed that box (and which button),
 roughly how many people were around, and how long after
 landing.
+
+.26 locale fix: the .25 Windows build failed at Verify compiled
+version because en/fr/ja catalogs had every \u000A escape inside
+Fluent string literals decoded to a literal newline (171 per
+file), which Fluent rejects (UnterminatedStringLiteral /
+ExpectedToken('=')). Re-encoded them, restored fr \u00A0, fixed
+one en "colours" -> "colors", and added the missing en-GB
+spelling overrides (favorites two-rows, tab color, skins note,
+light-mode hint). cargo test -p aurora-i18n passes (34 tests,
+all bundled catalogs parse) and cargo check -p aurora-viewer
+passes. .25 tag/build produced no release; .26 carries the
+same Diamond Dream AFK + crowd crash guard as .25.
