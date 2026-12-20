@@ -311,6 +311,14 @@ pub enum Data {
         who: Uuid,
         online: bool,
     },
+    /// DREAMZ .28: someone entered/left our sim (radar), a top
+    /// banner only, never kept in the list. `count` > 1 is a
+    /// coalesced burst ("3 people entered the sim"), `who` nil.
+    SimPresence {
+        who: Uuid,
+        entered: bool,
+        count: u32,
+    },
     /// The messages of a conversation that arrived while it was not in
     /// sight: one entry per conversation, updated by each new message.
     Message {
@@ -531,7 +539,12 @@ impl Notification {
     /// Needs an answer (stays until answered).
     pub fn interactive(&self) -> bool {
         match &self.data {
-            Data::None | Data::Presence { .. } | Data::Message { .. } | Data::Delivery { .. } | Data::RegionMessage { .. } => false,
+            Data::None
+            | Data::Presence { .. }
+            | Data::SimPresence { .. }
+            | Data::Message { .. }
+            | Data::Delivery { .. }
+            | Data::RegionMessage { .. } => false,
             Data::GroupNotice { .. } => self.offered_attachment().is_some(),
             _ => true,
         }
@@ -592,7 +605,16 @@ impl Notification {
         // silently behind the flashing badge.
         !matches!(
             self.data,
-            Data::Dialog { .. } | Data::TextBox { .. } | Data::Permissions { .. } | Data::Message { group: false, .. }
+            Data::Dialog { .. }
+                | Data::TextBox { .. }
+                | Data::Permissions { .. }
+                | Data::Message { group: false, .. }
+                // .28: a friend logging in or out pops at the top
+                // like a teleport/message (Kela: "if a friend logs
+                // in and logs out can we have that pop up in that
+                // same spot"); groups stay silent behind the badge
+                | Data::Presence { .. }
+                | Data::SimPresence { .. }
         )
     }
 
@@ -615,12 +637,22 @@ impl Notification {
     pub fn dreamz_top_banner(&self) -> bool {
         matches!(
             self.data,
-            Data::Lure { .. } | Data::TeleportRequest { .. } | Data::Message { group: false, .. }
+            Data::Lure { .. }
+                | Data::TeleportRequest { .. }
+                | Data::Message { group: false, .. }
+                // .28: friend online/offline + sim join/leave in
+                // the same top stack
+                | Data::Presence { .. }
+                | Data::SimPresence { .. }
         )
     }
 
     pub fn opens(&self) -> bool {
-        matches!(self.data, Data::Presence { online: true, .. } | Data::Message { .. })
+        // .28: offline opens their conversation too, not just online
+        matches!(
+            self.data,
+            Data::Presence { .. } | Data::SimPresence { count: 1, .. } | Data::Message { .. }
+        )
     }
 
     /// Closing it answers "no"; a link has no answer, a resident's
@@ -631,6 +663,7 @@ impl Notification {
             Data::None
             | Data::Url(_)
             | Data::Presence { .. }
+            | Data::SimPresence { .. }
             | Data::Message { .. }
             | Data::RegionRestart
             | Data::RegionMessage { .. }
@@ -712,6 +745,10 @@ pub struct Notifications {
     /// Our legacy full name ("First Last"), for the answers that carry it.
     pub own_name: String,
     pub toasts: ToastPrefs,
+    /// DREAMZ .28: friends whose online/offline banner + sound are
+    /// muted (right-click their conversation > Notify online /
+    /// offline), given by the app from the settings.
+    pub presence_muted: HashSet<Uuid>,
     /// The world is shown (the loading screen gone). Before that, the
     /// friends already online that the server announces at login get no
     /// toast: Firestorm's tip channel drops them until handleLoginComplete
@@ -738,6 +775,15 @@ pub struct Notifications {
 }
 
 const MAX: usize = 100;
+
+/// "3 people entered the sim" / "3 people left the sim" (.28).
+fn sim_presence_title(count: u32, entered: bool) -> String {
+    if entered {
+        aurora_i18n::tr!("ui-notifications-sim-entered-many", count = i64::from(count))
+    } else {
+        aurora_i18n::tr!("ui-notifications-sim-left-many", count = i64::from(count))
+    }
+}
 
 impl Notifications {
     /// Refresh an active notification's presentation, including the entry
@@ -942,6 +988,66 @@ impl Notifications {
             n.transient = true;
         }
         id
+    }
+
+    /// DREAMZ .28: sim join/leave top banner(s) for one radar
+    /// sweep. A burst over two in one direction coalesces into
+    /// one banner, and merges into a still-pending combined
+    /// banner of the same direction, so a busy sim never floods
+    /// the top stack. `people` is (id, name, detail) per person.
+    pub fn push_sim_presence(&mut self, people: &[(Uuid, String, String)], entered: bool) {
+        if people.is_empty() {
+            return;
+        }
+        if people.len() <= 2 {
+            for (who, name, detail) in people {
+                let id = self.push(
+                    Kind::Presence,
+                    name.clone(),
+                    detail.clone(),
+                    Data::SimPresence {
+                        who: *who,
+                        entered,
+                        count: 1,
+                    },
+                );
+                if let Some(n) = self.list.iter_mut().find(|n| n.id == id) {
+                    n.transient = true;
+                }
+                self.link_name(id, name.clone(), NameTarget::Avatar(*who));
+            }
+            return;
+        }
+        let names = people.iter().map(|(_, name, _)| name.as_str()).collect::<Vec<_>>().join(", ");
+        if let Some(n) = self
+            .list
+            .iter_mut()
+            .find(|n| matches!(n.data, Data::SimPresence { entered: e, count, .. } if e == entered && count > 1))
+        {
+            if let Data::SimPresence { count, .. } = &mut n.data {
+                *count += people.len() as u32;
+                n.title = sim_presence_title(*count, entered);
+            }
+            if !n.body.is_empty() {
+                n.body.push_str(", ");
+            }
+            n.body.push_str(&names);
+            return;
+        }
+        let count = people.len() as u32;
+        let id = self.push(
+            Kind::Presence,
+            sim_presence_title(count, entered),
+            names,
+            Data::SimPresence {
+                who: Uuid::nil(),
+                entered,
+                count,
+            },
+        );
+        if let Some(n) = self.list.iter_mut().find(|n| n.id == id) {
+            n.transient = true;
+        }
     }
 
     /// The avatar complexity notice: it replaces the one still out (unique
@@ -1492,13 +1598,6 @@ mod tests {
                     confirming: false,
                 },
             ),
-            (
-                Kind::Presence,
-                Data::Presence {
-                    who: Uuid::nil(),
-                    online: true,
-                },
-            ),
             (Kind::Url, Data::Url("https://example.com".into())),
         ] {
             let id = n.push(kind, "x", "y", data);
@@ -1532,7 +1631,51 @@ mod tests {
                 .all(|x| !x.dreamz_top_banner() && x.dreamz_silent()),
             "a group message stays silent behind the badge"
         );
+        // .28: a friend online/offline pops at the top like a
+        // teleport/message, never silent, never a group toast
+        for online in [true, false] {
+            let id = n.push_presence(Uuid::from_u128(7), "Jane Doe", online);
+            let p = n.list.iter().find(|x| x.id == id).unwrap();
+            assert!(p.dreamz_top_banner() && !p.dreamz_silent() && p.opens() && !p.is_group());
+        }
         assert!(crate::settings::Settings::default().dreamz_no_popups);
+        assert!(crate::settings::Settings::default().toast_friends_online);
+    }
+
+    #[test]
+    fn sim_presence_bursts_coalesce_into_one_banner() {
+        let mut n = Notifications::default();
+        let people: Vec<_> = (1..=3u128)
+            .map(|i| (Uuid::from_u128(i), format!("Person {i}"), "entered the sim.".to_owned()))
+            .collect();
+        n.push_sim_presence(&people, true);
+        assert_eq!(n.list.len(), 1);
+        assert!(matches!(
+            n.list[0].data,
+            Data::SimPresence {
+                entered: true,
+                count: 3,
+                ..
+            }
+        ));
+        assert!(n.list[0].dreamz_top_banner() && !n.list[0].opens());
+        // another burst merges into the pending combined banner
+        n.push_sim_presence(&people, true);
+        assert_eq!(n.list.len(), 1);
+        assert!(matches!(n.list[0].data, Data::SimPresence { count: 6, .. }));
+        // one or two stay individual and clickable
+        n.push_sim_presence(&people[..1], false);
+        let one = n.list.last().unwrap();
+        assert!(
+            matches!(
+                one.data,
+                Data::SimPresence {
+                    entered: false,
+                    count: 1,
+                    ..
+                }
+            ) && one.opens()
+        );
     }
 
     #[test]

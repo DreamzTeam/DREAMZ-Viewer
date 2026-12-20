@@ -17681,6 +17681,14 @@ ui-chat-pinned = ピン留め
 
 ui-chat-pin-toggle = 会話をピン留め／解除
 ui-chat-ringtone = 着信音
+ui-options-sim-presence-pop = SIM入退室ポップアップ
+ui-options-sim-presence-pop-hint = 誰かがSIMに入る／出るとき、テレポートやメッセージと同じ上部に表示します。
+ui-notifications-sim-entered = がSIMに入りました（{ $distance } m）。
+ui-notifications-sim-entered-unknown = がSIMに入りました。
+ui-notifications-sim-left = がSIMを出ました。
+ui-notifications-sim-entered-many = { $count } 人がSIMに入りました
+ui-notifications-sim-left-many = { $count } 人がSIMを出ました
+ui-chat-notify-online-offline = オンライン／オフラインを通知
 ui-chat-ringtone-imessage = 💬 iMessage
 ui-chat-ringtone-diamond = 💎 ダイヤモンド
 ui-chat-ringtone-crown = 👑 クラウン

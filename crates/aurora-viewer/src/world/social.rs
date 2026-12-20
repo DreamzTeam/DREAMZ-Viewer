@@ -336,6 +336,13 @@ impl Social {
         out
     }
 
+    /// Drop queued online/offline notices without telling anyone:
+    /// the login/reconnect friend-list sync (.28, so the friends
+    /// already online never spam banners when the world shows).
+    pub fn clear_online_notices(&mut self) {
+        self.online_notices.clear();
+    }
+
     pub fn is_friend(&self, id: &Uuid) -> bool {
         self.friends.has(id)
     }

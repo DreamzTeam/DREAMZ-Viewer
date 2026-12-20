@@ -149,11 +149,11 @@ fn a_friend_online_is_a_toast_that_never_enters_the_bell() {
     // and no line of nearby chat by default (OnlineOfflinetoNearbyChat off)
     assert!(!nearby_line_of(&w, JANE));
     assert!(!w.chat.iter().any(|l| l.kind == ChatKind::System && l.text.contains("Jane Doe")));
-    // going offline: a toast that opens nothing
+    // going offline: .28 its top banner opens their conversation too
     w.social.set_online(&[JANE], false);
     w.flush_online_notices();
     let off = w.notifications.list.iter().rev().find(|n| n.kind == Kind::Presence).unwrap();
-    assert!(matches!(off.data, Data::Presence { online: false, .. }) && !off.opens());
+    assert!(matches!(off.data, Data::Presence { online: false, .. }) && off.opens() && off.dreamz_top_banner());
     assert_eq!(w.notifications.unread(), 0);
 }
 
@@ -231,7 +231,9 @@ fn the_nearby_chat_line_of_a_friend_follows_its_own_preference() {
 
 #[test]
 fn friend_toasts_follow_the_preference_dnd_and_blocks() {
-    for (pref, dnd, blocked) in [(false, false, false), (true, true, false), (true, false, true)] {
+    // .28: do not disturb queues it (its banner holds), so only
+    // the preference off / blocked cases below stay empty
+    for (pref, dnd, blocked) in [(false, false, false), (true, false, true)] {
         let mut w = world();
         w.notifications.toasts.presence = pref;
         w.status.dnd = dnd;
@@ -246,6 +248,40 @@ fn friend_toasts_follow_the_preference_dnd_and_blocks() {
             "pref {pref}, dnd {dnd}, blocked {blocked}"
         );
     }
+}
+
+#[test]
+fn friend_presence_holds_in_dnd_and_mutes_per_friend() {
+    // .28: in do not disturb the notice queues for its held top
+    // banner, with no sound; a muted friend gets neither
+    let mut w = world();
+    w.status.dnd = true;
+    w.social.form_friendship(JANE);
+    w.social.set_online(&[JANE], true);
+    w.flush_online_notices();
+    assert!(
+        w.notifications
+            .list
+            .iter()
+            .any(|n| n.kind == Kind::Presence && n.dreamz_top_banner())
+    );
+    assert!(w.ui_sounds.is_empty(), "no presence sound in do not disturb");
+    let mut w = world();
+    w.notifications.presence_muted.insert(JANE);
+    w.social.form_friendship(JANE);
+    w.social.form_friendship(TOM);
+    w.social.set_online(&[JANE, TOM], true);
+    w.flush_online_notices();
+    let who: Vec<_> = w
+        .notifications
+        .list
+        .iter()
+        .filter_map(|n| match n.data {
+            Data::Presence { who, .. } => Some(who),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(who, vec![TOM], "muted friend silenced, other friend pops");
 }
 
 #[test]

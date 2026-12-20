@@ -999,6 +999,12 @@ fn notifications(cx: &mut Cx) {
             tr!("ui-options-toast-friends-online-hint"),
             &field!(toast_friends_online),
         );
+        // DREAMZ .28: radar sim join/leave in the same top stack
+        cx.toggle(
+            tr!("ui-options-sim-presence-pop"),
+            tr!("ui-options-sim-presence-pop-hint"),
+            &field!(dreamz_sim_presence_pop),
+        );
         // where they stand with Aurora's center; the Legacy toasts keep
         // them in their own stack (top right, like its notification channel)
         let center = cx.s.notifications_style == crate::settings::NotificationsStyle::Aurora;

@@ -1865,3 +1865,25 @@ header button, from phone Contacts, accept/decline on the
 other side; Phone mode looks like a phone with no Conversations
 bar, drag/resize it, minimize/close from the status bar,
 switch Tab/Phone and check each size stayed.
+
+## .28 friend online/offline + sim join/leave top banners
+
+Kela 2026-12-19: a friend logging in/out should pop up in the
+same top spot as teleports/messages; she was not being notified
+when people got online/offline. Root cause: presence notices
+existed but DREAMZ no-popups mode silenced them and they were
+not top banners. Now friend online (green dot) / offline and
+radar sim entered (with distance) / left pop in the same
+RIGHT_TOP stack as teleports and private messages: picture,
+name, auto-dismiss, max three shown with "+ N more" queue,
+click opens their conversation, do not disturb holds them
+(no sound then), groups stay silent behind the badge.
+Settings v75 turns both on once: Preferences > Chat >
+Notifications "Friends online / offline" and the separate
+"Sim join / leave pop-up". Right-click a friend's conversation
+> "Notify online / offline" mutes that friend's banner+sound.
+Login/reconnect friend sync and the first 20 seconds after
+arriving in a region never banner people already there; sim
+bursts over two coalesce ("3 people entered the sim") and
+merge into a pending combined banner. Nearby-chat radar lines
+unchanged. Not called fixed until Kela tests on the Victus.

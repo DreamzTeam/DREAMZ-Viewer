@@ -7085,9 +7085,16 @@ impl World {
             let for_set = self.contact_sets.notify_for(&id);
             let toast = self.notifications.toasts.presence || (self.contact_sets.notices_toast && for_set);
             let in_chat = self.notifications.toasts.presence_in_chat || (self.contact_sets.notices_chat && for_set);
-            // FIRE-2731 (on_avatar_name_cache_notify)
-            self.ui_sounds
-                .push(if online { UiSound::FriendOnline } else { UiSound::FriendOffline });
+            // .28: per-friend mute (right-click > Notify online /
+            // offline) silences their banner and sound
+            let muted = self.notifications.presence_muted.contains(&id);
+            // FIRE-2731 (on_avatar_name_cache_notify); .28: only
+            // with the banner, never during login, in do not
+            // disturb, for a blocked resident or a muted friend
+            if toast && self.notifications.started && !self.status.dnd && !self.mutes.is_muted_id(&id) && !muted {
+                self.ui_sounds
+                    .push(if online { UiSound::FriendOnline } else { UiSound::FriendOffline });
+            }
             // the line of an open conversation with them, so a message is not
             // written to someone who just left
             // (LLIMModel::proccessOnlineOfflineNotification, llimview.cpp):
@@ -7096,8 +7103,10 @@ impl World {
                 self.session_system(id, n.clone());
             }
             // the toast of LLNotificationTipHandler (ChatOnlineNotification),
-            // never during login, in do not disturb nor for a blocked resident
-            if toast && self.notifications.started && !self.status.dnd && !self.mutes.is_muted_id(&id) {
+            // never during login nor for a blocked/muted friend;
+            // .28: in do not disturb it is still queued and its top
+            // banner holds until do not disturb ends, like a message
+            if toast && self.notifications.started && !self.mutes.is_muted_id(&id) && !muted {
                 let notification = self.notifications.push_presence(id, n.clone(), online);
                 self.notifications.link_name(
                     notification,
@@ -7229,7 +7238,7 @@ impl World {
     pub fn open_from_notification(&mut self, id: u64) -> Option<Uuid> {
         let n = self.notifications.list.iter().find(|n| n.id == id)?;
         let session = match n.data {
-            notifications::Data::Presence { who, online: true } => {
+            notifications::Data::Presence { who, .. } | notifications::Data::SimPresence { who, count: 1, .. } => {
                 self.social.session_mut(who);
                 who
             }

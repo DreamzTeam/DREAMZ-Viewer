@@ -117,6 +117,16 @@ pub(super) fn items(
             }
         });
     }
+    // DREAMZ .28: per-friend online/offline banner choice
+    if let Some(id) = conversation
+        && world.social.is_friend(&id)
+    {
+        let muted = world.notifications.presence_muted.contains(&id);
+        let mark = if muted { "bell-off" } else { "check" };
+        if menu::item(ui, p, mark, aurora_i18n::tr!("ui-chat-notify-online-offline")) {
+            actions.push(ConvAction::TogglePresenceNotify(id));
+        }
+    }
     // Nearby chat itself always stays open.
     let Some(id) = conversation else {
         history(ui);

@@ -1581,6 +1581,10 @@ pub struct Settings {
     pub chat_lines_direction: ChatLinesDirection,
     /// Toast when a friend comes online or goes offline (ChatOnlineNotification, on).
     pub toast_friends_online: bool,
+    /// DREAMZ .28: radar sim join/leave pops at the top with
+    /// teleports/messages (separate from friend online/offline).
+    #[serde(default)]
+    pub dreamz_sim_presence_pop: bool,
     /// The same notices as a line of nearby chat (OnlineOfflinetoNearbyChat;
     /// off here, on in the Legacy Viewer's own settings).
     pub friends_online_in_chat: bool,
@@ -1906,6 +1910,10 @@ pub struct Settings {
     /// Absent = the default iMessage sound.
     #[serde(default)]
     pub person_ringtones: std::collections::HashMap<uuid::Uuid, DreamzRingtone>,
+    /// DREAMZ .28: friends whose online/offline top banner and
+    /// sound are muted (right-click their conversation).
+    #[serde(default)]
+    pub presence_muted_friends: Vec<uuid::Uuid>,
     /// DREAMZ: the ringtone everyone without their own assigned
     /// sound uses (Preferences > Chat, previewed there).
     #[serde(default)]
@@ -2690,7 +2698,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 74;
+const SETTINGS_VERSION: u32 = 75;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3352,6 +3360,7 @@ impl Default for Settings {
             chat_console_max_lines: 8,
             chat_lines_direction: ChatLinesDirection::Auto,
             toast_friends_online: true,
+            dreamz_sim_presence_pop: true,
             friends_online_in_chat: false,
             presence_position: PresencePosition::TopRight,
             friend_request_prompt: true,
@@ -3452,6 +3461,7 @@ impl Default for Settings {
             auto_accept_friendship: true,
             pinned_conversations: Vec::new(),
             person_ringtones: std::collections::HashMap::new(),
+            presence_muted_friends: Vec::new(),
             default_ringtone: DreamzRingtone::Imessage,
             show_accepted_in_inventory: false,
             ground_avatar_feet: false,
@@ -4758,6 +4768,15 @@ impl Settings {
             self.auto_accept_inventory = true;
             self.auto_accept_group_invites = true;
             self.auto_accept_friendship = true;
+        }
+        if self.settings_version < 75 {
+            // DREAMZ .28 (Kela: friend log in/out should pop at
+            // the top like teleports/messages; she was not being
+            // notified): friend online/offline banners on once;
+            // turning them off in Preferences > Chat >
+            // Notifications afterwards stays.
+            self.toast_friends_online = true;
+            self.dreamz_sim_presence_pop = true;
         }
         if self.settings_version < 74 {
             // DREAMZ .24 (Kela's screenshot of Firestorm's camera

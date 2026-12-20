@@ -2054,6 +2054,9 @@ pub enum ConvAction {
     /// DREAMZ: give this person their own ringtone (None = back to
     /// the default sound); the app saves it and previews it.
     SetRingtone(uuid::Uuid, Option<crate::settings::DreamzRingtone>),
+    /// DREAMZ .28: notify (or stop notifying) when this friend
+    /// logs in/out; the app saves it in the settings.
+    TogglePresenceNotify(uuid::Uuid),
     Local(OutgoingChat),
     Im {
         to: uuid::Uuid,

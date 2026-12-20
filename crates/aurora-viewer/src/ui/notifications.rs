@@ -191,7 +191,7 @@ pub fn more_link_shows(behind: usize, hidden: bool) -> bool {
 fn toast_seconds(n: &Notification, message_seconds: f64, tip_seconds: f64) -> f64 {
     match n.data {
         // LLNotificationTipHandler::processNotification
-        Data::Presence { .. } => tip_seconds,
+        Data::Presence { .. } | Data::SimPresence { .. } => tip_seconds,
         Data::Message { .. } => message_seconds,
         // ShowMyComplexityChanges (the notice's expiry)
         Data::Complexity { seconds } => f64::from(seconds),
@@ -359,6 +359,7 @@ pub(super) fn person_card(
 ) -> Option<Response> {
     let (who, status, count) = match n.data {
         Data::Presence { who, online } => (who, Some(if online { Status::Online } else { Status::Offline }), 1),
+        Data::SimPresence { who, entered, .. } => (who, Some(if entered { Status::Online } else { Status::Offline }), 1),
         Data::Message { from, count, .. } => (from, None, count),
         _ => return None,
     };
@@ -665,6 +666,7 @@ pub(super) fn card(
                 // `region_restart::bell_card`, its text alone here
                 Data::None
                 | Data::Presence { .. }
+                | Data::SimPresence { .. }
                 | Data::Message { .. }
                 | Data::RegionRestart
                 | Data::RegionMessage { .. }
@@ -1161,6 +1163,11 @@ fn top_banner_is_message(n: &Notification) -> bool {
     matches!(n.data, Data::Message { .. })
 }
 
+/// DREAMZ .28: a friend logging in/out, in the same top stack.
+fn top_banner_is_presence(n: &Notification) -> bool {
+    matches!(n.data, Data::Presence { .. } | Data::SimPresence { .. })
+}
+
 /// A top banner that may show now: a teleport always, a private
 /// message whenever not in do not disturb. DREAMZ .21: read or
 /// not, like a teleport -- the conversation in sight marks a
@@ -1173,12 +1180,17 @@ fn top_banner_live(n: &Notification, dnd: bool) -> bool {
 }
 
 fn top_banner_live_pop(n: &Notification, dnd: bool, message_pop: bool) -> bool {
-    n.dreamz_top_banner() && (!top_banner_is_message(n) || (message_pop && !dnd))
+    // teleports always; a private message unless Sound only / do
+    // not disturb; a friend online/offline held in do not disturb
+    n.dreamz_top_banner() && (!top_banner_is_message(n) || (message_pop && !dnd)) && (!top_banner_is_presence(n) || !dnd)
 }
 
-fn banner_seconds(n: &Notification, message_seconds: f64) -> f64 {
+fn banner_seconds_tip(n: &Notification, message_seconds: f64, tip_seconds: f64) -> f64 {
     if top_banner_is_message(n) {
         message_seconds.clamp(MESSAGE_BANNER_MIN_SECONDS, MESSAGE_BANNER_MAX_SECONDS)
+    } else if top_banner_is_presence(n) {
+        // the friend-toast time she chose, kept readable
+        tip_seconds.clamp(5.0, 20.0)
     } else {
         TELEPORT_BANNER_SECONDS
     }
@@ -1215,10 +1227,9 @@ pub(super) fn teleport_banner(
     nui.teleport_banners
         .retain(|(id, _)| list.list.iter().any(|n| n.id == *id && n.dreamz_top_banner()));
     let seconds_of = |list: &Notifications, id: u64| {
-        list.list
-            .iter()
-            .find(|n| n.id == id)
-            .map_or(TELEPORT_BANNER_SECONDS, |n| banner_seconds(n, env.message_seconds))
+        list.list.iter().find(|n| n.id == id).map_or(TELEPORT_BANNER_SECONDS, |n| {
+            banner_seconds_tip(n, env.message_seconds, env.tip_seconds)
+        })
     };
     let may_pop = !nui.open && !env.hidden;
     if !may_pop {
@@ -1234,11 +1245,15 @@ pub(super) fn teleport_banner(
         let seconds = seconds_of(list, id);
         nui.teleport_banners.push((id, now + seconds));
     }
-    // a message banner held by do not disturb does not run its
-    // clock; it pops when do not disturb ends
+    // a message/presence banner held by do not disturb does not
+    // run its clock; it pops when do not disturb ends
     if dnd {
         for (id, until) in &mut nui.teleport_banners {
-            if list.list.iter().any(|n| n.id == *id && top_banner_is_message(n)) {
+            if list
+                .list
+                .iter()
+                .any(|n| n.id == *id && (top_banner_is_message(n) || top_banner_is_presence(n)))
+            {
                 *until = (*until).max(now + seconds_of(list, *id));
             }
         }
@@ -1312,7 +1327,7 @@ pub(super) fn teleport_banner(
                 let r = ui
                     .scope(|ui| {
                         ui.spacing_mut().item_spacing.y = CARD_ROW_SPACING;
-                        if top_banner_is_message(n) {
+                        if top_banner_is_message(n) || top_banner_is_presence(n) {
                             // picture, name, start of the text;
                             // the whole card opens the conversation
                             person_card(ui, p, icons, world, env, &mut nui.wanted_pics, n, true)
@@ -1680,6 +1695,26 @@ mod tests {
     /// in do not disturb does not pop there (.19: an unread private
     /// message does, next test), and a crossed-away banner does
     /// not re-pop.
+    /// .28: a friend logging in/out is due in the same top stack
+    /// as teleports/messages, held (not consumed) in do not
+    /// disturb; a group message is never due there.
+    #[test]
+    fn friend_presence_banner_due_at_top_held_in_dnd() {
+        let mut list = Notifications::default();
+        let on = list.push_presence(Uuid::from_u128(7), "Jane Doe is online.", true);
+        let off = list.push_presence(Uuid::from_u128(8), "John Doe is offline.", false);
+        let group = list.push_message(Uuid::from_u128(9), Uuid::nil(), "Group", "spam", true, true);
+        let due = teleport_banner_due(&list, &HashSet::new(), &[], false);
+        assert_eq!(due, vec![on, off]);
+        assert!(!due.contains(&group));
+        assert!(
+            teleport_banner_due(&list, &HashSet::new(), &[], true).is_empty(),
+            "held in do not disturb"
+        );
+        let n = list.list.iter().find(|n| n.id == on).unwrap();
+        assert_eq!(banner_seconds_tip(n, 30.0, TOAST_TIP), TOAST_TIP);
+    }
+
     #[test]
     fn teleport_banner_pops_for_a_read_offer_and_waits_out_the_open_list() {
         let world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));

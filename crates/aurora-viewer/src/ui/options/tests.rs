@@ -385,6 +385,7 @@ const BEFORE: &[&str] = &[
     "pie_opacity_override",
     "pie_opacity",
     "toast_friends_online",
+    "dreamz_sim_presence_pop",
     "friends_online_in_chat",
     "presence_position",
     "dreamz_no_popups",

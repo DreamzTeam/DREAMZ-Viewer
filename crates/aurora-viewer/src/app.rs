@@ -264,9 +264,9 @@ mod window_drag_cursor;
 use folders::bind_chat_log_folder;
 mod admin_status;
 mod avatar_studio;
-mod diamond_dream;
 mod contents_drop_demo;
 mod contents_folder_drag_demo;
+mod diamond_dream;
 mod director;
 mod director_extra;
 mod director_render;
@@ -1152,6 +1152,11 @@ pub struct App {
     /// Avatars around us, swept once a second on `radar_clock`.
     radar: crate::world::radar::Radar,
     radar_clock: Instant,
+    /// DREAMZ .28: sim join/leave banners stay quiet until this
+    /// radar-clock time after arriving in a region, so everyone
+    /// already there never banners on login/teleport arrival.
+    sim_banner_region: Option<aurora_net::RegionHandle>,
+    sim_banner_quiet_until: f64,
     /// A zoom on a resident not drawn yet: the camera looks at its radar
     /// position (the point) and follows the resident once drawn, unless the
     /// camera was moved away meanwhile.
@@ -2705,6 +2710,8 @@ impl App {
             contacts_people_ui: Default::default(),
             radar: Default::default(),
             radar_clock: Instant::now(),
+            sim_banner_region: None,
+            sim_banner_quiet_until: 0.0,
             zoom_awaited: None,
             contacts_ui: Default::default(),
             minimap_ui: Default::default(),
@@ -5420,6 +5427,7 @@ impl App {
                 }
                 self.screen = Screen::Loading { since: Instant::now() };
                 self.world.notifications.started = false;
+                self.world.social.clear_online_notices();
                 self.loading_frac = 0.0;
                 self.loading_target = 0.0;
                 self.loading_stage = aurora_i18n::tr!("common-connecting-to-region").into();
@@ -7544,6 +7552,16 @@ impl App {
                 || (self.demo && crate::demo::toasts::mode().is_some_and(|m| matches!(m.as_str(), "bell" | "click" | "minimized"))),
             no_popups: self.settings.dreamz_no_popups,
         };
+        // .28 per-friend online/offline mutes, copied on change
+        if w.notifications.presence_muted.len() != self.settings.presence_muted_friends.len()
+            || self
+                .settings
+                .presence_muted_friends
+                .iter()
+                .any(|id| !w.notifications.presence_muted.contains(id))
+        {
+            w.notifications.presence_muted = self.settings.presence_muted_friends.iter().copied().collect();
+        }
         // a conversation in sight: its tab shown in the Conversations window
         // or its own window (FSFloaterIM visible), whether or not the viewer
         // has the focus
@@ -9193,6 +9211,10 @@ impl App {
         } else {
             self.world.main_region
         };
+        if my_region != self.sim_banner_region {
+            self.sim_banner_region = my_region;
+            self.sim_banner_quiet_until = now + 20.0;
+        }
         let mut events = self
             .radar
             .sweep(seen, self.world.agent.position, my_region, &gaps, self.settings.draw_distance, now);
@@ -9241,8 +9263,31 @@ impl App {
                 });
             }
         }
+        // .28: sim join/leave for the top banner stack, gathered
+        // per sweep so bursts coalesce; chat lines below stay as
+        // they were, whatever the banner toggle says
+        let mut sim_entered: Vec<(uuid::Uuid, String, String)> = Vec::new();
+        let mut sim_left: Vec<(uuid::Uuid, String, String)> = Vec::new();
         for event in events {
             let meters = |d: f32| aurora_i18n::number(f64::from(d), 2);
+            match event {
+                Event::RegionEnter(id, Some(d)) => sim_entered.push((
+                    id,
+                    ui::people::radar_name(&self.world, &id, s.name_format),
+                    aurora_i18n::tr!("ui-notifications-sim-entered", distance = meters(d)),
+                )),
+                Event::RegionEnter(id, None) => sim_entered.push((
+                    id,
+                    ui::people::radar_name(&self.world, &id, s.name_format),
+                    aurora_i18n::tr!("ui-notifications-sim-entered-unknown").to_owned(),
+                )),
+                Event::RegionLeave(id) => sim_left.push((
+                    id,
+                    ui::people::radar_name(&self.world, &id, s.name_format),
+                    aurora_i18n::tr!("ui-notifications-sim-left").to_owned(),
+                )),
+                _ => {}
+            }
             let (wanted, text) = match event {
                 Event::ChatEnter(_, d) => (s.chat_enter, aurora_i18n::tr!("radar-chat-enter", distance = meters(d))),
                 Event::ChatLeave(_) => (s.chat_leave, aurora_i18n::tr!("radar-chat-leave").to_owned()),
@@ -9284,6 +9329,14 @@ impl App {
                 // of the system messages' brackets
                 self.world.system_notice(line, crate::world::notice_topics::Topic::Radar);
             }
+        }
+        if self.settings.dreamz_sim_presence_pop
+            && self.world.notifications.started
+            && now >= self.sim_banner_quiet_until
+            && !self.world.rlva.has("shownearby")
+        {
+            self.world.notifications.push_sim_presence(&sim_entered, true);
+            self.world.notifications.push_sim_presence(&sim_left, false);
         }
     }
 
@@ -12836,9 +12889,7 @@ impl App {
             // app never blurs/pauses the viewer -- and any input
             // clears auto_away above, so it snaps back instantly.
             // The camera stays at the angle it reached (Esc resets).
-            let diamond_dream = self.auto_away
-                && self.settings.autoresponse.afk_idle
-                && self.settings.autoresponse.diamond_dream_afk;
+            let diamond_dream = self.auto_away && self.settings.autoresponse.afk_idle && self.settings.autoresponse.diamond_dream_afk;
             if diamond_dream {
                 if self.diamond_dream_since.is_none() {
                     self.diamond_dream_since = Some(Instant::now());
@@ -14239,6 +14290,8 @@ impl App {
             let terrain = self.world.terrain_progress();
             if self.world.movement_complete && since.elapsed() > Duration::from_millis(1500) && (terrain > 0.97 || moved > 6.0) {
                 self.screen = Screen::World;
+                // .28: the login/reconnect friend sync never spams
+                self.world.social.clear_online_notices();
                 self.world.notifications.started = true;
                 self.camera.snap();
                 // the loading screen fades out over the world
@@ -22946,7 +22999,9 @@ impl App {
                             // map and web pages can run); the
                             // phone stays open behind them
                             match app {
-                                ui::chat::PhoneApp::Map => ui::widgets::show_floater(&self.egui_ctx, "worldmap", &mut self.panels.world_map),
+                                ui::chat::PhoneApp::Map => {
+                                    ui::widgets::show_floater(&self.egui_ctx, "worldmap", &mut self.panels.world_map)
+                                }
                                 ui::chat::PhoneApp::Marketplace => {
                                     let url = text.map(|q| {
                                         format!(
@@ -23003,6 +23058,15 @@ impl App {
                                     .sounds
                                     .play_ui_gain(self.audio_engine.as_ref(), asset, self.settings.dreamz_notification_volume);
                             }
+                        }
+                        ui::chat::ConvAction::TogglePresenceNotify(id) => {
+                            if let Some(i) = self.settings.presence_muted_friends.iter().position(|x| *x == id) {
+                                self.settings.presence_muted_friends.remove(i);
+                            } else {
+                                self.settings.presence_muted_friends.push(id);
+                            }
+                            self.world.notifications.presence_muted = self.settings.presence_muted_friends.iter().copied().collect();
+                            self.settings.save();
                         }
                         ui::chat::ConvAction::Local(out) => a.chat = Some(out),
                         ui::chat::ConvAction::Im { to, text } => a.ims.push((to, text)),

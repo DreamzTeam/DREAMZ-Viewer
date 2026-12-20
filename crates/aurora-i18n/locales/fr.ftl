@@ -17928,6 +17928,14 @@ ui-chat-pinned = Épinglés
 
 ui-chat-pin-toggle = Épingler / désépingler la conversation
 ui-chat-ringtone = Sonnerie
+ui-options-sim-presence-pop = Fenêtre entrée / sortie de sim
+ui-options-sim-presence-pop-hint = Afficher en haut, avec les téléportations et messages, quand quelqu'un entre ou sort de votre sim.
+ui-notifications-sim-entered = est entré dans le sim ({ $distance } m).
+ui-notifications-sim-entered-unknown = est entré dans le sim.
+ui-notifications-sim-left = a quitté le sim.
+ui-notifications-sim-entered-many = { $count } personnes sont entrées dans le sim
+ui-notifications-sim-left-many = { $count } personnes ont quitté le sim
+ui-chat-notify-online-offline = Notifier en ligne / hors ligne
 ui-chat-ringtone-imessage = 💬 iMessage
 ui-chat-ringtone-diamond = 💎 Diamant
 ui-chat-ringtone-crown = 👑 Couronne

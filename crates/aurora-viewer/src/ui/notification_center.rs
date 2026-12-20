@@ -181,20 +181,9 @@ pub fn bell_count(list: &Notifications, c: &CenterUi) -> usize {
 pub fn update(list: &Notifications, c: &mut CenterUi, m: Moment, message_seconds: f64) -> bool {
     let dt = c.last_time.map_or(0.0, |t| (m.now - t).max(0.0));
     c.last_time = Some(m.now);
-    // a friend online: its own small toast, never a card nor a count
-    for n in list
-        .list
-        .iter()
-        .filter(|n| n.id > c.last_seen && n.transient && matches!(n.data, Data::Presence { .. }))
-    {
-        if !m.hidden && !m.no_popups {
-            c.presence.push(presence::Toast {
-                id: n.id,
-                arrived: m.now,
-                shown: None,
-            });
-        }
-    }
+    // DREAMZ .28: a friend online/offline pops in the top banner
+    // stack with teleports/messages (`teleport_banner`), so the
+    // center's own presence toast never doubles it
     for n in list.list.iter().filter(|n| n.id > c.last_seen && card(n)) {
         // a teleport offer/request and a private message never
         // roll out here: they pop small at the top right instead
