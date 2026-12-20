@@ -160,7 +160,10 @@ pub(super) fn show(
     let screen = phone.shrink(10.0);
     ui.painter().rect_filled(screen, egui::CornerRadius::same(30), p.panel); // theme-guard: content — iPhone screen shape
     // .29: her wallpaper behind the whole phone (home screen and
-    // conversations alike), dimmed so text stays readable
+    // conversations alike). .31: cover-fit inside the rounded
+    // screen, no full-screen veil (it washed her picture out like
+    // glare); readability scrims sit only behind the status bar,
+    // the body text and the tab bar / dock.
     paint_wallpaper(ui.painter(), p, screen, st, images);
     // Dynamic Island
     let island = egui::Rect::from_center_size(egui::pos2(screen.center().x, screen.top() + 16.0), egui::vec2(96.0, 24.0));
@@ -344,7 +347,13 @@ pub(super) fn show(
 /// her own texture (`texture:<uuid>`, wanted through the chat's
 /// image cache like a group insignia).
 fn paint_wallpaper(painter: &egui::Painter, p: &Palette, rect: egui::Rect, st: &mut ChatUi, images: &HashMap<Uuid, egui::TextureHandle>) {
+    // egui clips to rectangles only, so the picture is painted
+    // into the screen rect and the four corners outside the
+    // rounded screen are masked back to the bezel colour --
+    // otherwise the wallpaper spills square past the rim (.31,
+    // Kela's screenshot).
     let clip = painter.with_clip_rect(rect);
+    let mut own_picture = false;
     if let Some(id) = st
         .phone_wallpaper
         .strip_prefix("texture:")
@@ -352,17 +361,96 @@ fn paint_wallpaper(painter: &egui::Painter, p: &Palette, rect: egui::Rect, st: &
     {
         st.wanted_images.insert(id);
         if let Some(tex) = images.get(&id) {
+            // Cover-fit, centred: crop the longer side in UV space
+            // so her picture keeps its aspect and fills the screen
+            // exactly -- never stretched, never letterboxed.
             clip.image(
                 tex.id(),
                 rect,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                cover_uv(rect.size(), tex.size_vec2()),
                 egui::Color32::WHITE, // theme-guard: content — her own wallpaper picture
             );
-            clip.rect_filled(rect, egui::CornerRadius::same(30), p.navy.gamma_multiply(0.45)); // theme-guard: content — iPhone screen shape
-            return;
+            own_picture = true;
         }
     }
-    paint_preset(&clip, p, rect, &st.phone_wallpaper);
+    if !own_picture {
+        paint_preset(&clip, p, rect, &st.phone_wallpaper);
+    }
+    // Readability scrims only where text sits: the status bar at
+    // the top, the body (titles, rows, app labels) in the middle
+    // and the tab bar / dock at the bottom. The rest of her
+    // picture shows at full strength -- no glare veil.
+    let scrim = p.panel.gamma_multiply(0.55);
+    let top = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + 34.0));
+    clip.rect_filled(
+        top,
+        egui::CornerRadius {
+            nw: 30,
+            ne: 30,
+            sw: 0,
+            se: 0,
+        },
+        scrim,
+    ); // theme-guard: content — iPhone screen shape
+    let body = rect.shrink2(egui::vec2(4.0, 0.0));
+    let body = egui::Rect::from_min_max(
+        egui::pos2(body.left(), rect.top() + 38.0),
+        egui::pos2(body.right(), rect.bottom() - 16.0 - TAB_H),
+    );
+    clip.rect_filled(body, egui::CornerRadius::same(18), p.panel.gamma_multiply(0.38)); // theme-guard: content — wallpaper text scrim
+    let bottom = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 16.0 - TAB_H), rect.max);
+    clip.rect_filled(
+        bottom,
+        egui::CornerRadius {
+            nw: 0,
+            ne: 0,
+            sw: 30,
+            se: 30,
+        },
+        scrim,
+    ); // theme-guard: content — iPhone screen shape
+    mask_screen_corners(&clip, p, rect);
+}
+
+/// The centred UV sub-rect that cover-fits a `tex`-sized picture
+/// into a `frame`-sized rect: the whole picture on the short
+/// axis, cropped evenly on the long one.
+fn cover_uv(frame: egui::Vec2, tex: egui::Vec2) -> egui::Rect {
+    if frame.x <= 0.0 || frame.y <= 0.0 || tex.x <= 0.0 || tex.y <= 0.0 {
+        return egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+    }
+    let scale = frame / tex;
+    let visible = if scale.x < scale.y {
+        egui::vec2(scale.x / scale.y, 1.0)
+    } else {
+        egui::vec2(1.0, scale.y / scale.x)
+    };
+    egui::Rect::from_center_size(egui::pos2(0.5, 0.5), visible)
+}
+
+/// Paint the four corners of `rect` that lie outside its rounded
+/// (30pt) screen shape back to the bezel colour, so nothing
+/// painted into the rect spills past the handset rim.
+fn mask_screen_corners(painter: &egui::Painter, p: &Palette, rect: egui::Rect) {
+    const R: f32 = 30.0; // theme-guard: content — iPhone screen shape
+    for (corner, centre, start) in [
+        (rect.left_top(), rect.left_top() + egui::vec2(R, R), std::f32::consts::PI),
+        (rect.right_top(), rect.right_top() + egui::vec2(-R, R), -std::f32::consts::FRAC_PI_2),
+        (rect.right_bottom(), rect.right_bottom() + egui::vec2(-R, -R), 0.0),
+        (
+            rect.left_bottom(),
+            rect.left_bottom() + egui::vec2(R, -R),
+            std::f32::consts::FRAC_PI_2,
+        ),
+    ] {
+        // square corner -> arc -> back: the spandrel outside the arc
+        let mut pts = vec![corner];
+        for i in 0..=8 {
+            let a = start + (i as f32 / 8.0) * std::f32::consts::FRAC_PI_2;
+            pts.push(centre + egui::vec2(a.cos() * R, a.sin() * R));
+        }
+        painter.add(egui::Shape::convex_polygon(pts, p.navy, egui::Stroke::NONE));
+    }
 }
 
 /// One preset wallpaper pattern, deterministic so it never
@@ -447,8 +535,8 @@ fn paint_preset(painter: &egui::Painter, p: &Palette, rect: egui::Rect, preset: 
             }
         }
     }
-    // readability veil over the pattern
-    painter.rect_filled(rect, egui::CornerRadius::same(30), p.navy.gamma_multiply(0.35)); // theme-guard: content — iPhone screen shape
+    // no veil over the pattern (.31): paint_wallpaper's scrims
+    // behind the bars and body keep text readable
 }
 
 /// .29 long-press pin/unpin on a pinned bubble or a Messages row
@@ -2120,6 +2208,23 @@ mod tests {
         assert_eq!(message.width(), ACTION_BTN);
         let text_x = 8.0 + 48.0 + 12.0;
         assert!(message.left() - 10.0 > text_x, "room for the name before the buttons");
+    }
+
+    #[test]
+    fn wallpaper_cover_fit_crops_centred_without_stretch() {
+        // square picture into a tall phone screen: full height,
+        // sides cropped evenly, aspect preserved
+        let uv = cover_uv(egui::vec2(372.0, 640.0), egui::vec2(1024.0, 1024.0));
+        assert_eq!(uv.height(), 1.0);
+        assert!((uv.width() - 372.0 / 640.0).abs() < 0.001);
+        assert!((uv.center().x - 0.5).abs() < 0.001 && (uv.center().y - 0.5).abs() < 0.001);
+        // wide picture: full width, top/bottom cropped evenly
+        let uv = cover_uv(egui::vec2(372.0, 640.0), egui::vec2(2048.0, 1024.0));
+        assert_eq!(uv.width(), 1.0);
+        assert!(uv.height() < 1.0 && (uv.center().y - 0.5).abs() < 0.001);
+        // exact aspect: the whole picture
+        let uv = cover_uv(egui::vec2(372.0, 640.0), egui::vec2(372.0, 640.0));
+        assert_eq!(uv, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)));
     }
 
     #[test]
