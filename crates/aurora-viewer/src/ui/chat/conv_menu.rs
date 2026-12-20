@@ -136,11 +136,15 @@ pub(super) fn items(
             // the conversation item's rows the name's menu does not have
             // (buildParticipantMenuOptions)
             menu::separator(ui, p);
-            menu::todo(ui, p, "users-plus", aurora_i18n::tr!("ui-context-invite-to-group"));
+            if menu::item(ui, p, "users-plus", aurora_i18n::tr!("ui-context-invite-to-group")) {
+                act(CtxAction::InviteToGroup(id));
+            }
             if menu::item_if(ui, p, "map", aurora_i18n::tr!("common-show-on-map-2"), world.can_locate_avatar(id)) {
                 act(CtxAction::ShowOnMap(id));
             }
-            menu::todo(ui, p, "share", aurora_i18n::tr!("common-share"));
+            if menu::item(ui, p, "share", aurora_i18n::tr!("common-share")) {
+                act(CtxAction::Share(id));
+            }
             if menu::item_if(
                 ui,
                 p,

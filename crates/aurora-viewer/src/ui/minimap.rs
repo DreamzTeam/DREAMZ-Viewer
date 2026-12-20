@@ -1927,11 +1927,15 @@ impl MiniMap {
                         },
                     );
                 }
-                menu::todo(ui, p, "users-group", aurora_i18n::tr!("common-add-to-contact-set"));
+                // DREAMZ .27: the contact-set submenu and look-toward
+                // of the other avatar menus, not greyed placeholders
+                context::contact_set_submenu(ui, p, world, &avs, aurora_i18n::tr!("common-add-to-contact-set"));
                 if menu::item(ui, p, "zoom-in-filled", aurora_i18n::tr!("common-zoom-2")) {
                     context::request(ui.ctx(), CtxAction::ZoomAvatar(first));
                 }
-                menu::todo(ui, p, "eye-filled", aurora_i18n::tr!("common-look-toward-avatar"));
+                if menu::item_if(ui, p, "eye-filled", aurora_i18n::tr!("common-look-toward-avatar"), can_show_names) {
+                    context::request(ui.ctx(), CtxAction::LookAtAvatar(first));
+                }
                 // Mark ▸ (Minimap.Mark): the avatars under the pointer
                 super::avatar_marks::submenu(ui, p, world, &avs, AvatarList::MiniMap);
                 // "More…": the radar menu of the nearest avatar

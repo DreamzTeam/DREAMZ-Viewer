@@ -868,6 +868,10 @@ pub struct Floater<'a> {
     /// No title bar: its close cross in a small box against its right edge
     /// (see `headless`).
     pub headless: bool,
+    /// A phone handset (see `handset`): headless, but minimizable to
+    /// its bar, with no close box outside it and no window glass or
+    /// frame of its own — the body is the handset, edge to edge.
+    pub handset: bool,
     /// Its glass tinted as the toolbars' (`Palette::bar`) instead of the
     /// windows' (the mini AO strip, laid over the world like a bar).
     pub bar_glass: bool,
@@ -924,6 +928,7 @@ impl<'a> Floater<'a> {
             aspect: None,
             order: egui::Order::Middle,
             headless: false,
+            handset: false,
             bar_glass: false,
             margin: None,
             closable: true,
@@ -1053,7 +1058,7 @@ impl<'a> Floater<'a> {
     /// window drawn over an overlay of the viewer's (`order`) is a window
     /// of its own outside, over nothing.
     fn goes_outside(&self) -> bool {
-        !STAYS_INSIDE.contains(&self.id) && !self.height_only && !self.width_only
+        !STAYS_INSIDE.contains(&self.id) && !self.height_only && !self.width_only && !self.handset
     }
 
     /// Save the floater's position before egui moves it. A press on the
@@ -1191,6 +1196,20 @@ impl<'a> Floater<'a> {
         self
     }
 
+    /// DREAMZ Phone mode: the window is a phone handset, not a
+    /// window with a phone drawn inside it. No title bar and no
+    /// close box outside it (the handset's own status bar carries
+    /// its close / minimize), no window glass or frame (the body
+    /// paints the handset edge to edge, its corners the handset's),
+    /// dragged by the handset's background and resized by its
+    /// edges like any floater. Minimized, it is its bar under its
+    /// title, as any window's. It never tears off outside.
+    pub fn handset(mut self) -> Self {
+        self.headless = true;
+        self.handset = true;
+        self
+    }
+
     /// The toolbars' glass (`bar_glass`).
     pub fn bar_glass(mut self) -> Self {
         self.bar_glass = true;
@@ -1237,7 +1256,7 @@ impl<'a> Floater<'a> {
         super::layout::set_partial_outside(ctx, window_id, self.partial_outside);
         let role = if self.chat { HideKeep::Chat } else { HideKeep::None };
         // (stepped aside for this frame, unless minimised: `hide_this_frame`)
-        let stepped_aside = hidden_this_frame(ctx, window_id) && !(!self.headless && floater_minimized(ctx, self.id));
+        let stepped_aside = hidden_this_frame(ctx, window_id) && !((!self.headless || self.handset) && floater_minimized(ctx, self.id));
         let hidden = window_hidden(ctx, egui::Id::unique(self.id), *open, role) || stepped_aside;
         // A window outside the viewer's stays up while the interface is
         // hidden (mouselook, immersive mode, "Hide the interface"): it
@@ -1301,8 +1320,9 @@ impl<'a> Floater<'a> {
             }
         }
         // persisted with the UI layout (ui_layout.ron)
-        // a window without a title bar has no bar to be minimized to
-        let minimized = !self.headless && ctx.data_mut(|d| d.get_persisted::<bool>(min_id)).unwrap_or(false);
+        // a window without a title bar has no bar to be minimized to,
+        // the handset apart: minimized, it is its bar (see `handset`)
+        let minimized = (!self.headless || self.handset) && ctx.data_mut(|d| d.get_persisted::<bool>(min_id)).unwrap_or(false);
         // minimized with its compact body: sized by that body
         let compact = minimized && self.compact_minimized.is_some();
         if !self.silent {
@@ -1336,19 +1356,29 @@ impl<'a> Floater<'a> {
         } else {
             border_stroke(p, Stroke::new(FLOATER_STROKE, p.muted_dim.gamma_multiply(0.6)))
         };
+        // the handset expanded has no frame of its own: transparent,
+        // borderless, its body's corners the phone's (minimized, its
+        // bar is a window's again)
+        let handset_open = self.handset && !minimized;
         let frame = egui::Frame::new()
-            .fill(fill)
-            .stroke(border)
-            .corner_radius(ctx.global_style().visuals.window_corner_radius)
+            .fill(if handset_open { Color32::TRANSPARENT } else { fill })
+            .stroke(if handset_open { egui::Stroke::NONE } else { border })
+            .corner_radius(if handset_open {
+                egui::CornerRadius::same(38) // theme-guard: content — iPhone handset shape
+            } else {
+                ctx.global_style().visuals.window_corner_radius
+            })
             .shadow(egui::Shadow {
                 color: shadow.color.gamma_multiply(opacity),
                 ..shadow
             })
-            .inner_margin(if let Some(margin) = self.margin {
+            .inner_margin(if handset_open {
+                egui::Margin::ZERO
+            } else if let Some(margin) = self.margin {
                 margin
             } else if self.framed_header.is_some() {
                 egui::Margin::ZERO
-            } else if self.headless {
+            } else if self.headless && !self.handset {
                 egui::Margin {
                     top: 8,
                     bottom: 8,
@@ -1666,8 +1696,10 @@ impl<'a> Floater<'a> {
             if resizable && !self.width_only || (restore && !self.auto_height) {
                 ui.set_min_size(ui.available_size());
             }
-            if self.headless {
-                // the body alone: the cross is in its box outside the window
+            if self.headless && !minimized {
+                // the body alone: the cross is in its box outside the
+                // window (the handset's own controls are in its body);
+                // minimized, the handset is its title bar below
                 out = Some(body(ui));
                 if let Some(rect) = held {
                     outer.advance_cursor_after_rect(rect);
@@ -2003,13 +2035,17 @@ impl<'a> Floater<'a> {
                 ctx.data_mut(|d| d.insert_temp(scroll_id, too_tall));
             }
             slot.shown(ctx, response.response.rect, minimized);
-            if self.headless && self.closable && headless_close(ctx, p, window_id, &response.response, fill, opacity, self.order) {
+            if self.headless
+                && !self.handset
+                && self.closable
+                && headless_close(ctx, p, window_id, &response.response, fill, opacity, self.order)
+            {
                 close = true;
             }
             if self.cascade.is_some() {
                 cascade::shown(ctx, window_id, response.response.rect, minimized);
             }
-            if let Some((painter, slot)) = glass_slot {
+            if let Some((painter, slot)) = glass_slot.filter(|_| !handset_open) {
                 let radius = f32::from(ctx.global_style().visuals.window_corner_radius.nw);
                 super::surface_opacity::fade_after(ctx, painter.layer_id(), slot, p, opacity);
                 workspace::finish_glass_faded(

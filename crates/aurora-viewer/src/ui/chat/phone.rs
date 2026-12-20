@@ -118,7 +118,10 @@ fn rows(filter: &str, pinned: &[Uuid], sessions: &[(Uuid, usize)], name_of: impl
     out
 }
 
-/// Draw the phone in the Conversations window's body (`h` tall).
+/// Draw the phone (`h` tall). In Phone mode (`handset`) it is the
+/// whole window, edge to edge, with its own close / minimize in
+/// its status bar; in Tab mode (Bubbles) it sits in the
+/// Conversations window's body as before, window chrome and all.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn show(
     ui: &mut egui::Ui,
@@ -137,9 +140,12 @@ pub(super) fn show(
     actions: &mut Vec<ConvAction>,
     h: f32,
     own_name: &str,
+    handset: bool,
+    close: &mut bool,
+    minimize: &mut bool,
 ) {
     let avail = ui.available_rect_before_wrap();
-    let width = PHONE_W.min(avail.width());
+    let width = if handset { avail.width() } else { PHONE_W.min(avail.width()) };
     let phone = egui::Rect::from_min_size(
         egui::pos2(avail.center().x - width * 0.5, avail.top()),
         egui::vec2(width, h.min(avail.height())),
@@ -164,8 +170,11 @@ pub(super) fn show(
         egui::FontId::proportional(12.5),
         p.ink,
     );
+    // the handset's own close / minimize sit at the status bar's
+    // right end, the signal and battery shifted left for them
+    let shift = if handset { 56.0 } else { 0.0 };
     for i in 0..4 {
-        let x = screen.right() - 52.0 + i as f32 * 7.0;
+        let x = screen.right() - shift - 52.0 + i as f32 * 7.0;
         ui.painter().rect_filled(
             egui::Rect::from_min_size(
                 egui::pos2(x, screen.top() + 18.0 - i as f32 * 2.0),
@@ -176,22 +185,74 @@ pub(super) fn show(
         );
     }
     ui.painter().rect_stroke(
-        egui::Rect::from_min_size(egui::pos2(screen.right() - 22.0, screen.top() + 11.0), egui::vec2(18.0, 10.0)),
+        egui::Rect::from_min_size(
+            egui::pos2(screen.right() - shift - 22.0, screen.top() + 11.0),
+            egui::vec2(18.0, 10.0),
+        ),
         3.0,
         egui::Stroke::new(1.0, p.muted),
         egui::StrokeKind::Inside,
     );
     ui.painter().rect_filled(
-        egui::Rect::from_min_size(egui::pos2(screen.right() - 20.0, screen.top() + 13.0), egui::vec2(12.0, 6.0)),
+        egui::Rect::from_min_size(
+            egui::pos2(screen.right() - shift - 20.0, screen.top() + 13.0),
+            egui::vec2(12.0, 6.0),
+        ),
         2.0,
         p.success,
     );
-    // home indicator
+    if handset {
+        // side buttons on the bezel: power right, volume left
+        for (x, y, len) in [
+            (phone.right() - 4.0, phone.top() + 118.0, 46.0),
+            (phone.left() + 1.0, phone.top() + 104.0, 30.0),
+            (phone.left() + 1.0, phone.top() + 140.0, 30.0),
+        ] {
+            ui.painter().rect_filled(
+                egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(3.0, len)),
+                1.5,
+                p.violet_light.gamma_multiply(0.55),
+            );
+        }
+        // minimize and close, small circles in the status bar
+        for (id, icon, tip, dx) in [
+            ("phone_minimize", "minus", aurora_i18n::tr!("common-collapse"), 42.0),
+            ("phone_close", "x", aurora_i18n::tr!("common-close"), 16.0),
+        ] {
+            let rect = egui::Rect::from_center_size(egui::pos2(screen.right() - dx, screen.top() + 16.0), egui::Vec2::splat(22.0));
+            let resp = ui.interact(rect, egui::Id::unique(id), egui::Sense::click());
+            ui.painter()
+                .circle_filled(rect.center(), 11.0, if resp.hovered() { p.violet } else { p.raised });
+            super::thread::paint_icon(ui.painter(), icon, rect.shrink(5.0), p.ink);
+            if resp.on_hover_text(tip).clicked() {
+                if id == "phone_close" {
+                    *close = true;
+                } else {
+                    *minimize = true;
+                }
+            }
+        }
+    }
+    // home indicator; on the handset, tapping it puts the phone
+    // away (minimized), as swiping home does
     ui.painter().rect_filled(
         egui::Rect::from_center_size(egui::pos2(screen.center().x, screen.bottom() - 7.0), egui::vec2(120.0, 4.0)),
         2.0,
         p.muted,
     );
+    if handset {
+        let home = ui.interact(
+            egui::Rect::from_min_max(
+                egui::pos2(screen.left() + 40.0, screen.bottom() - 16.0),
+                egui::pos2(screen.right() - 40.0, screen.bottom()),
+            ),
+            egui::Id::unique("phone_home_indicator"),
+            egui::Sense::click(),
+        );
+        if home.on_hover_text(aurora_i18n::tr!("common-collapse")).clicked() {
+            *minimize = true;
+        }
+    }
 
     // the Calls tab's recents: the real invitation / call, noted once
     for invite in &world.calls.invites {
@@ -518,6 +579,18 @@ fn contacts(
             .hint_text(aurora_i18n::tr!("common-search"))
             .desired_width(f32::INFINITY),
     );
+    ui.add_space(6.0);
+    // DREAMZ .27: add a friend from Contacts too (the resident
+    // picker of People's friends tab), not only from a conversation
+    if ui
+        .add_sized(
+            [ui.available_width(), 36.0],
+            egui::Button::new(aurora_i18n::tr!("people-friends-add")),
+        )
+        .clicked()
+    {
+        actions.push(ConvAction::People(crate::ui::people::PeopleAction::PickFriend));
+    }
     ui.add_space(6.0);
     // .24 lag: naming and sorting every friend every frame (and
     // wanting every picture) made the phone heavy; the rows are

@@ -1306,7 +1306,24 @@ fn friend_menu(
     ) {
         context::request(ui.ctx(), CtxAction::PayResident(id));
     }
-    menu::todo(ui, p, "current-location-filled", aurora_i18n::tr!("common-follow"));
+    // DREAMZ .27: follow of the avatar menus (only while they are
+    // here, as Zoom above), not a greyed placeholder
+    let following = world.following_avatar == Some(id);
+    let follow_label = if following {
+        aurora_i18n::tr!("ui-context-stop-following")
+    } else {
+        aurora_i18n::tr!("common-follow")
+    };
+    if menu::item_if(ui, p, "current-location-filled", follow_label, here || following) {
+        context::request(
+            ui.ctx(),
+            if following {
+                CtxAction::StopFollowing
+            } else {
+                CtxAction::FollowAvatar(id)
+            },
+        );
+    }
     if menu::item(ui, p, "user-minus", aurora_i18n::tr!("common-remove-this-friend")) {
         st.dialog = Some(Dialog::RemoveFriends(ids.clone()));
     }

@@ -4702,6 +4702,12 @@ pub fn show(
         keys::handle(ctx, st, order, &mut actions);
     }
     let title = match st.selected {
+        // DREAMZ .27 Phone mode is a handset, not a window: no
+        // "Conversations" title bar at all (Kela, testing .26:
+        // "it still shows like that, like the tab and it says
+        // conversations at the top"). The title is only its
+        // minimized bar's name.
+        _ if phone_mode => "DREAMZ".to_owned(),
         // the workspace's head names the conversation (the mockup's title)
         _ if style.workspace() => aurora_i18n::tr!("common-conversations").to_owned(),
         _ if st.contacts => aurora_i18n::tr!("ui-chat-conversations-contacts").to_owned(),
@@ -4716,10 +4722,16 @@ pub fn show(
         .attention(conversations_waiting(world))
         .attention_flash(st.button_flash.bar(ctx.input(|i| i.time)))
         .steady_size();
-    if minimized {
+    if phone_mode {
+        // the handset itself, edge to edge: no title bar, no tab
+        // strip, no detach button (its status bar carries its own
+        // close / minimize). Tab mode keeps the window of tabs.
+        floater = floater.handset();
+    }
+    if minimized || phone_mode {
         // Not on the minimized bar: nothing shows to detach, and the
         // window's name keeps room (the human's report of 2026-11-23 on
-        // #4756: "Convers…").
+        // #4756: "Convers…"). Nor on the handset.
     } else if st.contacts {
         // the tear-off button of the multi-floater, for the Contacts tab
         floater = floater.action("external-link", aurora_i18n::tr!("common-detach"), &mut tear_off);
@@ -4756,6 +4768,10 @@ pub fn show(
         floater.min_size = egui::vec2(240.0, 400.0);
         floater.max_size = Some(egui::vec2(430.0, 780.0));
     }
+    // the handset's own close / minimize (its status bar), acted
+    // on after the floater is drawn
+    let mut phone_close = false;
+    let mut phone_minimize = false;
     let image_bounds = floater.show(ctx, p, open, |ui| {
         let focus_before = focus_before_body(ui);
         let bounds = ui.available_rect_before_wrap().intersect(ui.clip_rect());
@@ -4795,7 +4811,13 @@ pub fn show(
             }
             return (bounds, outside);
         }
-        let h = (ui.available_height() - 6.0).max(140.0);
+        // the handset fills its window edge to edge; in Tab mode
+        // the Bubbles phone sits in the window's body as before
+        let h = if phone_mode {
+            ui.available_height().max(140.0)
+        } else {
+            (ui.available_height() - 6.0).max(140.0)
+        };
         if phone_mode || style == crate::settings::ChatStyle::Bubbles {
             phone::show(
                 ui,
@@ -4814,6 +4836,9 @@ pub fn show(
                 &mut actions,
                 h,
                 &own_name,
+                phone_mode,
+                &mut phone_close,
+                &mut phone_minimize,
             );
             if !st.contacts && !st.phone_list && !minimized {
                 press_focuses_field(ui, focus_before, egui::Id::unique(("conv_input", st.selected)));
@@ -4979,6 +5004,12 @@ pub fn show(
         }
         (bounds, outside)
     });
+    if phone_close {
+        *open = false;
+    }
+    if phone_minimize {
+        super::widgets::minimize_floater(ctx, "conversations");
+    }
     docking::target(ctx, *open && !minimized && image_bounds.is_some());
     // (drawn outside above; closed when the window was not drawn)
     if !image_bounds.is_some_and(|(_, outside)| outside) {

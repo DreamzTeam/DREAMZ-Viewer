@@ -257,6 +257,7 @@ struct H {
     gestures: crate::gestures::Manager,
     actions: Vec<ConvAction>,
     texts: Vec<Text>,
+    open: bool,
 }
 
 impl H {
@@ -301,6 +302,7 @@ impl H {
             gestures: Default::default(),
             actions: Vec::new(),
             texts: Vec::new(),
+            open: true,
         }
     }
 
@@ -318,8 +320,8 @@ impl H {
             gestures,
             actions,
             texts,
+            open,
         } = self;
-        let mut open = true;
         *texts = frames.run(events, |ui| {
             actions.extend(show(
                 ui.ctx(),
@@ -335,7 +337,7 @@ impl H {
                 contacts_settings,
                 false,
                 None,
-                &mut open,
+                open,
             ));
         });
     }
@@ -355,8 +357,8 @@ impl H {
             gestures,
             actions,
             texts,
+            open,
         } = self;
-        let mut open = true;
         let (t, out) = frames.run_with_output(events, |ui| {
             actions.extend(show(
                 ui.ctx(),
@@ -372,7 +374,7 @@ impl H {
                 contacts_settings,
                 false,
                 None,
-                &mut open,
+                open,
             ));
         });
         *texts = t;
@@ -3084,6 +3086,78 @@ fn a_group_chat_snoozes_from_its_head_and_its_menu() {
     }
 }
 
+/// DREAMZ .27 Phone mode is a handset, not a window with a phone
+/// inside it: no "Conversations" title bar, its own close /
+/// minimize in its status bar, the phone tabs inside it, and a
+/// size of its own that Tab mode does not disturb (Kela, testing
+/// .26: "can we make it more like a phone? … it says
+/// conversations at the top").
+#[test]
+fn phone_mode_is_a_handset_not_a_window() {
+    let mut h = H::new(ChatStyle::Aurora);
+    h.st.mode = crate::settings::ConversationsMode::Phone;
+    h.settle();
+    assert!(!h.painted(aurora_i18n::tr!("common-conversations")), "no Conversations title bar");
+    for tab in [
+        "ui-chat-phone-home",
+        "common-contacts",
+        "ui-chat-phone-messages",
+        "ui-chat-phone-calls",
+    ] {
+        assert!(h.painted(aurora_i18n::text(tab)), "phone tab {tab} inside the handset");
+    }
+    assert!(h.shown(egui::Id::unique("phone_close")).is_some(), "status-bar close");
+    assert!(h.shown(egui::Id::unique("phone_minimize")).is_some(), "status-bar minimize");
+    let phone_size = h
+        .frames
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique("conversations")))
+        .expect("the handset's rect")
+        .size();
+    assert!(phone_size.x <= 430.0 && phone_size.y <= 780.0, "handset limits: {phone_size:?}");
+    // minimize from the status bar: its bar, named DREAMZ
+    h.press(egui::Id::unique("phone_minimize"));
+    assert!(crate::ui::widgets::floater_minimized(&h.frames.ctx, "conversations"), "minimized");
+    assert!(h.painted("DREAMZ"), "the minimized bar's name");
+    assert!(!h.painted(aurora_i18n::tr!("common-conversations")), "still no Conversations");
+    // expand from the bar, then close from the status bar
+    let expand = h
+        .frames
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("floater_minimize", "conversations"))))
+        .expect("the bar's expand button");
+    h.at(expand.center());
+    assert!(
+        !crate::ui::widgets::floater_minimized(&h.frames.ctx, "conversations"),
+        "expanded again"
+    );
+    h.press(egui::Id::unique("phone_close"));
+    assert!(!h.open, "the status-bar close closes the phone");
+    // each mode keeps its own size across switches
+    h.open = true;
+    h.st.mode = crate::settings::ConversationsMode::Tab;
+    h.settle();
+    let tab_size = h
+        .frames
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique("conversations")))
+        .expect("the tab window's rect")
+        .size();
+    assert!(tab_size.x > phone_size.x, "Tab mode its own, wider window: {tab_size:?}");
+    h.st.mode = crate::settings::ConversationsMode::Phone;
+    h.settle();
+    let again = h
+        .frames
+        .ctx
+        .memory(|m| m.area_rect(egui::Id::unique("conversations")))
+        .expect("the handset's rect again")
+        .size();
+    assert!(
+        (again - phone_size).length() < 2.0,
+        "the handset's size stayed: {again:?} vs {phone_size:?}"
+    );
+}
+
 /// The window of tabs (Bubbles, Lines): its tabs, its head's buttons, the
 /// emoji, find (Ctrl+F) and send still act as before the redesign.
 #[test]
@@ -3099,6 +3173,15 @@ fn the_window_of_tabs_still_acts() {
         assert!(
             has(&h.take(), |a| matches!(a, ConvAction::Profile(id) if *id == BOB)),
             "{style:?}: profile"
+        );
+        // DREAMZ .27: add friend is a real button here too, not
+        // "coming soon" (and its "…" menu row shares the workspace's)
+        h.press(classic_id("user-plus"));
+        assert!(
+            crate::ui::context::take_requests(&h.frames.ctx)
+                .iter()
+                .any(|a| matches!(a, crate::ui::context::CtxAction::AddFriend(id) if *id == BOB)),
+            "{style:?}: add friend"
         );
         h.press(classic_id("send-filled"));
         assert!(
@@ -3119,6 +3202,10 @@ fn the_window_of_tabs_still_acts() {
             rights_has: 1,
         });
         h.settle();
+        assert!(
+            h.shown(classic_id("user-plus")).is_none(),
+            "{style:?}: a friend is not offered friendship"
+        );
         h.press(classic_id(super::head::REQUEST_TELEPORT_ICON));
         assert!(
             crate::ui::context::take_requests(&h.frames.ctx).is_empty(),

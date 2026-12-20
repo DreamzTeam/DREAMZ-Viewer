@@ -499,7 +499,9 @@ fn actions_menu(ui: &mut egui::Ui, p: &Palette, world: &World, c: &Conversation,
     if menu::item_if(ui, p, "map", aurora_i18n::tr!("common-show-on-map-2"), mappable) {
         act(CtxAction::ShowOnMap(id));
     }
-    menu::todo(ui, p, "share", aurora_i18n::tr!("common-share"));
+    if menu::item_if(ui, p, "share", aurora_i18n::tr!("common-share"), private) {
+        act(CtxAction::Share(id));
+    }
     if menu::item_if(ui, p, "coin-filled", aurora_i18n::tr!("common-pay"), private) {
         act(CtxAction::PayResident(id));
     }

@@ -1016,6 +1016,21 @@ impl App {
             }
             CtxAction::SetOwnerSoundBlock { owner, flag, blocked } => self.set_owner_sound_block(owner, flag, blocked),
             CtxAction::InviteToGroup(id) => self.group_profile_ui.invite.choose_group(vec![id]),
+            // LLAvatarActions::share, as the profile's Share: inventory
+            // shown and in front; RLVa @share refuses it first. Their
+            // conversation opens too, so there is always somewhere to
+            // drop the item (from radar/search/log nothing else is).
+            CtxAction::Share(id) => {
+                if self.world.rlva.allows("share", &id.to_string()) {
+                    self.open_conversation_to_type(id);
+                    ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
+                    self.egui_ctx
+                        .move_to_top(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("inventory")));
+                } else {
+                    self.world
+                        .system_notice(aurora_i18n::tr!("rlva-blocked"), crate::world::notice_topics::Topic::Warning);
+                }
+            }
             CtxAction::GiveCallingCard(id) => self.world.offer_calling_card(id),
             CtxAction::ToggleBlockObject { id, name } => {
                 if let Err(e) = self.world.toggle_block_object(id, &name) {

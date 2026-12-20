@@ -1820,3 +1820,48 @@ light-mode hint). cargo test -p aurora-i18n passes (34 tests,
 all bundled catalogs parse) and cargo check -p aurora-viewer
 passes. .25 tag/build produced no release; .26 carries the
 same Diamond Dream AFK + crowd crash guard as .25.
+
+.27 Add Friend + real phone handset (Kela testing .26,
+2026-12-19 evening: "it doesn't give me the option to add a
+friend and all of that. It says coming soon", then "can we make
+it more like a phone? like for the tab it still shows like that,
+like the tab and it says conversations at the top"; overall
+"everything on the viewer is pretty good"). The friendship-offer
+machinery already existed end to end (confirmation dialog ->
+IM_FRIENDSHIP_OFFERED with calling card); the gap was the
+classic/Bubbles/Legacy/phone conversation header, whose "..."
+menu greyed "Add friend (coming soon)" / "Give object (coming
+soon)". That menu now has real Add friend (hidden once already
+friends) and Give an inventory item, the classic header gained
+the workspace head's add-friend button (hidden once friends),
+and the phone Contacts tab gained an Add friend button opening
+the resident picker. Adjacent greyed social rows wired to the
+machinery they already had: Invite to group and Share in the
+conversation right-click menu, Share in the avatar/search and
+conversation-log menus (opens inventory in front, RLVa @share
+still refuses), Add to contact set and Look toward avatar on
+the mini-map, Follow/Stop following in Contacts. The two
+coming-soon locale keys are deleted from every catalog.
+Phone mode is now an actual handset, not a phone drawn inside a
+window: no tab strip, no "Conversations" title bar, no detach
+button; the handset fills its window edge to edge (rounded
+bezel, Dynamic Island, status bar with SLT time, signal and
+battery, side buttons, home indicator), Home/Contacts/
+Messages/Calls inside it, dragged by its status bar/bezel,
+resized by its edges within handset limits, each mode keeping
+its own size across switches. Close and minimize are small
+circles in the status bar (tapping the home indicator also
+minimizes); minimized it is a small bar named DREAMZ. Tab mode
+keeps the window of tabs exactly as before. Still greyed, by
+design or awaiting their own work: multi-resident Share/Pay
+(Firestorm leaves multi unimplemented too), profile picture
+Upload from file (inventory Change picture already works),
+classifieds publish/edit (paid), picks Edit, appearance New
+clothing/tattoo/body part, Places/favorites/folder rows,
+event Remind me, Flickr/Primfeed/Discord toolbar buttons,
+Save as Backup. Not called fixed until Kela tests on the
+Victus: add a friend from a conversation's "..." menu and its
+header button, from phone Contacts, accept/decline on the
+other side; Phone mode looks like a phone with no Conversations
+bar, drag/resize it, minimize/close from the status bar,
+switch Tab/Phone and check each size stayed.

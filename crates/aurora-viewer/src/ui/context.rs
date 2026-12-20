@@ -575,6 +575,10 @@ pub enum CtxAction {
     /// "Invite to group" (LLAvatarActions::inviteToGroup): the groups where
     /// we may invite, then the chosen group's invitation window.
     InviteToGroup(Uuid),
+    /// "Share" with a resident (LLAvatarActions::share): the inventory
+    /// shown in front, to drag what to give onto them; RLVa @share
+    /// refuses it first. DREAMZ .27: the menus' greyed Share rows.
+    Share(Uuid),
     /// "Give calling card" (LLAvatarGiveCard: OfferCallingCard).
     GiveCallingCard(Uuid),
     /// "Create landmark" where the agent is (About Land's Landmark).
@@ -1344,7 +1348,9 @@ fn avatar_menu_reporting(
             }
             // menu_fs_radar.xml's MarkAvatar, before Share
             crate::ui::avatar_marks::submenu(ui, p, world, &[id], kind);
-            menu::todo(ui, p, "share", aurora_i18n::tr!("common-share"));
+            if menu::item(ui, p, "share", aurora_i18n::tr!("common-share")) {
+                act(CtxAction::Share(id));
+            }
             if menu::item_if(ui, p, "coin-filled", aurora_i18n::tr!("common-pay"), can_pay_resident(world)) {
                 act(CtxAction::PayResident(id));
             }
@@ -1495,7 +1501,9 @@ fn avatar_menu_reporting(
             ) {
                 act(CtxAction::Call(id));
             }
-            menu::todo(ui, p, "share", aurora_i18n::tr!("common-share"));
+            if menu::item(ui, p, "share", aurora_i18n::tr!("common-share")) {
+                act(CtxAction::Share(id));
+            }
             if menu::item_if(ui, p, "coin-filled", aurora_i18n::tr!("common-pay"), can_pay_resident(world)) {
                 act(CtxAction::PayResident(id));
             }

@@ -129,12 +129,16 @@ pub(super) fn show(
     // buttons at the right: their count fixes the room the names keep
     // (a conversation's own close button among them)
     let snooze = st.selected.filter(|s| super::can_snooze(world, s));
+    // a resident who is not a friend yet gets the add-friend button of
+    // the workspace head here too (DREAMZ .27), hidden once a friend
+    let add_friend = st.selected.filter(|s| !group && !world.social.is_friend(s));
     let tools = match st.selected {
         None => 1,
         Some(_) if group => 3,
         Some(_) => 5,
     } + 1
-        + usize::from(snooze.is_some());
+        + usize::from(snooze.is_some())
+        + usize::from(add_friend.is_some());
     egui::Frame::new()
         .fill(p.bar)
         .corner_radius(ui.visuals().window_corner_radius)
@@ -216,6 +220,10 @@ pub(super) fn show(
                             }
                             if tool(ui, p, icons, "user-filled", aurora_i18n::tr!("common-profile"), true, false) {
                                 actions.push(ConvAction::Profile(other));
+                            }
+                            if add_friend.is_some() && tool(ui, p, icons, "user-plus", aurora_i18n::tr!("ui-chat-add-friend"), true, false)
+                            {
+                                crate::ui::context::request(ui.ctx(), CtxAction::AddFriend(other));
                             }
                         }
                     }
@@ -361,8 +369,8 @@ fn call_tool(ui: &mut egui::Ui, p: &Palette, icons: &crate::ui::icons::Icons, wo
     }
 }
 
-/// The other actions of the conversation: what Firestorm's IM toolbar has
-/// and Aurora does not do yet stays in it, greyed. The teleport rows repeat
+/// The other actions of the conversation, after Firestorm's IM toolbar.
+/// The teleport rows repeat
 /// the workspace head's buttons (`head.rs`), and keep the request within
 /// reach when a narrow head drops its button.
 pub(super) fn more_menu(
@@ -426,18 +434,15 @@ pub(super) fn more_items(
                 if workspace && menu::item(ui, p, super::head::ADD_PEOPLE_ICON, aurora_i18n::tr!("ui-call-add-people")) {
                     actions.push(ConvAction::PickPeople(other));
                 }
-                if !workspace {
-                    menu::todo(ui, p, "user-plus", aurora_i18n::tr!("ui-chat-add-friend-coming-soon"));
-                    menu::todo(ui, p, "gift-filled", aurora_i18n::tr!("ui-chat-give-object-coming-soon"));
-                } else {
-                    // the friendship offer of the residents' menus, and the
-                    // inventory to drag what to give onto the conversation
-                    if !world.social.is_friend(&other) && menu::item(ui, p, "user-plus", aurora_i18n::tr!("common-become-friends")) {
-                        crate::ui::context::request(ui.ctx(), CtxAction::AddFriend(other));
-                    }
-                    if menu::item(ui, p, "gift-filled", aurora_i18n::tr!("ui-chat-give-from-inventory")) {
-                        actions.push(ConvAction::OpenInventory);
-                    }
+                // the friendship offer of the residents' menus, and the
+                // inventory to drag what to give onto the conversation;
+                // the same in every style (DREAMZ .27: the classic/phone
+                // menu showed both as "coming soon")
+                if !world.social.is_friend(&other) && menu::item(ui, p, "user-plus", aurora_i18n::tr!("common-become-friends")) {
+                    crate::ui::context::request(ui.ctx(), CtxAction::AddFriend(other));
+                }
+                if menu::item(ui, p, "gift-filled", aurora_i18n::tr!("ui-chat-give-from-inventory")) {
+                    actions.push(ConvAction::OpenInventory);
                 }
                 if menu::item_if(
                     ui,
