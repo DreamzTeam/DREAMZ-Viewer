@@ -1863,6 +1863,18 @@ impl Camera {
     /// effect instead). `elapsed` is seconds since the last input;
     /// the pitch and dolly terms are derivatives of bounded sines,
     /// so neither drifts away over a long AFK.
+    /// DREAMZ Cinematic camera (.32): a slow orbit shot around the
+    /// avatar while the user is not steering. Same orbit machinery as
+    /// the Diamond Dream idle shot, at the panel's speed.
+    pub fn cinematic_orbit(&mut self, dt: f32, speed: f32) {
+        if self.focus_on_avatar && self.third_person() {
+            self.orbit_yaw += dt * speed.clamp(0.01, 0.5);
+            if self.orbit_yaw > TAU {
+                self.orbit_yaw -= TAU;
+            }
+        }
+    }
+
     pub fn idle_cinematic(&mut self, dt: f32, elapsed: f32) {
         let speed = 0.10 + 0.02 * (elapsed * 0.08).sin();
         self.orbit_yaw += dt * speed;

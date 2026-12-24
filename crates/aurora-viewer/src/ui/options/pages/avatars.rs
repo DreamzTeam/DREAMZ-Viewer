@@ -411,6 +411,43 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(bento_idle),
                 );
             });
+            // DREAMZ Physics panel (.32): body / hair / jewelry sliders
+            // for our own avatar, viewer-only (settings.rs DreamzPhysics)
+            cx.group(tr!("ui-options-dreamz-physics"), |cx| {
+                cx.keywords("physics body hair jewelry sway bounce jiggle dreamz")
+                    .toggle(
+                        tr!("ui-options-dreamz-physics-on"),
+                        tr!("ui-options-dreamz-physics-on-help"),
+                        &field!(dreamz_physics.on),
+                    );
+                let off = !cx.s.dreamz_physics.on;
+                cx.subs(off, |cx| {
+                    cx.slider_step(
+                        tr!("ui-options-dreamz-physics-body"),
+                        tr!("ui-options-dreamz-physics-body-help"),
+                        &field!(dreamz_physics.body),
+                        0.0..=2.0,
+                        0.05,
+                        "×",
+                    );
+                    cx.slider_step(
+                        tr!("ui-options-dreamz-physics-hair"),
+                        tr!("ui-options-dreamz-physics-hair-help"),
+                        &field!(dreamz_physics.hair),
+                        0.0..=2.0,
+                        0.05,
+                        "×",
+                    );
+                    cx.slider_step(
+                        tr!("ui-options-dreamz-physics-jewelry"),
+                        tr!("ui-options-dreamz-physics-jewelry-help"),
+                        &field!(dreamz_physics.jewelry),
+                        0.0..=2.0,
+                        0.05,
+                        "×",
+                    );
+                });
+            });
         }
     }
 }

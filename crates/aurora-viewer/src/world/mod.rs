@@ -7188,7 +7188,9 @@ impl World {
             return;
         };
         let (from, text) = (line.source, line.text.clone());
-        let group = m.kind != ImKind::Private;
+        // .32: a conference IM pops/sounds like a private one;
+        // only a group chat stays silent behind the badge
+        let group = m.kind == ImKind::Group;
         // an emote reads "Jane waves", as LLToastIMPanel writes it
         let emote = attention::emote_line(&line.from, &text);
         let (title, body) = if group {

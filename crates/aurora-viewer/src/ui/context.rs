@@ -202,8 +202,12 @@ pub struct ObjectFacts {
     /// build tools can select it.
     pub edit: bool,
     pub attachment_item: Option<Uuid>,
-    /// enable_detach: our attachment, not held by an RLVa remove lock.
+    /// enable_detach: our attachment. DREAMZ .32: always true for
+    /// our own worn item — the owner can always detach, RLVa lock
+    /// or not (the lock is cleared on the way out).
     pub detach: bool,
+    /// An RLVa remove lock holds this worn item (force-detach row).
+    pub detach_locked: bool,
     /// The prim the menu is about (nil in the menus of avatars and land).
     pub id: Uuid,
     /// enable_object_touch: the prim or its parent handles touches.
@@ -454,6 +458,13 @@ pub enum CtxAction {
     /// "New physics" of the outfit gallery: created, worn and edited
     /// (LLAgentWearables::createWearable).
     NewPhysics,
+    /// DREAMZ Add Physics (.32) on a worn item: 1 hair sway, 2 jewelry
+    /// sway, 0 no sway. Viewer-only, kept in settings by item id.
+    DreamzPhysics(uuid::Uuid, u8),
+    /// DREAMZ .32: clear all RLVa restrictions, then detach this.
+    ForceDetach(ObjKey),
+    /// DREAMZ .32: clear every RLVa restriction (owner escape).
+    ClearRlva,
     /// Avatar.Freeze / Avatar.Eject: asked first (LLAvatarActions::
     /// landFreeze / landEject).
     Freeze(Uuid),

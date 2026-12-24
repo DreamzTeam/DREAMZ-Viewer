@@ -1025,6 +1025,22 @@ impl App {
     /// The size of a photo for `destination` (`photo_size`).
     pub(super) fn photo_size_for(&self, destination: Destination, window: (u32, u32)) -> (u32, u32) {
         let s = &self.settings.snapshot;
+        // .32 lag-free photo: cap the long side at 1920 so the
+        // capture never hitches, whatever size was chosen
+        if self.settings.dreamz_extras.lag_free_photo {
+            let (w, h) = match destination {
+                Destination::Disk => s.size(window),
+                Destination::Inventory => inventory::capture_size(s.aspect, s.inventory_size, window),
+                Destination::Profile => profile::capture_size(s.aspect, s.profile_size, window),
+                Destination::Email => profile::capture_size(s.aspect, s.postcard_size, window),
+            };
+            let long = w.max(h).max(1);
+            if long > 1920 {
+                let k = 1920.0 / long as f32;
+                return (((w as f32 * k) as u32).max(2) & !1, ((h as f32 * k) as u32).max(2) & !1);
+            }
+            return (w, h);
+        }
         match destination {
             Destination::Disk => s.size(window),
             Destination::Inventory => inventory::capture_size(s.aspect, s.inventory_size, window),

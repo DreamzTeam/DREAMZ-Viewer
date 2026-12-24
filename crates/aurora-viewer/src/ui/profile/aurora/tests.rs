@@ -63,7 +63,7 @@ fn body_texts_with(world: &World, w: &mut Window, width: f32, friend_rights: boo
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 1400.0))),
                 ..Default::default()
             },
-            |ui| body(ui, &mut env, w),
+            |ui| { body(ui, &mut env, w); },
         );
         output.textures_delta.clear();
         shapes = output.shapes;

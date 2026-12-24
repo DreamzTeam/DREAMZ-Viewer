@@ -29,6 +29,8 @@ const TAB_H: f32 = 56.0;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum PhoneTab {
     Home,
+    /// .32: Nearby chat gets its own tab, never buried in Messages.
+    Nearby,
     Contacts,
     #[default]
     Messages,
@@ -96,10 +98,9 @@ enum Row {
 fn rows(filter: &str, pinned: &[Uuid], sessions: &[(Uuid, usize)], name_of: impl Fn(&Uuid) -> String) -> Vec<Row> {
     let filter = filter.trim().to_lowercase();
     let keeps = |name: &str| filter.is_empty() || name.to_lowercase().contains(&filter);
+    // .32: Nearby is pinned separately above this list (and has
+    // its own tab), so it is never a buried Messages row.
     let mut out = Vec::new();
-    if filter.is_empty() {
-        out.push(Row::Nearby);
-    }
     let mut placed: Vec<Uuid> = Vec::new();
     for id in pinned {
         if let Some((_, unread)) = sessions.iter().find(|(other, _)| other == id)
@@ -153,17 +154,16 @@ pub(super) fn show(
     // the handset: a black glass slab with a silver-blue rim, rounded
     // like a phone (content shape, not the theme's window radius)
     let rim = egui::CornerRadius::same(38); // theme-guard: content — iPhone handset shape
-    ui.painter().rect_filled(phone.expand(3.0), rim, p.violet.gamma_multiply(0.35));
+    // .32 iPhone 16 Pro Max: brushed titanium rim, layered
+    ui.painter().rect_filled(phone.expand(4.0), rim, p.muted_dim.gamma_multiply(0.9));
+    ui.painter().rect_filled(phone.expand(2.0), rim, p.muted.gamma_multiply(0.55));
     ui.painter().rect_filled(phone, rim, p.navy);
     ui.painter()
         .rect_stroke(phone, rim, egui::Stroke::new(2.0, p.muted_dim), egui::StrokeKind::Inside);
     let screen = phone.shrink(10.0);
     ui.painter().rect_filled(screen, egui::CornerRadius::same(30), p.panel); // theme-guard: content — iPhone screen shape
     // .29: her wallpaper behind the whole phone (home screen and
-    // conversations alike). .31: cover-fit inside the rounded
-    // screen, no full-screen veil (it washed her picture out like
-    // glare); readability scrims sit only behind the status bar,
-    // the body text and the tab bar / dock.
+    // conversations alike), dimmed so text stays readable
     paint_wallpaper(ui.painter(), p, screen, st, images);
     // Dynamic Island
     let island = egui::Rect::from_center_size(egui::pos2(screen.center().x, screen.top() + 16.0), egui::vec2(96.0, 24.0));
@@ -207,10 +207,25 @@ pub(super) fn show(
         2.0,
         p.success,
     );
+    ui.painter().text(
+        egui::pos2(screen.right() - shift - 66.0, screen.top() + 16.0),
+        egui::Align2::RIGHT_CENTER,
+        "5G",
+        egui::FontId::proportional(11.0),
+        p.ink,
+    );
+    // home indicator
+    ui.painter().rect_filled(
+        egui::Rect::from_center_size(egui::pos2(screen.center().x, screen.bottom() - 5.0), egui::vec2(120.0, 4.0)),
+        2.0,
+        p.ink.gamma_multiply(0.7),
+    );
     if handset {
         // side buttons on the bezel: power right, volume left
         for (x, y, len) in [
             (phone.right() - 4.0, phone.top() + 118.0, 46.0),
+            (phone.right() - 4.0, phone.top() + 300.0, 34.0), // Camera Control
+            (phone.left() + 1.0, phone.top() + 78.0, 18.0),   // Action button
             (phone.left() + 1.0, phone.top() + 104.0, 30.0),
             (phone.left() + 1.0, phone.top() + 140.0, 30.0),
         ] {
@@ -302,7 +317,12 @@ pub(super) fn show(
         ui.set_clip_rect(body);
         if st.phone_list {
             match st.phone_tab {
-                PhoneTab::Home => home(ui, p, world, st, actions, images),
+                PhoneTab::Home => home(ui, p, pics, world, st, actions, images),
+                PhoneTab::Nearby => {
+                    // its own tab: straight into the nearby thread
+                    st.phone_list = false;
+                    st.select_tab(None);
+                }
                 PhoneTab::Contacts => contacts(ui, p, pics, world, st, actions),
                 PhoneTab::Messages => list(ui, p, pics, world, st, actions),
                 PhoneTab::Calls => calls(ui, p, pics, world, st, actions),
@@ -347,13 +367,7 @@ pub(super) fn show(
 /// her own texture (`texture:<uuid>`, wanted through the chat's
 /// image cache like a group insignia).
 fn paint_wallpaper(painter: &egui::Painter, p: &Palette, rect: egui::Rect, st: &mut ChatUi, images: &HashMap<Uuid, egui::TextureHandle>) {
-    // egui clips to rectangles only, so the picture is painted
-    // into the screen rect and the four corners outside the
-    // rounded screen are masked back to the bezel colour --
-    // otherwise the wallpaper spills square past the rim (.31,
-    // Kela's screenshot).
     let clip = painter.with_clip_rect(rect);
-    let mut own_picture = false;
     if let Some(id) = st
         .phone_wallpaper
         .strip_prefix("texture:")
@@ -361,96 +375,17 @@ fn paint_wallpaper(painter: &egui::Painter, p: &Palette, rect: egui::Rect, st: &
     {
         st.wanted_images.insert(id);
         if let Some(tex) = images.get(&id) {
-            // Cover-fit, centred: crop the longer side in UV space
-            // so her picture keeps its aspect and fills the screen
-            // exactly -- never stretched, never letterboxed.
             clip.image(
                 tex.id(),
                 rect,
-                cover_uv(rect.size(), tex.size_vec2()),
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                 egui::Color32::WHITE, // theme-guard: content — her own wallpaper picture
             );
-            own_picture = true;
+            clip.rect_filled(rect, egui::CornerRadius::same(30), p.navy.gamma_multiply(0.45)); // theme-guard: content — iPhone screen shape
+            return;
         }
     }
-    if !own_picture {
-        paint_preset(&clip, p, rect, &st.phone_wallpaper);
-    }
-    // Readability scrims only where text sits: the status bar at
-    // the top, the body (titles, rows, app labels) in the middle
-    // and the tab bar / dock at the bottom. The rest of her
-    // picture shows at full strength -- no glare veil.
-    let scrim = p.panel.gamma_multiply(0.55);
-    let top = egui::Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + 34.0));
-    clip.rect_filled(
-        top,
-        egui::CornerRadius {
-            nw: 30,
-            ne: 30,
-            sw: 0,
-            se: 0,
-        },
-        scrim,
-    ); // theme-guard: content — iPhone screen shape
-    let body = rect.shrink2(egui::vec2(4.0, 0.0));
-    let body = egui::Rect::from_min_max(
-        egui::pos2(body.left(), rect.top() + 38.0),
-        egui::pos2(body.right(), rect.bottom() - 16.0 - TAB_H),
-    );
-    clip.rect_filled(body, egui::CornerRadius::same(18), p.panel.gamma_multiply(0.38)); // theme-guard: content — wallpaper text scrim
-    let bottom = egui::Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 16.0 - TAB_H), rect.max);
-    clip.rect_filled(
-        bottom,
-        egui::CornerRadius {
-            nw: 0,
-            ne: 0,
-            sw: 30,
-            se: 30,
-        },
-        scrim,
-    ); // theme-guard: content — iPhone screen shape
-    mask_screen_corners(&clip, p, rect);
-}
-
-/// The centred UV sub-rect that cover-fits a `tex`-sized picture
-/// into a `frame`-sized rect: the whole picture on the short
-/// axis, cropped evenly on the long one.
-fn cover_uv(frame: egui::Vec2, tex: egui::Vec2) -> egui::Rect {
-    if frame.x <= 0.0 || frame.y <= 0.0 || tex.x <= 0.0 || tex.y <= 0.0 {
-        return egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
-    }
-    let scale = frame / tex;
-    let visible = if scale.x < scale.y {
-        egui::vec2(scale.x / scale.y, 1.0)
-    } else {
-        egui::vec2(1.0, scale.y / scale.x)
-    };
-    egui::Rect::from_center_size(egui::pos2(0.5, 0.5), visible)
-}
-
-/// Paint the four corners of `rect` that lie outside its rounded
-/// (30pt) screen shape back to the bezel colour, so nothing
-/// painted into the rect spills past the handset rim.
-fn mask_screen_corners(painter: &egui::Painter, p: &Palette, rect: egui::Rect) {
-    const R: f32 = 30.0; // theme-guard: content — iPhone screen shape
-    for (corner, centre, start) in [
-        (rect.left_top(), rect.left_top() + egui::vec2(R, R), std::f32::consts::PI),
-        (rect.right_top(), rect.right_top() + egui::vec2(-R, R), -std::f32::consts::FRAC_PI_2),
-        (rect.right_bottom(), rect.right_bottom() + egui::vec2(-R, -R), 0.0),
-        (
-            rect.left_bottom(),
-            rect.left_bottom() + egui::vec2(R, -R),
-            std::f32::consts::FRAC_PI_2,
-        ),
-    ] {
-        // square corner -> arc -> back: the spandrel outside the arc
-        let mut pts = vec![corner];
-        for i in 0..=8 {
-            let a = start + (i as f32 / 8.0) * std::f32::consts::FRAC_PI_2;
-            pts.push(centre + egui::vec2(a.cos() * R, a.sin() * R));
-        }
-        painter.add(egui::Shape::convex_polygon(pts, p.navy, egui::Stroke::NONE));
-    }
+    paint_preset(&clip, p, rect, &st.phone_wallpaper);
 }
 
 /// One preset wallpaper pattern, deterministic so it never
@@ -535,8 +470,8 @@ fn paint_preset(painter: &egui::Painter, p: &Palette, rect: egui::Rect, preset: 
             }
         }
     }
-    // no veil over the pattern (.31): paint_wallpaper's scrims
-    // behind the bars and body keep text readable
+    // readability veil over the pattern
+    painter.rect_filled(rect, egui::CornerRadius::same(30), p.navy.gamma_multiply(0.35)); // theme-guard: content — iPhone screen shape
 }
 
 /// .29 long-press pin/unpin on a pinned bubble or a Messages row
@@ -568,6 +503,7 @@ fn tab_bar(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut ChatUi, rect:
     let ringing = !world.calls.invites.is_empty() || world.calls.active.is_some();
     let tabs = [
         (PhoneTab::Home, "home-filled", aurora_i18n::tr!("ui-chat-phone-home"), 0usize),
+        (PhoneTab::Nearby, "users", aurora_i18n::tr!("common-nearby-chat"), world.chat_badge),
         (PhoneTab::Contacts, "users", aurora_i18n::tr!("common-contacts"), 0usize),
         (
             PhoneTab::Messages,
@@ -582,7 +518,7 @@ fn tab_bar(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut ChatUi, rect:
             usize::from(ringing),
         ),
     ];
-    let w = rect.width() / 4.0;
+    let w = rect.width() / tabs.len() as f32;
     for (i, (tab, icon, label, badge)) in tabs.into_iter().enumerate() {
         let cell = egui::Rect::from_min_size(egui::pos2(rect.left() + w * i as f32, rect.top()), egui::vec2(w, rect.height()));
         let resp = ui.interact(cell, egui::Id::unique(("phone_tab", i)), egui::Sense::click());
@@ -614,7 +550,12 @@ fn tab_bar(ui: &mut egui::Ui, p: &Palette, world: &World, st: &mut ChatUi, rect:
         }
         if resp.clicked() {
             st.phone_tab = tab;
-            st.phone_list = true;
+            if tab == PhoneTab::Nearby {
+                st.phone_list = false;
+                st.select_tab(None);
+            } else {
+                st.phone_list = true;
+            }
             st.phone_contacts = tab == PhoneTab::Contacts;
             st.contacts = false;
         }
@@ -635,6 +576,7 @@ fn open_thread(st: &mut ChatUi, actions: &mut Vec<ConvAction>, id: Uuid) {
 enum Tap {
     Tab(PhoneTab),
     App(PhoneApp),
+    Panic,
 }
 
 /// One home-screen app: icon, label key, tile colour, badge, tap.
@@ -646,6 +588,20 @@ struct HomeApp {
     tap: Tap,
 }
 
+/// .32 outfit weather: SL has no weather feed, so this reads the
+/// time of day and suggests a look — honest, not a forecast.
+fn weather_now() -> (String, String) {
+    let t = super::hhmm(std::time::SystemTime::now());
+    let hour: u32 = t.get(..2).and_then(|h| h.parse().ok()).unwrap_or(12);
+    let (cond, tip) = match hour {
+        5..=8 => ("ui-chat-phone-weather-sunrise", "ui-chat-phone-weather-tip-light"),
+        9..=16 => ("ui-chat-phone-weather-sunny", "ui-chat-phone-weather-tip-sunny"),
+        17..=19 => ("ui-chat-phone-weather-sunset", "ui-chat-phone-weather-tip-golden"),
+        _ => ("ui-chat-phone-weather-night", "ui-chat-phone-weather-tip-night"),
+    };
+    (aurora_i18n::text(cond).to_string(), aurora_i18n::text(tip).to_string())
+}
+
 /// The Home screen (.29, Kela: "like an actual iPhone"): wallpaper,
 /// a 4-wide app grid over two swipeable pages, page dots, and a
 /// dock (Phone, Messages, Browser, Marketplace). Screens that can
@@ -655,13 +611,14 @@ struct HomeApp {
 fn home(
     ui: &mut egui::Ui,
     p: &Palette,
+    pics: &HashMap<Uuid, egui::TextureHandle>,
     world: &mut World,
     st: &mut ChatUi,
     actions: &mut Vec<ConvAction>,
     images: &HashMap<Uuid, egui::TextureHandle>,
 ) {
     if let Some(app) = st.phone_app {
-        app_screen(ui, p, world, st, actions, app, images);
+        app_screen(ui, p, pics, world, st, actions, app, images);
         return;
     }
     let unread: usize = world.social.ims.iter().map(|s| s.unread).sum::<usize>() + world.chat_badge;
@@ -811,6 +768,34 @@ fn home(
                 badge: 0,
                 tap: Tap::App(PhoneApp::Wallpaper),
             },
+            HomeApp {
+                icon: "sun-filled",
+                label: "ui-chat-phone-weather",
+                color: p.teal,
+                badge: 0,
+                tap: Tap::App(PhoneApp::Weather),
+            },
+            HomeApp {
+                icon: "microphone-filled",
+                label: "ui-chat-phone-voice-notes",
+                color: p.rose,
+                badge: 0,
+                tap: Tap::App(PhoneApp::VoiceNotes),
+            },
+            HomeApp {
+                icon: "player-play-filled",
+                label: "ui-chat-phone-watch-party",
+                color: p.indigo,
+                badge: 0,
+                tap: Tap::App(PhoneApp::WatchParty),
+            },
+            HomeApp {
+                icon: "alert-triangle-filled",
+                label: "ui-chat-phone-panic",
+                color: p.danger,
+                badge: 0,
+                tap: Tap::Panic,
+            },
         ],
     ];
     let dock = [
@@ -857,7 +842,21 @@ fn home(
     }
     let mut tapped: Option<Tap> = None;
     let cell_w = (area.width() / 4.0).max(56.0);
-    let grid_top = area.top() + 14.0;
+    // .32 Weather widget (tap opens Weather / outfit tip)
+    let widget = egui::Rect::from_min_max(
+        egui::pos2(area.left() + 8.0, area.top() + 8.0),
+        egui::pos2(area.right() - 8.0, area.top() + 78.0),
+    );
+    let wresp = ui.interact(widget, egui::Id::unique("phone_weather_widget"), egui::Sense::click());
+    ui.painter().rect_filled(widget, egui::CornerRadius::same(20), p.teal.gamma_multiply(0.35)); // theme-guard: content — weather widget
+    let (cond, tip) = weather_now();
+    ui.painter().text(widget.min + egui::vec2(14.0, 18.0), egui::Align2::LEFT_CENTER,
+        if st.phone_region.is_empty() { aurora_i18n::tr!("ui-chat-phone-weather").to_string() } else { st.phone_region.clone() },
+        egui::FontId::proportional(15.0), p.ink);
+    ui.painter().text(widget.min + egui::vec2(14.0, 42.0), egui::Align2::LEFT_CENTER,
+        format!("{cond} · {tip}"), egui::FontId::proportional(12.5), p.ink);
+    if wresp.clicked() { st.phone_app = Some(PhoneApp::Weather); }
+    let grid_top = area.top() + 92.0;
     for (i, app) in pages[st.phone_home_page].iter().enumerate() {
         let cell = egui::Rect::from_min_size(
             egui::pos2(area.left() + cell_w * (i % 4) as f32, grid_top + 92.0 * (i / 4) as f32),
@@ -903,10 +902,16 @@ fn home(
     }
     if let Some(tap) = tapped {
         match tap {
+            Tap::Panic => actions.push(ConvAction::PhonePanic),
             Tap::App(app) => st.phone_app = Some(app),
             Tap::Tab(tab) => {
                 st.phone_tab = tab;
-                st.phone_list = true;
+                if tab == PhoneTab::Nearby {
+                    st.phone_list = false;
+                    st.select_tab(None);
+                } else {
+                    st.phone_list = true;
+                }
                 st.phone_contacts = tab == PhoneTab::Contacts;
                 st.contacts = false;
             }
@@ -998,6 +1003,7 @@ fn history_rows(ui: &mut egui::Ui, p: &Palette, world: &World, actions: &mut Vec
 fn app_screen(
     ui: &mut egui::Ui,
     p: &Palette,
+    pics: &HashMap<Uuid, egui::TextureHandle>,
     world: &mut World,
     st: &mut ChatUi,
     actions: &mut Vec<ConvAction>,
@@ -1022,6 +1028,9 @@ fn app_screen(
         PhoneApp::Inventory => (aurora_i18n::tr!("ui-chat-phone-inventory"), "backpack"),
         PhoneApp::Radar => (aurora_i18n::tr!("ui-chat-phone-radar"), "radar"),
         PhoneApp::Wallpaper => (aurora_i18n::tr!("ui-chat-phone-wallpaper"), "flower-filled"),
+        PhoneApp::Weather => (aurora_i18n::tr!("ui-chat-phone-weather"), "sun-filled"),
+        PhoneApp::WatchParty => (aurora_i18n::tr!("ui-chat-phone-watch-party"), "player-play-filled"),
+        PhoneApp::VoiceNotes => (aurora_i18n::tr!("ui-chat-phone-voice-notes"), "microphone-filled"),
     };
     if ui.button(format!("< {}", aurora_i18n::tr!("ui-chat-phone-home"))).clicked() {
         st.phone_app = None;
@@ -1110,35 +1119,127 @@ fn app_screen(
                 }
             }
             PhoneApp::FaceTime => {
-                // honest: Second Life has no video calls; this is
-                // the selfie camera plus voice calling
+                // DREAMZ FaceTime (.32): avatar selfie + voice in the
+                // phone. Honest: Second Life has no video calls and
+                // nothing is streamed -- the voice call is real SL
+                // voice, the selfie camera frames your own avatar, and
+                // a friend on DREAMZ sees their own selfie the same way.
                 ui.label(
                     egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-facetime-note"))
                         .size(13.5)
                         .color(p.muted),
                 );
                 ui.add_space(12.0);
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 42.0],
-                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-selfie")),
-                    )
-                    .clicked()
-                {
-                    actions.push(ConvAction::PhoneApp(PhoneApp::FaceTime, None));
-                }
-                ui.add_space(8.0);
-                if ui
-                    .add_sized(
-                        [ui.available_width(), 42.0],
-                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-call")),
-                    )
-                    .clicked()
-                {
-                    st.phone_app = None;
-                    st.phone_tab = PhoneTab::Contacts;
-                    st.phone_list = true;
-                    st.phone_contacts = true;
+                if let Some(call) = &world.calls.active {
+                    // in a call: their picture big, timer, controls
+                    let conversation = call.conversation();
+                    let name = sidebar::tab_title(world, &conversation);
+                    let secs = call.connected_at.map(|t| t.elapsed().as_secs());
+                    let sub = match secs {
+                        Some(s) => aurora_i18n::tr!("ui-call-connected", time = super::call::duration(s)),
+                        None if call.incoming => aurora_i18n::tr!("ui-call-connecting").to_owned(),
+                        None => aurora_i18n::tr!("ui-call-calling").to_owned(),
+                    };
+                    st.wanted_pics.insert(conversation);
+                    ui.vertical_centered(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(120.0), egui::Sense::hover());
+                        super::super::widgets::avatar_disc(ui, p, rect, pics.get(&conversation), &name, false);
+                        if call.members.iter().any(|m| m.id == conversation && m.speaking) {
+                            ui.painter().circle_stroke(rect.center(), 62.0, egui::Stroke::new(3.0, p.success));
+                        }
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new(&name).size(20.0).strong().color(p.ink));
+                        ui.label(egui::RichText::new(sub).size(13.5).color(p.muted));
+                    });
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        if ui.add_sized([ui.available_width() / 3.0 - 6.0, 44.0], egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-mute"))).clicked() {
+                            actions.push(ConvAction::ToggleMic);
+                        }
+                        if ui.add_sized([ui.available_width() / 2.0 - 6.0, 44.0], egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-selfie"))).clicked() {
+                            actions.push(ConvAction::PhoneApp(PhoneApp::FaceTime, None));
+                        }
+                        if ui.add_sized([ui.available_width(), 44.0], egui::Button::new(aurora_i18n::tr!("ui-call-hang-up"))).clicked() {
+                            actions.push(ConvAction::HangUp);
+                        }
+                    });
+                } else if let Some(invite) = world.calls.invites.first() {
+                    // ringing: answer into FaceTime (voice + selfie)
+                    let conversation = invite.conversation();
+                    let session = invite.invite.session;
+                    let name = if invite.invite.from_name.is_empty() {
+                        world.social.name_in(crate::world::names::NameScope::Roster, &invite.invite.from)
+                    } else {
+                        invite.invite.from_name.clone()
+                    };
+                    st.wanted_pics.insert(conversation);
+                    ui.vertical_centered(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(120.0), egui::Sense::hover());
+                        super::super::widgets::avatar_disc(ui, p, rect, pics.get(&conversation), &name, false);
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new(&name).size(20.0).strong().color(p.ink));
+                        ui.label(egui::RichText::new(aurora_i18n::tr!("ui-call-calls-you", name = name.as_str())).size(13.5).color(p.muted));
+                    });
+                    ui.add_space(14.0);
+                    ui.horizontal(|ui| {
+                        if ui.add_sized([ui.available_width() / 2.0 - 6.0, 44.0], egui::Button::new(aurora_i18n::tr!("ui-call-answer"))).clicked() {
+                            actions.push(ConvAction::AnswerCall { session, answer: crate::world::calls::InviteAnswer::Accept });
+                            actions.push(ConvAction::PhoneApp(PhoneApp::FaceTime, None));
+                        }
+                        if ui.add_sized([ui.available_width(), 44.0], egui::Button::new(aurora_i18n::tr!("ui-notifications-decline"))).clicked() {
+                            actions.push(ConvAction::AnswerCall { session, answer: crate::world::calls::InviteAnswer::Decline });
+                        }
+                    });
+                } else {
+                    // pick an online friend: voice call + selfie together
+                    if ui
+                        .add_sized(
+                            [ui.available_width(), 42.0],
+                            egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-selfie")),
+                        )
+                        .clicked()
+                    {
+                        actions.push(ConvAction::PhoneApp(PhoneApp::FaceTime, None));
+                    }
+                    ui.add_space(10.0);
+                    ui.label(
+                        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-facetime-pick"))
+                            .size(14.0)
+                            .strong()
+                            .color(p.ink),
+                    );
+                    ui.add_space(6.0);
+                    let mut friends: Vec<(Uuid, String)> = world
+                        .social
+                        .friends
+                        .iter()
+                        .filter(|f| f.online)
+                        .map(|f| (f.id, world.social.name_in(crate::world::names::NameScope::Roster, &f.id)))
+                        .collect();
+                    friends.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+                    if friends.is_empty() {
+                        ui.label(
+                            egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-facetime-none"))
+                                .size(13.5)
+                                .color(p.muted),
+                        );
+                    }
+                    for (id, name) in friends.into_iter().take(40) {
+                        st.wanted_pics.insert(id);
+                        ui.horizontal(|ui| {
+                            let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(40.0), egui::Sense::hover());
+                            super::super::widgets::avatar_disc(ui, p, rect, pics.get(&id), &name, false);
+                            ui.label(egui::RichText::new(&name).size(15.0).color(p.ink));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button(aurora_i18n::tr!("ui-chat-phone-facetime")).clicked() {
+                                    actions.push(ConvAction::Call(id));
+                                    actions.push(ConvAction::PhoneApp(PhoneApp::FaceTime, None));
+                                }
+                            });
+                        });
+                        ui.add_space(6.0);
+                    }
                 }
             }
             PhoneApp::Calendar => {
@@ -1212,6 +1313,15 @@ fn app_screen(
                     .color(p.muted),
                 );
                 ui.add_space(12.0);
+                if app == PhoneApp::Camera {
+                    let mut lag = st.phone_extras.lag_free_photo;
+                    if ui.checkbox(&mut lag, aurora_i18n::tr!("ui-chat-phone-lag-free-photo")).changed() {
+                        st.phone_extras.lag_free_photo = lag;
+                        actions.push(ConvAction::PhoneExtras(st.phone_extras));
+                    }
+                    ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-lag-free-note")).size(12.0).color(p.muted));
+                    ui.add_space(8.0);
+                }
                 if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(title)).clicked() {
                     actions.push(ConvAction::PhoneApp(app, None));
                 }
@@ -1396,6 +1506,11 @@ fn app_screen(
                     actions.push(ConvAction::PhoneApp(PhoneApp::Settings, None));
                 }
                 ui.add_space(8.0);
+                if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(aurora_i18n::tr!("ui-context-clear-rlva"))).clicked() {
+                    actions.push(ConvAction::PhoneClearRlva);
+                }
+                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-clear-rlva-note")).size(12.0).color(p.muted));
+                ui.add_space(8.0);
                 if ui
                     .add_sized(
                         [ui.available_width(), 42.0],
@@ -1431,6 +1546,15 @@ fn app_screen(
                 }
             }
             PhoneApp::Closet | PhoneApp::Inventory | PhoneApp::Radar => {
+                if app == PhoneApp::Closet {
+                    let mut auto = st.phone_extras.auto_outfit;
+                    if ui.checkbox(&mut auto, aurora_i18n::tr!("ui-chat-phone-auto-outfit")).changed() {
+                        st.phone_extras.auto_outfit = auto;
+                        actions.push(ConvAction::PhoneExtras(st.phone_extras));
+                    }
+                    ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-auto-outfit-note")).size(12.0).color(p.muted));
+                    ui.add_space(8.0);
+                }
                 ui.label(
                     egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-handoff-note"))
                         .size(13.5)
@@ -1439,6 +1563,53 @@ fn app_screen(
                 ui.add_space(12.0);
                 if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(title)).clicked() {
                     actions.push(ConvAction::PhoneApp(app, None));
+                }
+            }
+            PhoneApp::Weather => {
+                let (cond, tip) = weather_now();
+                ui.label(egui::RichText::new(if st.phone_region.is_empty() { "Second Life".to_owned() } else { st.phone_region.clone() }).size(20.0).strong().color(p.ink));
+                ui.label(egui::RichText::new(cond).size(16.0).color(p.ink));
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-weather-outfit", tip = tip)).size(14.0).color(p.muted));
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-weather-note")).size(12.0).color(p.muted));
+                ui.add_space(12.0);
+                if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(aurora_i18n::tr!("ui-chat-phone-closet"))).clicked() {
+                    st.phone_app = Some(PhoneApp::Closet);
+                }
+            }
+            PhoneApp::WatchParty => {
+                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-watch-note")).size(13.0).color(p.muted));
+                ui.add_space(8.0);
+                ui.add(egui::TextEdit::singleline(&mut st.phone_watch_text).hint_text("https://…").desired_width(ui.available_width()));
+                ui.add_space(8.0);
+                if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(aurora_i18n::tr!("ui-chat-phone-watch-invite"))).clicked()
+                    && !st.phone_watch_text.trim().is_empty() {
+                    actions.push(ConvAction::PhoneWatchParty(st.phone_watch_text.trim().to_owned()));
+                }
+            }
+            PhoneApp::VoiceNotes => {
+                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-voice-note")).size(13.0).color(p.muted));
+                ui.add_space(8.0);
+                let mut friends: Vec<(Uuid, String)> = world.social.friends.iter()
+                    .filter(|fr| fr.online)
+                    .map(|fr| (fr.id, sidebar::tab_title(world, &fr.id)))
+                    .collect();
+                friends.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+                if friends.is_empty() {
+                    ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-facetime-none")).size(13.0).color(p.muted));
+                }
+                for (id, name) in friends.into_iter().take(40) {
+                    let recording = st.phone_voice_recording == Some(id);
+                    let label = if recording {
+                        format!("⏹ {} · {name}", aurora_i18n::tr!("ui-chat-phone-voice-stop"))
+                    } else {
+                        format!("🎤 {name}")
+                    };
+                    if ui.add_sized([ui.available_width(), 40.0], egui::Button::new(label)).clicked() {
+                        actions.push(ConvAction::PhoneVoiceNote(id));
+                    }
+                    ui.add_space(4.0);
                 }
             }
             PhoneApp::Wallpaper => wallpaper_screen(ui, p, st, actions, images),
@@ -1958,6 +2129,32 @@ fn list(
     // unread badge on the bubble, tap opens the conversation,
     // long-press or right-click pins/unpins. Kept in the
     // settings, so they survive relaunch.
+    // .32: Nearby pinned separate at the very top of Messages,
+    // always visible (search or not), never buried in the scroll
+    {
+        let unread = world.chat_badge;
+        let (card, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 58.0), egui::Sense::click());
+        ui.painter().rect_filled(card, egui::CornerRadius::same(16), p.violet.gamma_multiply(0.28)); // theme-guard: content — pinned Nearby card
+        ui.painter().rect_stroke(card, egui::CornerRadius::same(16), egui::Stroke::new(1.0, p.violet_light.gamma_multiply(0.6)), egui::StrokeKind::Inside); // theme-guard: content — pinned Nearby card
+        let disc = egui::Rect::from_min_size(egui::pos2(card.left() + 10.0, card.center().y - 20.0), egui::Vec2::splat(40.0));
+        ui.painter().circle_filled(disc.center(), 20.0, p.violet.gamma_multiply(0.45));
+        super::thread::paint_icon(ui.painter(), "users", disc.shrink(10.0), p.ink);
+        ui.painter().text(egui::pos2(disc.right() + 12.0, card.center().y - 10.0), egui::Align2::LEFT_CENTER,
+            aurora_i18n::tr!("common-nearby-chat"), egui::FontId::proportional(16.0), p.ink);
+        ui.painter().text(egui::pos2(disc.right() + 12.0, card.center().y + 12.0), egui::Align2::LEFT_CENTER,
+            aurora_i18n::tr!("ui-chat-phone-nearby-pinned"), egui::FontId::proportional(12.0), p.muted);
+        if unread > 0 {
+            let at = egui::pos2(card.right() - 22.0, card.center().y);
+            ui.painter().circle_filled(at, 11.0, p.danger);
+            ui.painter().text(at, egui::Align2::CENTER_CENTER, unread.min(99).to_string(), egui::FontId::proportional(11.0), p.on_accent);
+        }
+        if resp.clicked() {
+            st.phone_tab = PhoneTab::Nearby;
+            st.phone_list = false;
+            st.select_tab(None);
+        }
+        ui.add_space(8.0);
+    }
     let pinned: Vec<Uuid> = st.pinned.iter().copied().take(9).collect();
     if !pinned.is_empty() && st.phone_search.trim().is_empty() {
         egui::ScrollArea::horizontal()
@@ -2152,13 +2349,12 @@ mod tests {
         assert_eq!(
             rows("", &[id(3), id(4)], &sessions, names),
             vec![
-                Row::Nearby,
                 Row::Conversation(id(3), 0),
                 Row::Conversation(id(1), 0),
                 Row::Conversation(id(2), 3),
             ]
         );
-        assert_eq!(rows("", &[], &[], names), vec![Row::Nearby]);
+        assert_eq!(rows("", &[], &[], names), Vec::<Row>::new());
     }
 
     #[test]
@@ -2208,23 +2404,6 @@ mod tests {
         assert_eq!(message.width(), ACTION_BTN);
         let text_x = 8.0 + 48.0 + 12.0;
         assert!(message.left() - 10.0 > text_x, "room for the name before the buttons");
-    }
-
-    #[test]
-    fn wallpaper_cover_fit_crops_centred_without_stretch() {
-        // square picture into a tall phone screen: full height,
-        // sides cropped evenly, aspect preserved
-        let uv = cover_uv(egui::vec2(372.0, 640.0), egui::vec2(1024.0, 1024.0));
-        assert_eq!(uv.height(), 1.0);
-        assert!((uv.width() - 372.0 / 640.0).abs() < 0.001);
-        assert!((uv.center().x - 0.5).abs() < 0.001 && (uv.center().y - 0.5).abs() < 0.001);
-        // wide picture: full width, top/bottom cropped evenly
-        let uv = cover_uv(egui::vec2(372.0, 640.0), egui::vec2(2048.0, 1024.0));
-        assert_eq!(uv.width(), 1.0);
-        assert!(uv.height() < 1.0 && (uv.center().y - 0.5).abs() < 0.001);
-        // exact aspect: the whole picture
-        let uv = cover_uv(egui::vec2(372.0, 640.0), egui::vec2(372.0, 640.0));
-        assert_eq!(uv, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)));
     }
 
     #[test]

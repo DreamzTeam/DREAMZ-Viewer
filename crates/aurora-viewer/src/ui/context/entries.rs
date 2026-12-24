@@ -590,6 +590,12 @@ fn attachment_self_menu(ui: &mut Builder, f: &Facts, key: ObjKey) {
         f.object.detach,
         CtxAction::Detach(key),
     );
+    // .32 stuck HUD escape: RLVa lock or not, the owner can force
+    // it off and clear every restriction from this same menu
+    if f.object.detach_locked {
+        ui.item("alert-triangle-filled", aurora_i18n::tr!("ui-context-force-detach"), CtxAction::ForceDetach(key));
+        ui.item("x", aurora_i18n::tr!("ui-context-clear-rlva"), CtxAction::ClearRlva);
+    }
     // An Aurora addition, in no Legacy menu: the confirmation that Delete
     // of a worn item asks in Inventory ("DeleteWornItems"), offered on the
     // worn object. It re-checks body parts, RLVa and the Trash move before
@@ -601,6 +607,14 @@ fn attachment_self_menu(ui: &mut Builder, f: &Facts, key: ObjKey) {
         CtxAction::DetachDelete(key),
     );
     save_as_submenu(ui, f.object.id);
+    // DREAMZ Add Physics (.32): viewer-only sway for this worn item
+    if let Some(item) = f.object.attachment_item.filter(|id| !id.is_nil()) {
+        ui.submenu("sparkles-filled", aurora_i18n::tr!("ui-context-dreamz-physics"), true, |ui| {
+            ui.item("sparkles-filled", aurora_i18n::tr!("ui-context-dreamz-physics-hair"), CtxAction::DreamzPhysics(item, 1));
+            ui.item("diamond-filled", aurora_i18n::tr!("ui-context-dreamz-physics-jewelry"), CtxAction::DreamzPhysics(item, 2));
+            ui.item("x", aurora_i18n::tr!("ui-context-dreamz-physics-off"), CtxAction::DreamzPhysics(item, 0));
+        });
+    }
     ui.separator();
     sit_stand(ui, f);
     appearance_submenu(ui, f);
@@ -2199,10 +2213,16 @@ mod tests {
         f.object.drop = true;
         let drop = row(menu(&f), "ui-context-drop");
         assert!(drop.enabled && matches!(drop.kind, Kind::Action(CtxAction::Drop(k)) if k == key));
-        // enable_detach: greyed while an RLVa remove lock holds it
+        // .32 owner detach always: never greyed for our own item;
+        // an RLVa lock adds Force detach / Clear restrictions rows
         assert!(!row(menu(&f), "common-detach").enabled);
         f.object.detach = true;
         assert!(row(menu(&f), "common-detach").enabled);
+        assert!(!labels(&menu(&f)).contains(&aurora_i18n::text("ui-context-force-detach").to_string()));
+        f.object.detach_locked = true;
+        assert!(row(menu(&f), "common-detach").enabled, "locked HUD still detachable by owner");
+        row(menu(&f), "ui-context-force-detach");
+        row(menu(&f), "ui-context-clear-rlva");
         // the favorite row, once the item is known: the one that applies
         f.object.attachment_item = Some(item);
         f.object.favorite = Some(false);

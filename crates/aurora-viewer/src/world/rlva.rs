@@ -963,6 +963,18 @@ impl Rlva {
     /// getAttachmentResourcesCoro (rlvhandler.cpp) for a blocked experience's
     /// object. Both run processCommand(id, "clear", true), whose "/clear"
     /// the @notify listeners hear even when it had nothing to clear.
+    /// DREAMZ .32 owner escape: the owner can always clear every
+    /// RLVa restriction (a stuck dance HUD must never trap her).
+    /// Returns how many issuers were cleared.
+    pub fn owner_clear_all(&mut self) -> usize {
+        let sources: Vec<Uuid> = self.rules.keys().copied().collect();
+        let n = sources.len();
+        for source in sources {
+            self.release(source);
+        }
+        n
+    }
+
     pub(crate) fn clear_issuer(&mut self, source: Uuid) {
         self.forget(source);
         self.notify("clear");

@@ -473,7 +473,7 @@ struct Wearer {
     /// anchor matrix, anchors in use and an animesh's fixups
     /// (draw_limits.rs). A wearer that kept its pose and its place (an
     /// impostor standing, impostors.rs) has the same anchors.
-    written: Option<(Vec3, Quat, usize, u64, Fixup)>,
+    written: Option<(Vec3, Quat, usize, u64, Fixup, [u32; 4])>,
 }
 
 impl Wearer {
@@ -901,6 +901,16 @@ impl Scene {
         // for this pass, including when checking a kept pose.
         let mut points = [None; ANCHORS];
         let mut rest = [None; ANCHORS];
+        // DREAMZ sway presets (.32) by attachment point, once per frame
+        let sway_presets: HashMap<u8, u8> = if self.dreamz_sway.on && !self.dreamz_sway.presets.is_empty() {
+            world
+                .worn_attachment_points()
+                .into_iter()
+                .filter_map(|(item, point)| self.dreamz_sway.presets.get(&item).map(|v| (point, *v)))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         for (&widx, w) in &mut self.anchors.wearers {
             w.seen = 0;
             let previous = w.base.take();
@@ -923,7 +933,21 @@ impl Scene {
             };
             w.locate(previous, base as u32, pp, skeleton_extent(wearer), every_centre);
             let fixup = world.animesh_fixups.get(&w.id).copied().unwrap_or_default();
-            let written = Some((pp, pr, base, w.used, fixup));
+            // DREAMZ Physics panel (.32): hair/jewelry sway of our own
+            // avatar, a spring on how we move (dreamz_sway.rs)
+            let own = w.id == world.agent_id && self.dreamz_sway.on;
+            let tilt = if own {
+                self.dreamz_sway_state.update(pp, pr, now)
+            } else {
+                [0.0, 0.0]
+            };
+            let sway_bits = [
+                tilt[0].to_bits(),
+                tilt[1].to_bits(),
+                self.dreamz_sway.hair.to_bits(),
+                self.dreamz_sway.jewelry.to_bits(),
+            ];
+            let written = Some((pp, pr, base, w.used, fixup, sway_bits));
             // not posed in this frame and not moved: its anchors are those
             // already written (computed anyway to check them)
             let kept = w.changed == 0 && w.written == written && posed.binary_search(&(slot as usize)).is_err();
@@ -949,7 +973,24 @@ impl Scene {
                         } else {
                             point_frame(world, point, ap, || pose)
                         };
-                        Mat4::from_rotation_translation(pr * f.rot, pp + pr * f.pos)
+                        let anchor_pos = pp + pr * f.pos;
+                        let base_anchor = Mat4::from_rotation_translation(pr * f.rot, anchor_pos);
+                        // DREAMZ sway (.32): turn this point's anchor a
+                        // little about its own origin, against our move
+                        let preset = if own { sway_presets.get(&point).copied() } else { None };
+                        let name = lib.attach_names.get(&point).map(String::as_str).unwrap_or("");
+                        match own.then(|| self.dreamz_sway.amount(name, preset)).flatten() {
+                            Some((_, amount)) if tilt != [0.0, 0.0] => {
+                                let sway = pr
+                                    * super::dreamz_sway::Sway::rotation(tilt, amount)
+                                    * pr.inverse();
+                                Mat4::from_translation(anchor_pos)
+                                    * Mat4::from_quat(sway.normalize())
+                                    * Mat4::from_translation(-anchor_pos)
+                                    * base_anchor
+                            }
+                            _ => base_anchor,
+                        }
                     }
                     None => skeleton_model(world, &self.meshes, widx as usize, pp, pr, 1.0),
                 }
@@ -1268,7 +1309,7 @@ mod tests {
         }
         let w = anchors.wearers.get_mut(&wearer).unwrap();
         w.locate(None, base, Vec3::ZERO, 2.5, false);
-        w.written = Some((w.at, Quat::IDENTITY, base as usize, w.used, Fixup::default()));
+        w.written = Some((w.at, Quat::IDENTITY, base as usize, w.used, Fixup::default(), [0; 4]));
         anchors.placed_centres.fill(false);
 
         // The first mesh gets a new posed bound, the hand moves, and the

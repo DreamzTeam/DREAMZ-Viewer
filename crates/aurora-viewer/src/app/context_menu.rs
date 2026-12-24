@@ -759,11 +759,15 @@ impl App {
             }
             CtxAction::DetachAt(_) | CtxAction::DetachAll => {
                 let point = if let CtxAction::DetachAt(point) = act { Some(point) } else { None };
+                // .32 owner detach-all always: clear locks first
+                if self.world.worn_attachment_points().keys().any(|id| !self.world.rlva_can_remove(*id, Uuid::nil())) {
+                    self.world.rlva.owner_clear_all();
+                }
                 let items = self
                     .world
                     .worn_attachment_points()
                     .into_iter()
-                    .filter(|(id, p)| point.is_none_or(|point| point == *p) && self.world.rlva_can_remove(*id, Uuid::nil()))
+                    .filter(|(_, p)| point.is_none_or(|point| point == *p))
                     .map(|(id, _)| id)
                     .collect();
                 self.apply_appearance_action(crate::world::appearance::Action::RemoveItems(items));
@@ -800,6 +804,12 @@ impl App {
                 }
             }
             CtxAction::NewPhysics => self.new_physics(),
+            CtxAction::DreamzPhysics(item, kind) => {
+                // DREAMZ Add Physics (.32): remember the preset for this
+                // item and turn the Physics panel on (viewer-only)
+                self.settings.dreamz_physics.set_preset(item, kind);
+                self.settings.save();
+            }
             CtxAction::Freeze(id) => self.ask_moderation(id, false),
             CtxAction::ModerationParcel(id) => self.moderation_menu_opened(id),
             CtxAction::Eject(id) => self.ask_moderation(id, true),
@@ -841,6 +851,19 @@ impl App {
                 }
             }
             CtxAction::AttachmentInventory(item) => self.apply_appearance_action(crate::world::appearance::Action::ShowOriginal(item)),
+            CtxAction::ClearRlva => {
+                let n = self.world.rlva.owner_clear_all();
+                self.world.system_message(format!(
+                    "DREAMZ: cleared RLVa restrictions from {n} object(s). Nothing is locking you now — detach anything stuck."
+                ));
+            }
+            CtxAction::ForceDetach(key) => {
+                let n = self.world.rlva.owner_clear_all();
+                self.world.system_message(format!(
+                    "DREAMZ: that HUD was RLVa-locked, so I cleared restrictions from {n} object(s) and detached it. You can always force-detach your own HUDs."
+                ));
+                self.on_ctx_action(CtxAction::Detach(key));
+            }
             CtxAction::Detach(key) => {
                 if let Some(source) = self
                     .world
@@ -860,6 +883,14 @@ impl App {
                         .get(linkset_root(&self.world, idx))
                         .and_then(|o| o.attachment_item_id())
                 {
+                    // .32 owner detach always: an RLVa lock never
+                    // traps her own HUD — clear it and detach
+                    if !self.world.rlva_can_remove(item, Uuid::nil()) {
+                        let n = self.world.rlva.owner_clear_all();
+                        self.world.system_message(format!(
+                            "DREAMZ: that item was RLVa-locked, so I cleared restrictions from {n} object(s) and detached it."
+                        ));
+                    }
                     self.release_object_hold();
                     self.apply_appearance_action(crate::world::appearance::Action::Remove(item));
                 }

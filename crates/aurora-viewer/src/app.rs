@@ -864,6 +864,15 @@ pub struct App {
     /// pass (the actions loop borrows the skin icons).
     pending_phone_selfie: bool,
     pending_phone_tp: Option<usize>,
+    /// .32 voice note recording: (person, mic, samples, started).
+    dreamz_voice_note: Option<(uuid::Uuid, aurora_audio::MicCapture, Vec<f32>, Instant)>,
+    /// .32 auto outfit saver: last check + worn fingerprint.
+    dreamz_auto_outfit_at: Option<Instant>,
+    dreamz_auto_outfit_fp: u64,
+    /// .32 phone actions deferred past the UI borrow (icons).
+    pending_phone_panic: bool,
+    pending_watch_party: Option<String>,
+    pending_voice_note: Option<uuid::Uuid>,
     interactions: crate::interaction::Interactions,
     cursors: crate::cursors::Cursors,
     cursor_shown: crate::cursors::Shown,
@@ -2260,6 +2269,31 @@ fn restore_suppressed_sounds(
     }
 }
 
+
+/// .32 voice note: 48 kHz mono 16-bit WAV.
+fn write_wav_48k(path: &std::path::Path, samples: &[f32]) -> std::io::Result<()> {
+    use std::io::Write;
+    let data_len = (samples.len() * 2) as u32;
+    let mut out = Vec::with_capacity(44 + data_len as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&48_000u32.to_le_bytes());
+    out.extend_from_slice(&96_000u32.to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    for v in samples {
+        out.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    std::fs::File::create(path)?.write_all(&out)
+}
+
+
 impl App {
     // Growing editor state must not accumulate large return-value temporaries
     // on the Windows main stack while the avatar library is being loaded.
@@ -2573,6 +2607,12 @@ impl App {
             hud_drag: None,
             hud_press_flash: None,
             pending_phone_selfie: false,
+            dreamz_voice_note: None,
+            dreamz_auto_outfit_at: None,
+            dreamz_auto_outfit_fp: 0,
+            pending_phone_panic: false,
+            pending_watch_party: None,
+            pending_voice_note: None,
             pending_phone_tp: None,
             interactions: Default::default(),
             cursors,
@@ -7606,10 +7646,11 @@ impl App {
             if !dnd
                 && self.settings.dreamz_notification_sound
                 && self.settings.message_alert_mode.sound()
-                && !front
-                && matches!(m.kind, crate::ui_sound::ImKind::Private)
+                && matches!(m.kind, crate::ui_sound::ImKind::Private | crate::ui_sound::ImKind::Conference)
             {
-                // the phone's iMessage sound, every private message;
+                // .32: the phone's iMessage sound, EVERY private/
+                // conference message, even with the conversation
+                // open (Kela: reliable every message);
                 // group messages stay silent behind the badge
                 ding = Some(m.session);
             } else if !dnd && let Some(s) = ui.im_sound(m, front) {
@@ -10376,6 +10417,81 @@ impl App {
     }
 
     /// Preflight before UI/simulation side effects, including offline demos.
+    /// .32 voice note: tap records (mic, up to 60s), tap again
+    /// stops, saves a WAV on this computer and IMs the person.
+    /// SL IMs cannot carry audio, so the note itself is saved
+    /// locally and the IM says so honestly (upload the WAV as a
+    /// sound to give it in-world).
+    fn dreamz_voice_note_toggle(&mut self, to: uuid::Uuid) {
+        if self.dreamz_voice_note.is_some() {
+            self.dreamz_voice_note_finish();
+            return;
+        }
+        match aurora_audio::MicCapture::open(None) {
+            Ok(mic) => self.dreamz_voice_note = Some((to, mic, Vec::new(), Instant::now())),
+            Err(e) => log::warn!("voice note: microphone unavailable: {e}"),
+        }
+    }
+
+    fn dreamz_voice_note_finish(&mut self) {
+        let Some((to, mic, mut samples, started)) = self.dreamz_voice_note.take() else { return };
+        let mut buf = [0.0f32; 8192];
+        loop {
+            let n = mic.read(&mut buf);
+            if n == 0 { break; }
+            samples.extend_from_slice(&buf[..n]);
+        }
+        let secs = (samples.len() as f32 / 48_000.0).max(started.elapsed().as_secs_f32().min(60.0));
+        let dir = crate::snapshot::default_folder().join("DREAMZ Voice Notes");
+        let _ = std::fs::create_dir_all(&dir);
+        let name = format!("voice-note-{}.wav", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+        let path = dir.join(&name);
+        if write_wav_48k(&path, &samples).is_ok() {
+            let msg = format!("🎤 Voice note ({secs:.0}s) — SL IMs can't carry audio, so I saved it as {name} on my computer. Ask me and I'll upload it as a sound for you 💙");
+            self.world.own_im(to, &msg);
+            self.send(NetCommand::SendIm { to, message: msg });
+        }
+    }
+
+    /// .32 per-frame: drain the voice-note mic (auto-stop 60s)
+    /// and the auto outfit saver (changed worn set, on interval).
+    fn dreamz_extras_tick(&mut self) {
+        if let Some((_, mic, samples, started)) = &mut self.dreamz_voice_note {
+            let mut buf = [0.0f32; 8192];
+            loop {
+                let n = mic.read(&mut buf);
+                if n == 0 { break; }
+                samples.extend_from_slice(&buf[..n]);
+            }
+            if started.elapsed() >= Duration::from_secs(60) {
+                self.dreamz_voice_note_finish();
+            }
+        }
+        if !self.settings.dreamz_extras.auto_outfit || self.demo {
+            return;
+        }
+        let interval = Duration::from_secs(u64::from(self.settings.dreamz_extras.auto_outfit_mins) * 60);
+        let due = self.dreamz_auto_outfit_at.is_none_or(|at| at.elapsed() >= interval);
+        if !due {
+            return;
+        }
+        self.dreamz_auto_outfit_at = Some(Instant::now());
+        let mut ids: Vec<uuid::Uuid> = self.world.worn_attachment_items().into_iter().collect();
+        ids.extend(crate::world::appearance::worn_clothing(&self.world.inventory).into_iter().map(|(id, _)| id));
+        ids.sort();
+        let fp = ids.iter().fold(0xcbf29ce484222325u64, |h, id| {
+            id.as_bytes().iter().fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3))
+        });
+        if fp != 0 && fp != self.dreamz_auto_outfit_fp {
+            let first = self.dreamz_auto_outfit_fp == 0;
+            self.dreamz_auto_outfit_fp = fp;
+            if !first {
+                let name = format!("Auto outfit {}", chrono::Local::now().format("%Y-%m-%d %H:%M"));
+                self.apply_appearance_action(crate::world::appearance::Action::Save(Some(name)));
+            }
+        }
+    }
+
     fn request_user_teleport(&mut self, command: NetCommand, dest: String, show_progress: bool) -> bool {
         if self.user_teleport_allowed(&command) {
             // A visible difference from Firestorm: LLAgent::teleportViaLandmark
@@ -13190,7 +13306,15 @@ impl App {
             }
             self.follow_awaited_zoom();
             let poser_auto_moves = !self.settings.camera.keeps_still(self.ik_editor.posing());
-            let camera_settings = self.settings.camera.while_posing(self.ik_editor.posing());
+            // DREAMZ Cinematic camera (.32): smooth follow / slow zoom
+            // raise the frame's camera settings, never overwrite them
+            let camera_settings = self
+                .settings
+                .dreamz_cinematic
+                .apply(&self.settings.camera.while_posing(self.ik_editor.posing()));
+            if self.settings.dreamz_cinematic.on && self.settings.dreamz_cinematic.orbit && !self.build.open {
+                self.camera.cinematic_orbit(dt, self.settings.dreamz_cinematic.orbit_speed);
+            }
             let frame = crate::camera::FrameInput {
                 dt,
                 aspect: self.camera_aspect(),
@@ -13532,8 +13656,26 @@ impl App {
             self.scene.set_foot_scope_limit(self.settings.ground_feet_max_avatars);
             self.scene.body_physics = crate::scene::body_physics::Config {
                 enabled: self.settings.avatar_physics,
+                own_scale: if self.settings.dreamz_physics.on {
+                    self.settings.dreamz_physics.body
+                } else {
+                    1.0
+                },
+                own_builtin: self.settings.dreamz_physics.on,
                 detail: self.settings.avatar_physics_detail,
                 pixel_angle: lod_height as f32 / self.camera.fov_y.max(1e-3),
+            };
+            self.scene.dreamz_sway = crate::scene::dreamz_sway::Config {
+                on: self.settings.dreamz_physics.on,
+                hair: self.settings.dreamz_physics.hair,
+                jewelry: self.settings.dreamz_physics.jewelry,
+                presets: self
+                    .settings
+                    .dreamz_physics
+                    .presets
+                    .iter()
+                    .filter_map(|(k, v)| k.parse::<uuid::Uuid>().ok().map(|id| (id, *v)))
+                    .collect(),
             };
             self.scene.lod_factor = self.settings.lod_factor;
             let (repair, lighten) = self.lod_options();
@@ -15592,6 +15734,23 @@ impl App {
             if let Some(index) = self.pending_phone_tp.take() {
                 let dest = self.world.tp_history.session().items.get(index).cloned();
                 self.teleport_history(dest);
+            }
+            // .32 deferred phone actions (past the UI borrow)
+            self.dreamz_extras_tick();
+            if std::mem::take(&mut self.pending_phone_panic) {
+                self.request_user_teleport(NetCommand::TeleportHome, aurora_i18n::tr!("common-home").into(), true);
+            }
+            if let Some(link) = self.pending_watch_party.take() {
+                let slurl = crate::slurl::make(&self.world.region_name(), self.world.agent.position);
+                let msg = format!("🎬 DREAMZ Watch Party! Join me: {link} — I'm at {slurl}");
+                let friends: Vec<uuid::Uuid> = self.world.social.friends.iter().filter(|fr| fr.online).map(|fr| fr.id).take(10).collect();
+                for to in friends {
+                    self.world.own_im(to, &msg);
+                    self.send(NetCommand::SendIm { to, message: msg.clone() });
+                }
+            }
+            if let Some(to) = self.pending_voice_note.take() {
+                self.dreamz_voice_note_toggle(to);
             }
             self.diamond_dream_overlay(ui.ctx());
             // the layers the bars no longer draw at their scale lose it
@@ -22803,6 +22962,9 @@ impl App {
                 if self.chat_ui.phone_note_open.is_none() && self.chat_ui.phone_notes != self.settings.dreamz_phone_notes {
                     self.chat_ui.phone_notes.clone_from(&self.settings.dreamz_phone_notes);
                 }
+                self.chat_ui.phone_extras = self.settings.dreamz_extras;
+                self.chat_ui.phone_region = self.world.region_name();
+                self.chat_ui.phone_voice_recording = self.dreamz_voice_note.as_ref().map(|(to, ..)| *to);
                 self.chat_ui.phone_perf = (
                     self.perf.fps,
                     self.net.stats.ping_ms.load(std::sync::atomic::Ordering::Relaxed) as f32,
@@ -23151,7 +23313,7 @@ impl App {
                                     self.panels.closet = false;
                                     ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
                                 }
-                                ui::chat::PhoneApp::Clock | ui::chat::PhoneApp::Health | ui::chat::PhoneApp::Wallpaper => {}
+                                ui::chat::PhoneApp::Clock | ui::chat::PhoneApp::Health | ui::chat::PhoneApp::Wallpaper | ui::chat::PhoneApp::Weather | ui::chat::PhoneApp::WatchParty | ui::chat::PhoneApp::VoiceNotes => {}
                             }
                         }
                         ui::chat::ConvAction::PhoneWallpaper(wallpaper) => {
@@ -23166,6 +23328,25 @@ impl App {
                         }
                         ui::chat::ConvAction::PhoneTeleportHistory(index) => {
                             self.pending_phone_tp = Some(index);
+                        }
+                        ui::chat::ConvAction::PhoneExtras(extras) => {
+                            self.settings.dreamz_extras = extras;
+                            self.settings.dreamz_extras.sanitize();
+                            self.chat_ui.phone_extras = self.settings.dreamz_extras;
+                            self.settings.save();
+                        }
+                        ui::chat::ConvAction::PhonePanic => {
+                            self.pending_phone_panic = true;
+                        }
+                        ui::chat::ConvAction::PhoneWatchParty(link) => {
+                            self.pending_watch_party = Some(link);
+                        }
+                        ui::chat::ConvAction::PhoneVoiceNote(to) => {
+                            self.pending_voice_note = Some(to);
+                        }
+                        ui::chat::ConvAction::PhoneClearRlva => {
+                            let n = self.world.rlva.owner_clear_all();
+                            self.world.system_message(format!("DREAMZ: cleared RLVa restrictions from {n} object(s). Detach the stuck HUD now — right-click it, Detach."));
                         }
                         ui::chat::ConvAction::ColumnCollapsed(collapsed) => {
                             // (demo mode: this session only, never the file)

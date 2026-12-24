@@ -62,6 +62,7 @@ pub mod debris_textures;
 pub(crate) mod default_motions;
 pub mod describe;
 pub mod draw_limits;
+pub mod dreamz_sway;
 pub mod drawn;
 pub mod edge_fade;
 pub mod face_pattern;
@@ -1469,6 +1470,9 @@ pub struct Scene {
     pub live_morphs: live_morphs::LiveMorphs,
     /// Avatar body physics: which avatars move, and their motions.
     pub body_physics: body_physics::Config,
+    /// DREAMZ Physics panel (.32): hair/jewelry sway of our own avatar.
+    pub dreamz_sway: dreamz_sway::Config,
+    dreamz_sway_state: dreamz_sway::Sway,
     physics_rig: Option<Arc<body_physics::PhysicsRig>>,
     physics: FastMap<Uuid, body_physics::BodyPhysics>,
     last_palette_gc: Instant,
@@ -2502,6 +2506,8 @@ impl Scene {
             palettes: lips.matrices.clone(),
             live_morphs: lips,
             body_physics: body_physics::Config::default(),
+            dreamz_sway: dreamz_sway::Config::default(),
+            dreamz_sway_state: dreamz_sway::Sway::default(),
             physics_rig,
             physics: Default::default(),
             last_palette_gc: Instant::now(),
@@ -8214,10 +8220,12 @@ impl Scene {
         let seated = world.objects.get(owner_idx).is_some_and(|o| o.is_avatar() && o.parent_id != 0);
         let avatar = world.objects.get(owner_idx).is_some_and(|o| o.is_avatar());
         let mut physics = None;
+        let mut male = false;
         let (mut local_pos, mut scale, hover) = if avatar {
             let values = world.visual_params(&owner).unwrap_or(&[]);
             let params = &self.avatar_lib.shape_params;
             let (s, effective) = params.shape_and_weights(values, rig);
+            male = s.male;
             if let Some(physics_rig) = &self.physics_rig {
                 physics = body_physics::Params::from_lookup(physics_rig, effective, s.male).map(Arc::new);
             }
@@ -8258,6 +8266,7 @@ impl Scene {
                 neutral_joints: std::sync::OnceLock::new(),
                 members,
                 physics,
+                male,
             },
         );
         (base, shape_dz)
@@ -8295,11 +8304,23 @@ impl Scene {
     /// avatar too small on screen for the detail setting keeps its last
     /// shape.
     fn physics_job(&mut self, world: &World, owner: Uuid, idx: usize, control: bool, eye: Vec3, now: Instant) -> Option<PhysicsJob> {
-        let params = self
+        let mut params = self
             .skeletons
             .get(&owner)
             .and_then(|s| s.physics.clone())
             .filter(|_| !control && self.body_physics.on() && self.physics_rig.is_some());
+        // DREAMZ Physics panel (.32), our own avatar only: the Body
+        // slider scales the worn layer, and with no layer worn a gentle
+        // built-in motion stands in. Viewer-only either way.
+        if owner == world.agent_id && !control && self.body_physics.on() && self.body_physics.own_builtin {
+            params = Some(Arc::new(match &params {
+                Some(p) => p.scaled(self.body_physics.own_scale),
+                None => body_physics::Params::builtin(
+                    self.skeletons.get(&owner).is_some_and(|s| s.male),
+                )
+                .scaled(self.body_physics.own_scale),
+            }));
+        }
         let root = params.as_ref().and_then(|_| Self::object_transform(world, idx, now, 0));
         let (Some(params), Some((position, rotation, _))) = (params, root) else {
             self.physics.remove(&owner);
@@ -8501,6 +8522,8 @@ struct AvatarSkeleton {
     members: Vec<usize>,
     /// Body physics its appearance asks for (body_physics.rs).
     physics: Option<Arc<body_physics::Params>>,
+    /// Its shape's sex (the DREAMZ built-in body physics, .32).
+    male: bool,
 }
 
 /// A face `rebuild_faces` omits (LL's PASS_ALPHA_INVISIBLE): a zero

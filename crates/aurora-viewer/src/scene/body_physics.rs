@@ -267,12 +267,46 @@ impl Params {
     pub fn with(male: bool, motions: [Option<Behavior>; 6]) -> Params {
         Params { motions, male }
     }
+
+    /// DREAMZ Physics panel (.32): the same motions with every Max Effect
+    /// scaled (the Body slider). 0 stills the body; the authored layer is
+    /// never changed, this is only how our viewer draws our own avatar.
+    pub fn scaled(&self, scale: f32) -> Params {
+        let scale = if scale.is_finite() { scale.clamp(0.0, 2.0) } else { 1.0 };
+        let mut out = self.clone();
+        for b in out.motions.iter_mut().flatten() {
+            b.max_effect = (b.max_effect * scale).clamp(0.0, 1.0);
+        }
+        out
+    }
+
+    /// DREAMZ built-in body physics (.32): a gentle motion for our own
+    /// avatar when no physics layer is worn, so the Body slider works
+    /// without one. Viewer-only, like every body physics here.
+    pub fn builtin(male: bool) -> Params {
+        let b = Behavior {
+            mass: 0.2,
+            gravity: 0.0,
+            drag: 0.15,
+            max_effect: 0.12,
+            spring: 0.35,
+            gain: 10.0,
+            damping: 0.08,
+        };
+        Params { motions: [Some(b); 6], male }
+    }
 }
 
 /// Which avatars move (AvatarPhysics, RenderAvatarPhysicsLODFactor).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Config {
     pub enabled: bool,
+    /// DREAMZ Physics panel (.32): Body slider scale for our own avatar
+    /// (1 = as authored, and no built-in motion when no layer is worn).
+    pub own_scale: f32,
+    /// DREAMZ Physics panel on: our own avatar gets the built-in motion
+    /// when it wears no physics layer.
+    pub own_builtin: bool,
     /// 0 to 1: at 1 every avatar moves; below, avatars small on screen keep
     /// their last shape; 0 stops the physics.
     pub detail: f32,
@@ -284,6 +318,8 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             enabled: true,
+            own_scale: 1.0,
+            own_builtin: false,
             detail: 1.0,
             pixel_angle: 900.0,
         }

@@ -889,6 +889,109 @@ impl DreamzFilter {
     }
 }
 
+
+/// DREAMZ Physics panel (.32, Preferences > Avatars > Animations): viewer-only
+/// body/hair/jewelry motion for our own avatar. Nothing is sent to the
+/// simulator: other residents see it only if the item/body is already rigged
+/// for physics, or they run DREAMZ with the same settings. Off by default;
+/// off = exactly as before.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DreamzPhysics {
+    pub on: bool,
+    /// Body bounce scale, 0..2 (1 = the worn physics layer as authored;
+    /// with no layer worn a gentle built-in motion is used).
+    pub body: f32,
+    /// Hair sway amount, 0..2 (unrigged hair on the skull point).
+    pub hair: f32,
+    /// Jewelry sway amount, 0..2 (unrigged items on chest/ear/nose points).
+    pub jewelry: f32,
+    /// Right-click "Add Physics" presets by inventory item id:
+    /// 1 = hair sway, 2 = jewelry sway, 0 = no sway for that item's point.
+    pub presets: std::collections::BTreeMap<String, u8>,
+}
+impl Default for DreamzPhysics {
+    fn default() -> Self {
+        Self { on: false, body: 1.0, hair: 0.6, jewelry: 0.8, presets: Default::default() }
+    }
+}
+impl DreamzPhysics {
+    pub fn sanitize(&mut self) {
+        let fix = |v: f32, d: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { d };
+        self.body = fix(self.body, 1.0);
+        self.hair = fix(self.hair, 0.6);
+        self.jewelry = fix(self.jewelry, 0.8);
+        self.presets.retain(|_, v| *v <= 2);
+    }
+    /// The preset chosen for an inventory item, if any.
+    pub fn preset(&self, item: &uuid::Uuid) -> Option<u8> {
+        self.presets.get(&item.to_string()).copied()
+    }
+    pub fn set_preset(&mut self, item: uuid::Uuid, preset: u8) {
+        self.presets.insert(item.to_string(), preset.min(2));
+        if preset > 0 {
+            self.on = true;
+        }
+    }
+}
+
+/// DREAMZ Cinematic camera (.32, Preferences > Camera > Viewpoint):
+/// smooth follow, slow zoom and a slow orbit shot, on top of the normal
+/// camera settings (which are never overwritten). Off by default.
+/// DREAMZ .32 extras: auto outfit saver + lag-free photo.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DreamzExtras {
+    pub auto_outfit: bool,
+    pub auto_outfit_mins: u32,
+    pub lag_free_photo: bool,
+}
+impl Default for DreamzExtras {
+    fn default() -> Self { Self { auto_outfit: false, auto_outfit_mins: 30, lag_free_photo: false } }
+}
+impl DreamzExtras {
+    pub fn sanitize(&mut self) { self.auto_outfit_mins = self.auto_outfit_mins.clamp(5, 240); }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DreamzCinematic {
+    pub on: bool,
+    /// Extra follow smoothing, 0..1.
+    pub smooth_follow: f32,
+    /// Longer, slower zoom/transition between views.
+    pub slow_zoom: bool,
+    /// Slow orbit around the avatar (a movie shot; turn off to steer).
+    pub orbit: bool,
+    /// Orbit speed, radians per second, 0.01..0.5.
+    pub orbit_speed: f32,
+}
+impl Default for DreamzCinematic {
+    fn default() -> Self {
+        Self { on: false, smooth_follow: 0.6, slow_zoom: true, orbit: false, orbit_speed: 0.08 }
+    }
+}
+impl DreamzCinematic {
+    pub fn sanitize(&mut self) {
+        if !self.smooth_follow.is_finite() { self.smooth_follow = 0.6; }
+        self.smooth_follow = self.smooth_follow.clamp(0.0, 1.0);
+        if !self.orbit_speed.is_finite() { self.orbit_speed = 0.08; }
+        self.orbit_speed = self.orbit_speed.clamp(0.01, 0.5);
+    }
+    /// The camera settings a frame uses while cinematic mode is on: the
+    /// user's own settings, with smoothing/zoom raised, never lowered.
+    pub fn apply(&self, base: &crate::camera::CameraSettings) -> crate::camera::CameraSettings {
+        let mut s = base.clone();
+        if self.on {
+            s.smoothing = s.smoothing.max(self.smooth_follow * 12.0);
+            if self.slow_zoom {
+                s.zoom_time = s.zoom_time.max(1.6);
+            }
+        }
+        s
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -1012,6 +1115,12 @@ pub struct Settings {
     pub world_look: crate::snapshot::looks::WorldLook,
     /// DREAMZ Real Life filter add-on (off by default).
     pub dreamz_filter: DreamzFilter,
+    /// DREAMZ Physics panel (.32, off by default).
+    pub dreamz_physics: DreamzPhysics,
+    /// DREAMZ Cinematic camera (.32, off by default).
+    pub dreamz_cinematic: DreamzCinematic,
+    #[serde(default)]
+    pub dreamz_extras: DreamzExtras,
     /// Depth of field (Preferences › Graphics).
     pub dof: crate::dof::Settings,
     /// Motion blur (Preferences › Graphics), Aurora's own.
@@ -3360,6 +3469,9 @@ impl Default for Settings {
             snapshot: Default::default(),
             world_look: Default::default(),
             dreamz_filter: Default::default(),
+            dreamz_physics: Default::default(),
+            dreamz_cinematic: Default::default(),
+            dreamz_extras: Default::default(),
             dof: Default::default(),
             motion_blur: Default::default(),
             loading_backdrop: true,
@@ -5002,6 +5114,9 @@ impl Settings {
         // switch the world filters on with no edit
         crate::snapshot::looks::sanitize(&mut self.world_look.looks);
         self.dreamz_filter.sanitize();
+        self.dreamz_physics.sanitize();
+        self.dreamz_cinematic.sanitize();
+        self.dreamz_extras.sanitize();
         self.dof.sanitize();
         self.motion_blur.sanitize();
         self.game_control.sanitize();

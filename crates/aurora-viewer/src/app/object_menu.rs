@@ -310,7 +310,10 @@ impl App {
             // enable_detach and LLAttachmentDrop: an RLVa remove lock on the
             // root greys both, and @rez Drop too (the click is refused the same way)
             let root = w.objects.get(linkset_root(w, idx)).map(|o| o.key);
-            f.detach = f.attachment_item.is_some_and(|id| w.rlva_can_remove(id, uuid::Uuid::nil()));
+            // .32 owner detach always: Detach never greys for our
+            // own item; a lock only adds the force/clear rows
+            f.detach = f.attachment_item.is_some();
+            f.detach_locked = f.attachment_item.is_some_and(|id| !w.rlva_can_remove(id, uuid::Uuid::nil()));
             // Attachment.EnableDrop: the item is in our inventory and we may build here
             f.drop = item.is_some_and(|id| w.inventory.items.contains_key(&id))
                 && self.agent_can_build()

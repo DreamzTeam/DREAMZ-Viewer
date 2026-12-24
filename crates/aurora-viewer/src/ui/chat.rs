@@ -262,6 +262,11 @@ pub struct ChatUi {
     /// DREAMZ .29 Health app readouts, given every frame by the
     /// app: (fps, ping ms, draw distance m, texture memory MB).
     pub phone_perf: (f32, f32, f32, f32),
+    /// DREAMZ .32: extras, region name, voice-note recording target.
+    pub phone_extras: crate::settings::DreamzExtras,
+    pub phone_region: String,
+    pub phone_voice_recording: Option<uuid::Uuid>,
+    pub phone_watch_text: String,
     /// DREAMZ .29: the home screen page shown (swipe / dots).
     pub phone_home_page: usize,
     /// .29 long-press pin: (person, pressed at, already fired).
@@ -2079,6 +2084,9 @@ pub enum PhoneApp {
     Inventory,
     Radar,
     Wallpaper,
+    Weather,
+    WatchParty,
+    VoiceNotes,
 }
 
 pub enum ConvAction {
@@ -2088,6 +2096,16 @@ pub enum ConvAction {
     PhoneWallpaper(String),
     /// DREAMZ .29: the phone notes after an edit; the app saves.
     PhoneNotes(Vec<crate::settings::DreamzPhoneNote>),
+    /// DREAMZ .32: panic teleport home, no confirmation.
+    PhonePanic,
+    /// DREAMZ .32: watch-party invite link to online friends.
+    PhoneWatchParty(String),
+    /// DREAMZ .32: start/stop a voice note for this person.
+    PhoneVoiceNote(uuid::Uuid),
+    /// DREAMZ .32 extras toggles; the app saves them.
+    PhoneExtras(crate::settings::DreamzExtras),
+    /// DREAMZ .32: clear every RLVa restriction (stuck HUD escape).
+    PhoneClearRlva,
     /// DREAMZ .29: teleport back to a place in the phone's
     /// Calendar / Maps history (index into the session list).
     PhoneTeleportHistory(usize),

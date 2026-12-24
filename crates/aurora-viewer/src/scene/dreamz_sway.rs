@@ -1,0 +1,163 @@
+//! DREAMZ Physics panel (.32): hair / jewelry sway for our own avatar.
+//!
+//! A small damped spring driven by how our avatar moves: when we walk,
+//! turn or stop, unrigged items on the hair points (skull) and the
+//! jewelry points (chest, ears, nose) lag a little behind and settle,
+//! like a pendant or loose hair would. Viewer-only: nothing is sent to
+//! the simulator, so other residents see it only on items already
+//! rigged for physics, or in DREAMZ with the same settings. Rigged
+//! meshes follow their bones and are not swayed here.
+
+use glam::{Quat, Vec3};
+use std::collections::HashMap;
+use std::time::Instant;
+use uuid::Uuid;
+
+/// Which sway an attachment point gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Hair,
+    Jewelry,
+}
+
+/// The sway an attachment point gets from its name alone (the right-click
+/// "Add Physics" preset overrides this per item).
+pub fn kind_of(point_name: &str) -> Option<Kind> {
+    let n = point_name.to_ascii_lowercase();
+    if n.contains("skull") {
+        Some(Kind::Hair)
+    } else if n.contains("ear") || n.contains("nose") || n.contains("chest") || n.contains("neck") {
+        Some(Kind::Jewelry)
+    } else {
+        None
+    }
+}
+
+/// Settings from the Physics panel, given every frame by the app.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Config {
+    pub on: bool,
+    pub hair: f32,
+    pub jewelry: f32,
+    /// Right-click presets by inventory item: 1 hair, 2 jewelry, 0 none.
+    pub presets: HashMap<Uuid, u8>,
+}
+
+impl Config {
+    /// The sway for one attachment point, with the preset of an item
+    /// worn there (if any) winning over the point's own kind. The
+    /// amount is the matching slider (0 = still).
+    pub fn amount(&self, point_name: &str, preset: Option<u8>) -> Option<(Kind, f32)> {
+        if !self.on {
+            return None;
+        }
+        let kind = match preset {
+            Some(0) => return None,
+            Some(1) => Kind::Hair,
+            Some(2) => Kind::Jewelry,
+            _ => kind_of(point_name)?,
+        };
+        let amount = match kind {
+            Kind::Hair => self.hair,
+            Kind::Jewelry => self.jewelry,
+        };
+        (amount > 0.0).then_some((kind, amount.clamp(0.0, 2.0)))
+    }
+}
+
+/// The spring: tilt (pitch, roll in radians, wearer frame) and its speed.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sway {
+    tilt: [f32; 2],
+    speed: [f32; 2],
+    last_pos: Option<Vec3>,
+    last_rot: Quat,
+    last_at: Option<Instant>,
+}
+
+impl Sway {
+    /// Advance with our avatar's place this frame. Returns the tilt to
+    /// apply (pitch, roll); both 0 while standing still for a moment.
+    pub fn update(&mut self, pos: Vec3, rot: Quat, now: Instant) -> [f32; 2] {
+        let dt = self
+            .last_at
+            .map(|t| now.saturating_duration_since(t).as_secs_f32())
+            .unwrap_or(0.0);
+        let moved = self.last_pos.map(|p| pos - p).unwrap_or(Vec3::ZERO);
+        self.last_pos = Some(pos);
+        self.last_rot = rot;
+        self.last_at = Some(now);
+        if !(0.0 < dt && dt < 0.5) || moved.length() > 5.0 {
+            // first frame, a pause, or a teleport: settle, no jump
+            self.tilt = [0.0, 0.0];
+            self.speed = [0.0, 0.0];
+            return self.tilt;
+        }
+        // how fast we move in our own frame (x forward, y left, z up):
+        // the sway leans against it, capped so a run stays pretty
+        let vel = rot.inverse() * (moved / dt);
+        let target = [
+            (vel.x * 0.045).clamp(-0.14, 0.14),
+            (-vel.y * 0.045).clamp(-0.14, 0.14),
+        ];
+        // damped spring toward the target (a pendant's lag and settle)
+        let (stiff, damp) = (26.0, 5.5);
+        for k in 0..2 {
+            let accel = (target[k] - self.tilt[k]) * stiff - self.speed[k] * damp;
+            self.speed[k] += accel * dt;
+            self.tilt[k] = (self.tilt[k] + self.speed[k] * dt).clamp(-0.22, 0.22);
+        }
+        self.tilt
+    }
+
+    /// The tilt as a rotation in the wearer frame, scaled by a slider.
+    pub fn rotation(tilt: [f32; 2], amount: f32) -> Quat {
+        let a = amount.clamp(0.0, 2.0);
+        // pitch about y (left), roll about x (forward)
+        (Quat::from_rotation_y(tilt[0] * a) * Quat::from_rotation_x(tilt[1] * a)).normalize()
+    }
+
+    pub fn still(&self) -> bool {
+        self.tilt.iter().chain(&self.speed).all(|v| v.abs() < 0.0005)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn points_classify_and_presets_win() {
+        assert_eq!(kind_of("Skull"), Some(Kind::Hair));
+        assert_eq!(kind_of("Left Ear"), Some(Kind::Jewelry));
+        assert_eq!(kind_of("Chest"), Some(Kind::Jewelry));
+        assert_eq!(kind_of("Left Foot"), None);
+        let cfg = Config { on: true, hair: 0.6, jewelry: 0.8, presets: HashMap::new() };
+        assert_eq!(cfg.amount("Skull", None), Some((Kind::Hair, 0.6)));
+        assert_eq!(cfg.amount("Skull", Some(2)), Some((Kind::Jewelry, 0.8)));
+        assert_eq!(cfg.amount("Skull", Some(0)), None, "preset off stills the point");
+        assert_eq!(cfg.amount("Left Foot", Some(1)), Some((Kind::Hair, 0.6)));
+        let off = Config { on: false, ..cfg };
+        assert_eq!(off.amount("Skull", None), None);
+    }
+
+    #[test]
+    fn walking_leans_then_settles() {
+        let start = Instant::now();
+        let mut sway = Sway::default();
+        let mut pos = Vec3::ZERO;
+        assert_eq!(sway.update(pos, Quat::IDENTITY, start), [0.0, 0.0]);
+        // walk forward at 3 m/s for a second
+        for i in 1..=60 {
+            pos.x += 3.0 / 60.0;
+            sway.update(pos, Quat::IDENTITY, start + Duration::from_millis(i * 16));
+        }
+        assert!(sway.tilt[0] > 0.05, "leans while walking: {:?}", sway.tilt);
+        // stand still: it settles back to rest
+        for i in 61..=240 {
+            sway.update(pos, Quat::IDENTITY, start + Duration::from_millis(i * 16));
+        }
+        assert!(sway.still(), "settled: {:?}", sway.tilt);
+    }
+}

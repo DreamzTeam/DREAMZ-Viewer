@@ -1231,7 +1231,10 @@ pub(super) fn teleport_banner(
             banner_seconds_tip(n, env.message_seconds, env.tip_seconds)
         })
     };
-    let may_pop = !nui.open && !env.hidden;
+    // .32: a message banner pops even while the notification
+    // list is open (every message, top + sound + badge); other
+    // banners still wait for the list, and a clear view holds all
+    let may_pop = !env.hidden;
     if !may_pop {
         // held back, not consumed: its shown time starts when the
         // list closes / the view clears, however long that takes
@@ -1241,7 +1244,16 @@ pub(super) fn teleport_banner(
         nui.teleport_banner_rect = None;
         return Vec::new();
     }
-    for id in teleport_banner_due_pop(list, &nui.teleport_done, &nui.teleport_banners, dnd, env.message_pop) {
+    for id in teleport_banner_due_pop(list, &nui.teleport_done, &nui.teleport_banners, dnd, env.message_pop)
+        .into_iter()
+        .filter(|id| {
+            !nui.open
+                || list
+                    .list
+                    .iter()
+                    .any(|n| n.id == *id && top_banner_is_message(n))
+        })
+    {
         let seconds = seconds_of(list, id);
         nui.teleport_banners.push((id, now + seconds));
     }
@@ -1913,6 +1925,26 @@ mod tests {
             let popped: Vec<u64> = nui.teleport_banners.iter().map(|(id, _)| *id).collect();
             assert_eq!(popped, vec![again], "a read private message still pops at the top");
         }
+    }
+
+    #[test]
+    fn im_banner_due_type_by_type() {
+        // .32: private + conference (stored group=false) pop at
+        // the top every message; group stays silent behind the
+        // badge; DND / Sound-only hold the pop, not the entry
+        let mut list = Notifications::default();
+        let private = list.push_message(Uuid::from_u128(1), Uuid::from_u128(1), "Jane", "hi", true, false);
+        let conference = list.push_message(Uuid::from_u128(2), Uuid::from_u128(3), "Conf", "hi", true, false);
+        let group = list.push_message(Uuid::from_u128(4), Uuid::from_u128(1), "Group", "hi", true, true);
+        let due = teleport_banner_due_pop(&list, &HashSet::new(), &[], false, true);
+        assert_eq!(due, vec![private, conference]);
+        assert!(!due.contains(&group), "group chat: badge only, by design");
+        assert!(teleport_banner_due_pop(&list, &HashSet::new(), &[], true, true).is_empty(), "DND holds");
+        assert!(teleport_banner_due_pop(&list, &HashSet::new(), &[], false, false).is_empty(), "Sound only holds pop");
+        // a second message from the same person is a new entry and pops again
+        let again = list.push_message(Uuid::from_u128(1), Uuid::from_u128(1), "Jane", "again", true, false);
+        let done: HashSet<u64> = [private, conference].into_iter().collect();
+        assert_eq!(teleport_banner_due_pop(&list, &done, &[], false, true), vec![again]);
     }
 
     /// Close Window reaches the Legacy Viewer's script floaters (a dialog,
@@ -3089,7 +3121,6 @@ mod tests {
             open: false,
             under_bell: false,
             no_popups: false,
-            message_pop: true,
         };
         let mut list = Notifications::default();
         let mut nui = NotifUi::default();

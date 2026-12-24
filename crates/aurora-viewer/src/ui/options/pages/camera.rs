@@ -153,6 +153,75 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     "",
                 );
             });
+            // DREAMZ Cinematic camera (.32): smooth follow, slow zoom,
+            // selfie shot, slow orbit, depth of field
+            cx.group(tr!("ui-options-dreamz-cinematic"), |cx| {
+                cx.keywords("cinematic camera smooth follow slow zoom selfie orbit depth of field dreamz")
+                    .toggle(
+                        tr!("ui-options-dreamz-cinematic-on"),
+                        tr!("ui-options-dreamz-cinematic-on-help"),
+                        &field!(dreamz_cinematic.on),
+                    );
+                let off = !cx.s.dreamz_cinematic.on;
+                cx.subs(off, |cx| {
+                    cx.slider_step(
+                        tr!("ui-options-dreamz-cinematic-smooth"),
+                        tr!("ui-options-dreamz-cinematic-smooth-help"),
+                        &field!(dreamz_cinematic.smooth_follow),
+                        0.0..=1.0,
+                        0.05,
+                        "",
+                    );
+                    cx.toggle(
+                        tr!("ui-options-dreamz-cinematic-slow-zoom"),
+                        tr!("ui-options-dreamz-cinematic-slow-zoom-help"),
+                        &field!(dreamz_cinematic.slow_zoom),
+                    );
+                    cx.toggle(
+                        tr!("ui-options-dreamz-cinematic-orbit"),
+                        tr!("ui-options-dreamz-cinematic-orbit-help"),
+                        &field!(dreamz_cinematic.orbit),
+                    );
+                    let orbit_off = !cx.s.dreamz_cinematic.orbit;
+                    cx.subs(orbit_off, |cx| {
+                        cx.slider_step(
+                            tr!("ui-options-dreamz-cinematic-orbit-speed"),
+                            tr!("ui-options-dreamz-cinematic-orbit-speed-help"),
+                            &field!(dreamz_cinematic.orbit_speed),
+                            0.01..=0.5,
+                            0.01,
+                            "",
+                        );
+                    });
+                    cx.toggle(
+                        tr!("ui-options-dreamz-filter-dof"),
+                        tr!("ui-options-dreamz-cinematic-dof-help"),
+                        &field!(dof.enabled),
+                    );
+                    // selfie shot: the Selfie camera preset, one tap
+                    let p = cx.p;
+                    cx.row(
+                        tr!("ui-options-dreamz-cinematic-selfie"),
+                        tr!("ui-options-dreamz-cinematic-selfie-help"),
+                        &fields!(camera.preset, camera.camera_offset, camera.focus_offset),
+                        |ui, s| {
+                            let clicked = crate::ui::widgets::action_button(
+                                ui,
+                                &p,
+                                "camera-filled",
+                                tr!("ui-options-dreamz-cinematic-selfie"),
+                                crate::ui::widgets::ActionKind::Flat,
+                                egui::vec2(0.0, 26.0),
+                            )
+                            .clicked();
+                            if clicked {
+                                s.camera.apply_view(CameraPreset::Selfie, &s.camera_views);
+                            }
+                            clicked
+                        },
+                    );
+                });
+            });
             cx.group(tr!("ui-options-camera-vr"), |cx| {
                 cx.toggle(
                     tr!("ui-options-camera-vr-at-start"),
