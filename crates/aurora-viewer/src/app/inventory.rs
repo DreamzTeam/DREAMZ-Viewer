@@ -619,6 +619,14 @@ impl App {
         match action {
             InvAction::Panel { editor, action } => self.apply_inventory_action_from(editor, *action),
             InvAction::DualPanel => self.toggle_dual_inventory(),
+            // The inventory "+" menu's Upload entries: the same flow as
+            // Build > Import (file chooser at once; fee/weight and any
+            // blocking reason shown in the import window).
+            InvAction::Upload(choice) => {
+                self.imports
+                    .import_type(&self.scene.jobs, &self.egui_ctx, self.settings.imports.texture(), choice);
+                self.egui_ctx.request_repaint();
+            }
             InvAction::DefaultPermissions => self.inventory_ui.default_permissions_open = true,
             InvAction::ExportMenuNotecard { name, text } => {
                 let inv = &self.world.inventory;

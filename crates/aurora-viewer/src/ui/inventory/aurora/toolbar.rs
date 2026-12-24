@@ -39,10 +39,30 @@ fn tool_button(ui: &mut egui::Ui, p: &Palette, icon: &str, tip: &str, lit: bool)
         .data_mut(|data| data.insert_temp(egui::Id::unique(("inventory_tool_button", icon)), rect));
     let hot = response.hovered() || response.has_focus();
     if lit || hot {
-        let fill = if hot { p.raised.lerp_to_gamma(p.ink, 0.16) } else { p.raised };
+        // DREAMZ look: a lit tool glows electric blue (the palette's
+        // accent), not plain grey, so what is on reads at a glance.
+        let fill = if lit {
+            p.violet.gamma_multiply(0.38)
+        } else {
+            p.raised.lerp_to_gamma(p.ink, 0.16)
+        };
         ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);
+        if lit {
+            ui.painter().rect_stroke(
+                rect.shrink(0.5),
+                ui.visuals().widgets.inactive.corner_radius,
+                egui::Stroke::new(1.0, p.violet_light),
+                egui::StrokeKind::Inside,
+            );
+        }
     }
-    let ink = if lit || hot { p.ink } else { p.muted };
+    let ink = if lit {
+        p.violet_pale
+    } else if hot {
+        p.ink
+    } else {
+        p.muted
+    };
     widgets::paint_glyph(ui.painter(), icon, rect.center(), 16.0, ink);
     if hot {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -170,10 +190,23 @@ pub(super) fn tabs(ui: &mut egui::Ui, p: &Palette, inv: &Inventory, st: &mut Inv
         let selected = st.tab == tab;
         let hot = response.hovered();
         if selected || hot {
-            let fill = if selected { p.raised } else { p.raised.gamma_multiply(0.6) };
+            // DREAMZ look: the open tab is electric blue with a bright
+            // line on top, silver text -- not a grey box.
+            let fill = if selected {
+                p.violet.gamma_multiply(0.38)
+            } else {
+                p.raised.gamma_multiply(0.6)
+            };
             ui.painter().rect_filled(cell, ui.visuals().window_corner_radius, fill);
+            if selected {
+                ui.painter().hline(
+                    (cell.left() + 10.0)..=(cell.right() - 10.0),
+                    cell.top() + 1.5,
+                    egui::Stroke::new(2.0, p.violet_light),
+                );
+            }
         }
-        let ink = if selected { p.ink } else { p.muted };
+        let ink = if selected { p.violet_pale } else { p.muted };
         widgets::paint_glyph(ui.painter(), icon, Pos2::new(cell.center().x, cell.top() + 14.0), 16.0, ink);
         let galley = ui.painter().layout_job({
             let mut job =
@@ -405,7 +438,7 @@ fn additional_button(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
         ui,
         p,
         ADDITIONAL_ICON,
-        aurora_i18n::tr!("inventory-additional-window"),
+        aurora_i18n::tr!("dreamz-new-inventory-window-tip"),
         st.additional_open(),
     );
     additional_button_drawn(ui, button.rect);
@@ -499,9 +532,22 @@ fn counted_button(ui: &mut egui::Ui, p: &Palette, icon: &str, label: &str, count
     ui.ctx()
         .data_mut(|data| data.insert_temp(egui::Id::unique(("inventory_tool_button", icon)), rect));
     let hot = response.hovered() || response.has_focus();
-    let fill = if hot { p.raised.lerp_to_gamma(p.ink, 0.16) } else { p.raised };
+    // DREAMZ look: lit (filters on) glows electric blue like the tools.
+    let fill = if lit {
+        p.violet.gamma_multiply(0.38)
+    } else if hot {
+        p.raised.lerp_to_gamma(p.ink, 0.16)
+    } else {
+        p.raised
+    };
     ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);
-    let ink = if lit || hot { p.ink } else { p.ink.gamma_multiply(0.92) };
+    let ink = if lit {
+        p.violet_pale
+    } else if hot {
+        p.ink
+    } else {
+        p.ink.gamma_multiply(0.92)
+    };
     widgets::paint_glyph(ui.painter(), icon, Pos2::new(rect.left() + 12.0 + 8.0, rect.center().y), 16.0, ink);
     let text_left = rect.left() + 12.0 + 16.0 + 6.0;
     widgets::paint_row_text(ui.painter(), text.clone(), text_left, rect.center().y, ink);
@@ -823,7 +869,12 @@ fn chip(ui: &mut egui::Ui, p: &Palette, text: &str, types: &[i32]) -> bool {
     let size = Vec2::new(10.0 + lead + galley.size().x + 6.0 + 14.0 + 6.0, 24.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let hot = response.hovered();
-    let fill = if hot { p.raised.lerp_to_gamma(p.ink, 0.16) } else { p.raised };
+    // DREAMZ look: an active filter chip is electric-blue tinted.
+    let fill = if hot {
+        p.violet.gamma_multiply(0.45)
+    } else {
+        p.violet.gamma_multiply(0.30)
+    };
     ui.painter().rect_filled(rect, ui.visuals().window_corner_radius, fill);
     for (n, (glyph, tint)) in glyphs.into_iter().enumerate() {
         let x = rect.left() + 10.0 + n as f32 * (GLYPH + 3.0) + GLYPH / 2.0;

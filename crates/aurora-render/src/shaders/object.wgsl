@@ -481,6 +481,51 @@ fn eye_model(rec: DrawRecord, in: VsIn) -> mat4x4<f32> {
     return placed_model(rec, in, frame.eye.xyz, true);
 }
 
+// DREAMZ Living World (.33): trees and plants sway in a gentle wind.
+// Foliage faces only (`FOLIAGE_MARK`, identity.z bit 0: a foliage
+// texture, a Linden tree or grass), never a worn or rigged face
+// (`FLAG_ANCHORED` / `FLAG_SKINNED`, as `canopy_leafy`) and never the
+// terrain. `amount` is `RenderSettings::tree_sway` (0: exactly as
+// before, 1: a gentle breeze, 2: twice that) and `clock` the effects
+// clock, the same value in every pass of a frame (`frame.anim_clock.xy`
+// in the scene and depth passes, `ShadowParams.anim_clock.xy` in the
+// shadow maps), so every pass places a leaf at the same spot. The
+// shadow pass binds no frame group (its pipeline layout leaves group 0
+// empty), so `vs_shadow` passes the amount in `ShadowParams.kind.w`
+// (f32 bits) and calls this directly; the other passes read it in
+// `frame.cam_right.w` through `dreamz_tree_sway` below.
+fn dreamz_tree_sway_at(rec: DrawRecord, world_pos: vec3<f32>, amount: f32, clock: vec2<u32>) -> vec3<f32> {
+    if (amount <= 0.0 || (rec.identity.z & FOLIAGE_MARK) == 0u
+            || (rec.flags.x & (FLAG_ANCHORED | FLAG_SKINNED | FLAG_TERRAIN)) != 0u) {
+        return vec3<f32>(0.0);
+    }
+    let origin = rec.model[3].xyz;
+    // stronger the higher above the object's origin: a leaf at the
+    // origin stays put, one 3 m above it takes nearly the whole sway,
+    // and below the origin nothing moves, so a trunk base stays planted
+    let rise = max(world_pos.z - origin.z, 0.0);
+    let weight = 1.0 - exp(-rise * 0.9);
+    if (weight <= 0.0) { return vec3<f32>(0.0); }
+    // seconds of the effects clock, wrapped each 1000 s; the angular
+    // frequencies below are whole cycles of that span, so the wrap
+    // does not snap the leaves back
+    let t = (f32(clock.x % 1000000u) + bitcast<f32>(clock.y)) * 0.001;
+    // a phase of its own for each object, so neighbouring trees do not
+    // move as one; the height term lets a gust travel up the canopy
+    let phase = dot(origin.xy, vec2<f32>(0.41, 0.29)) + origin.z * 0.19;
+    let gust = 0.575 + 0.425 * sin(t * 0.427257 + phase * 0.7 + sin(t * 0.169646 + phase) * 1.3);
+    let sway = vec2<f32>(
+        sin(t * 1.350884 + phase + world_pos.z * 0.35),
+        sin(t * 1.017876 + phase * 1.31 + 1.7 + world_pos.z * 0.27) * 0.7,
+    );
+    // about 0.12 m at most at amount 1, in the ground plane (z is up)
+    return vec3<f32>(sway * (0.098 * weight * gust * clamp(amount, 0.0, 2.0)), 0.0);
+}
+
+fn dreamz_tree_sway(rec: DrawRecord, world_pos: vec3<f32>) -> vec3<f32> {
+    return dreamz_tree_sway_at(rec, world_pos, frame.cam_right.w, frame.anim_clock.xy);
+}
+
 // Clip position of an eye view (`ep` relative to the eye) with the face's
 // layer rank (DrawRecord::set_layer_rank): a higher rank comes a few depth
 // steps nearer, about 2^-20 of the distance each (some micrometres), so a
@@ -491,7 +536,14 @@ fn eye_model(rec: DrawRecord, in: VsIn) -> mat4x4<f32> {
 // prepasses and the scene pass keep the same operations, and `ep` stays
 // the flat position the rest of the vertex uses.
 fn eye_clip(rec: DrawRecord, ep: vec4<f32>) -> vec4<f32> {
-    let clip = frame.eye_view_proj * curve_eye(ep);
+    // the DREAMZ tree sway: every pass that places a vertex through
+    // here (the scene, the depth and normal prepasses, the pick, the
+    // terrain, whose records are never foliage) moves a foliage vertex
+    // by the same offset, so their depths agree. The motion vectors
+    // (`motion_clips`) keep the unswayed position: the sway between two
+    // frames is millimetres, its whole offset is not.
+    let placed = vec4<f32>(ep.xyz + dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz), ep.w);
+    let clip = frame.eye_view_proj * curve_eye(placed);
     let rank = (rec.flags.w >> LAYER_RANK_SHIFT) & LAYER_RANK_MAX;
     // reverse Z: a greater depth is nearer
     return vec4<f32>(clip.xy, clip.z * (1.0 + f32(rank) * LAYER_DEPTH_STEP), clip.w);
@@ -792,8 +844,10 @@ fn vs_main(in: VsIn) -> VsOut {
     let morph = lip_delta(rec, in);
     let rest = vec4<f32>(in.pos + morph[0], 1.0);
     let ep = model * rest;
-    // (lighting, shadows and fog keep region coordinates)
-    let wp = vec4<f32>(ep.xyz + frame.eye.xyz, ep.w);
+    // (lighting, shadows and fog keep region coordinates; the DREAMZ
+    // tree sway `eye_clip` gives the clip position, so they agree)
+    let sway = dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz);
+    let wp = vec4<f32>(ep.xyz + sway + frame.eye.xyz, ep.w);
     var out: VsOut;
     out.clip = eye_clip(rec, ep);
     out.world_pos = wp.xyz;
@@ -897,7 +951,7 @@ fn vs_main(in: VsIn) -> VsOut {
         }
     }
     out.record = in.instance;
-    out.view_depth = distance(ep.xyz, frame.camera_pos.xyz - frame.eye.xyz);
+    out.view_depth = distance(ep.xyz + sway, frame.camera_pos.xyz - frame.eye.xyz);
     return out;
 }
 
@@ -943,7 +997,7 @@ fn vs_depth(in: VsIn) -> DepthOut {
     let ep = model * rest;
     var out: DepthOut;
     out.clip = eye_clip(rec, ep);
-    out.world_pos = ep.xyz + frame.eye.xyz;
+    out.world_pos = ep.xyz + dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz) + frame.eye.xyz;
     out.record = in.instance;
     return out;
 }
@@ -1048,7 +1102,7 @@ fn vs_depth_mask_normal(in: VsIn) -> DepthMaskOut {
     let ep = model * rest;
     var out: DepthMaskOut;
     out.clip = eye_clip(rec, ep);
-    out.world_pos = ep.xyz + frame.eye.xyz;
+    out.world_pos = ep.xyz + dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz) + frame.eye.xyz;
     out.normal = cofactor(model) * vertex_normal(rec, in, morph[1]);
     out.uv = diffuse_uv(face_st(in, rec), rec, frame.anim_clock.zw);
     out.record = in.instance;
@@ -1195,7 +1249,7 @@ fn vs_fiber_depth(in: VsIn) -> VsOut {
     let ep = model * rest;
     var out: VsOut;
     out.clip = eye_clip(rec, ep);
-    out.world_pos = ep.xyz + frame.eye.xyz;
+    out.world_pos = ep.xyz + dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz) + frame.eye.xyz;
     out.uv = diffuse_uv(face_st(in, rec), rec, frame.anim_clock.zw);
     out.record = in.instance;
     return out;
@@ -1215,7 +1269,7 @@ fn vs_fiber_depth_normal(in: VsIn) -> DepthMaskOut {
     let ep = model * rest;
     var out: DepthMaskOut;
     out.clip = eye_clip(rec, ep);
-    out.world_pos = ep.xyz + frame.eye.xyz;
+    out.world_pos = ep.xyz + dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz) + frame.eye.xyz;
     out.normal = cofactor(model) * vertex_normal(rec, in, morph[1]);
     out.uv = diffuse_uv(face_st(in, rec), rec, frame.anim_clock.zw);
     out.record = in.instance;
@@ -4901,7 +4955,7 @@ fn vs_part_mask(in: VsIn) -> PoserPartOut {
     let ep = eye_model(rec, in) * vec4<f32>(vertex_position(rec, in), 1.0);
     var out: PoserPartOut;
     out.clip = eye_clip(rec, ep);
-    out.world_pos = ep.xyz + frame.eye.xyz;
+    out.world_pos = ep.xyz + dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz) + frame.eye.xyz;
     out.uv = poser_part_uv(rec, in);
     out.record = in.instance;
     out.part = 0.0;
@@ -4969,7 +5023,7 @@ fn vs_part_pick(in: VsIn) -> PoserPickOut {
     let ep = eye_model(rec, in) * vec4<f32>(vertex_position(rec, in), 1.0);
     var out: PoserPickOut;
     out.clip = eye_clip(rec, ep);
-    out.world_pos = ep.xyz + frame.eye.xyz;
+    out.world_pos = ep.xyz + dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz) + frame.eye.xyz;
     out.uv = poser_part_uv(rec, in);
     out.record = in.instance;
     out.parts_lo = vec4<f32>(0.0);
@@ -5049,7 +5103,7 @@ fn vs_pick(in: VsIn) -> PickOut {
     out.st = st;
     out.uv = diffuse_uv(st, rec, frame.anim_clock.zw);
     out.record = in.instance;
-    out.world_pos = ep.xyz + frame.eye.xyz;
+    out.world_pos = ep.xyz + dreamz_tree_sway(rec, ep.xyz + frame.eye.xyz) + frame.eye.xyz;
     return out;
 }
 
@@ -5144,7 +5198,8 @@ struct ShadowParams {
     anim_clock: vec4<u32>,  // the animation clocks, as Frame's
     // x: 1 for the rain prototype's shelter map; y: the shore map's lowest
     // height (f32 bits, fs_shore); z: 1 where a one-sided face casts from
-    // its side turned to the light only (shadow_cull::path::SIDES)
+    // its side turned to the light only (shadow_cull::path::SIDES);
+    // w: the DREAMZ tree sway amount (f32 bits, dreamz_tree_sway_at)
     kind: vec4<u32>,
 };
 
@@ -5154,7 +5209,12 @@ struct ShadowParams {
 @vertex
 fn vs_shadow(in: VsIn) -> ShadowOut {
     let rec = records[in.instance];
-    let wp = skinned_model(rec, in) * vec4<f32>(vertex_position(rec, in), 1.0);
+    let placed = skinned_model(rec, in) * vec4<f32>(vertex_position(rec, in), 1.0);
+    // the DREAMZ tree sway of the scene pass, so a leaf's shadow sways
+    // with it (the amount and clock ride in shadow_params: this pass
+    // binds no frame group, dreamz_tree_sway_at)
+    let wp = vec4<f32>(placed.xyz + dreamz_tree_sway_at(rec, placed.xyz,
+        bitcast<f32>(shadow_params.kind.w), shadow_params.anim_clock.xy), placed.w);
     var out: ShadowOut;
     out.clip = shadow_params.vp * wp;
     out.uv = diffuse_uv(face_st(in, rec), rec, shadow_params.anim_clock.zw);

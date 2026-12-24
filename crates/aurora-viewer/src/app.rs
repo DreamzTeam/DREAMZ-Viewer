@@ -13677,6 +13677,10 @@ impl App {
                     .filter_map(|(k, v)| k.parse::<uuid::Uuid>().ok().map(|id| (id, *v)))
                     .collect(),
             };
+            // DREAMZ Living World (.33): worn jewelry auto-shine (0 while
+            // Living World is off); the scene rebuilds the jewelry faces
+            // when the amount changes
+            self.scene.dreamz_jewelry_shine = self.settings.dreamz_living.shine();
             self.scene.lod_factor = self.settings.lod_factor;
             let (repair, lighten) = self.lod_options();
             self.scene

@@ -588,6 +588,11 @@ pub struct ObjGpu {
     /// Avatar wearing this object (attachments), for the avatar limit.
     pub owner_avatar: Option<usize>,
     pub first_person_hidden: bool,
+    /// Its faces were built with the DREAMZ jewelry auto-shine (.33):
+    /// a change of attachment point or wearer since then rebuilds them,
+    /// so the shine neither lingers on a detached piece nor misses a
+    /// piece moved onto a jewelry point.
+    pub dreamz_jewelry_shine: bool,
     /// Out of the rain's shelter map (`Scene::moves_for_shelter`): physical
     /// (FLAGS_USE_PHYSICS), moving, or moved a while ago.
     pub physical: bool,
@@ -1473,6 +1478,15 @@ pub struct Scene {
     /// DREAMZ Physics panel (.32): hair/jewelry sway of our own avatar.
     pub dreamz_sway: dreamz_sway::Config,
     dreamz_sway_state: dreamz_sway::Sway,
+    /// DREAMZ Living World (.33): worn jewelry auto-shine amount, 0..2
+    /// (0 off), given every frame by the app from the settings. Baked
+    /// into the draw records by `rebuild_faces`, so a change of it marks
+    /// the jewelry attachments for a rebuild (`sync`); viewer-only, and
+    /// every avatar's jewelry, not only our own.
+    pub dreamz_jewelry_shine: f32,
+    /// The shine the faces now built were built with (quantized, as
+    /// `dreamz_shine_amount`): a change from it is what marks them.
+    dreamz_jewelry_shine_built: f32,
     physics_rig: Option<Arc<body_physics::PhysicsRig>>,
     physics: FastMap<Uuid, body_physics::BodyPhysics>,
     last_palette_gc: Instant,
@@ -1915,6 +1929,149 @@ fn te_record_base(model: Mat4, f: &TextureFace) -> DrawRecord {
         legacy: [0.0, 0.0, s, s],
         spec_color: [sl, sl, sl, 1.0],
         ..Default::default()
+    }
+}
+
+/// The jewelry shine amount the faces are built with: the setting's
+/// 0..2, sanitized and rounded to steps of 0.05, so dragging its slider
+/// rebuilds the jewelry faces at most once per step instead of once per
+/// frame (`Scene::sync` marks them when this value changes).
+fn dreamz_shine_amount(amount: f32) -> f32 {
+    if amount.is_finite() {
+        (amount.clamp(0.0, 2.0) * 20.0).round() / 20.0
+    } else {
+        0.0
+    }
+}
+
+/// DREAMZ Living World (.33): the auto-shine of one face of a worn
+/// jewelry attachment (`dreamz_sway::is_jewelry_shine_point`), written
+/// into its draw record by `rebuild_faces`. Viewer-only: the object's
+/// own material is untouched, and at amount 0 this does nothing at all.
+/// A boost only, never a dulling: a face already shinier than the
+/// amount asks keeps its shine, so a low slider leaves well-made
+/// jewelry as its creator made it. No glow is added (`emissive` is not
+/// touched), so there is no halo, only sharper highlights and
+/// reflections. A fullbright face is already unlit and shows none of
+/// this, as in the shader.
+fn dreamz_jewelry_shine_face(rec: &mut DrawRecord, amount: f32) {
+    let a = dreamz_shine_amount(amount);
+    if a <= 0.0 {
+        return;
+    }
+    // roughness down either way (`params[2]`): a glTF face's own, a
+    // legacy face's as `te_record_base` set it from its shininess (the
+    // object shader forces a legacy material's roughness to 1 and lights
+    // it by the gloss below; the record keeps the lowered value for the
+    // passes that read it). Multiplicative, so it is continuous from
+    // amount 0 and never raises a mirror's roughness to a floor.
+    rec.params[2] = (rec.params[2] * (1.0 - 0.38 * a)).clamp(0.0, 1.0);
+    if rec.flags[0] & flags::PBR != 0 {
+        // glTF: metallic up cautiously, closing part of the gap to 1
+        // (a gem is no metal; its diffuse must not go dark), and
+        // nothing else: `legacy[2]` and `spec_color` are the emissive
+        // map's transform on a PBR face, not gloss and specular.
+        rec.params[1] = (rec.params[1] + (1.0 - rec.params[1]) * 0.15 * a).clamp(0.0, 1.0);
+        return;
+    }
+    // Legacy (or no material at all, as most prim jewelry is): lit as a
+    // legacy material, the way a shiny texture entry already is
+    // (`te_record_base`). The default record's identity normal/specular
+    // transforms make this safe on a face with no maps of its own: the
+    // white specular slot and flat normal slot then stand for them.
+    rec.flags[0] |= flags::LEGACY_MAT;
+    // glossiness and environment intensity up to a floor the amount
+    // sets (1: a nice shine, 2: icy), the creator's higher values kept
+    rec.legacy[2] = rec.legacy[2].max((0.60 * a).min(0.92));
+    rec.legacy[3] = rec.legacy[3].max((0.34 * a).min(0.65));
+    // specular colour up, scaled so a tint (gold) keeps its hue, with
+    // a white share added so a face that had none still sparkles
+    for c in &mut rec.spec_color[..3] {
+        *c = c.max((*c * (1.0 + 0.45 * a) + 0.10 * a).clamp(0.0, 1.0));
+    }
+}
+
+#[cfg(test)]
+mod dreamz_shine_tests {
+    use super::*;
+
+    #[test]
+    fn amount_is_sanitized_and_quantized() {
+        assert_eq!(dreamz_shine_amount(0.0), 0.0);
+        assert_eq!(dreamz_shine_amount(1.0), 1.0);
+        assert_eq!(dreamz_shine_amount(1.02), 1.0);
+        assert_eq!(dreamz_shine_amount(1.03), 1.05);
+        assert_eq!(dreamz_shine_amount(7.0), 2.0);
+        assert_eq!(dreamz_shine_amount(-1.0), 0.0);
+        assert_eq!(dreamz_shine_amount(f32::NAN), 0.0);
+    }
+
+    #[test]
+    fn zero_amount_is_a_no_op() {
+        let mut rec = DrawRecord {
+            params: [0.0, 0.2, 0.85, 0.33],
+            ..Default::default()
+        };
+        let before = rec;
+        dreamz_jewelry_shine_face(&mut rec, 0.0);
+        assert_eq!(rec.params, before.params);
+        assert_eq!(rec.legacy, before.legacy);
+        assert_eq!(rec.spec_color, before.spec_color);
+        assert_eq!(rec.flags, before.flags);
+    }
+
+    #[test]
+    fn a_plain_face_gains_a_legacy_shine() {
+        // no material, no shininess, as `te_record_base` leaves it
+        let mut rec = DrawRecord {
+            params: [0.0, 0.0, 0.85, 0.33],
+            legacy: [0.0, 0.0, 0.0, 0.0],
+            spec_color: [0.0, 0.0, 0.0, 1.0],
+            emissive: [0.0, 0.0, 0.0, 0.0],
+            ..Default::default()
+        };
+        dreamz_jewelry_shine_face(&mut rec, 1.0);
+        assert_ne!(rec.flags[0] & flags::LEGACY_MAT, 0);
+        assert_eq!(rec.legacy[2], 0.60, "gloss floor at amount 1");
+        assert_eq!(rec.legacy[3], 0.34, "environment floor at amount 1");
+        assert_eq!(rec.spec_color, [0.10, 0.10, 0.10, 1.0]);
+        assert!((rec.params[2] - 0.85 * 0.62).abs() < 1e-6, "roughness down: {}", rec.params[2]);
+        assert_eq!(rec.emissive[3], 0.0, "no glow added");
+        dreamz_jewelry_shine_face(&mut rec, 2.0);
+        assert_eq!(rec.legacy[2], 0.92, "gloss capped at amount 2");
+        assert_eq!(rec.legacy[3], 0.65, "environment capped at amount 2");
+    }
+
+    #[test]
+    fn a_shinier_creator_material_is_kept() {
+        let mut rec = DrawRecord {
+            flags: [flags::LEGACY_MAT, 0, 0, 0],
+            legacy: [0.0, 0.0, 0.75, 0.5],
+            spec_color: [0.5, 0.3, 0.05, 1.0],
+            ..Default::default()
+        };
+        dreamz_jewelry_shine_face(&mut rec, 0.5);
+        assert_eq!(rec.legacy[2], 0.75, "gloss above the floor stays");
+        assert_eq!(rec.legacy[3], 0.5, "environment above the floor stays");
+        assert!(rec.spec_color[0] > rec.spec_color[1] && rec.spec_color[1] > rec.spec_color[2], "the gold tint keeps its order");
+    }
+
+    #[test]
+    fn a_pbr_face_only_moves_metallic_and_roughness() {
+        let mut rec = DrawRecord {
+            flags: [flags::PBR, 0, 0, 0],
+            params: [0.0, 0.0, 0.9, 0.5],
+            // the emissive map's rotation and transform, not gloss/spec
+            legacy: [0.1, 0.2, 0.3, 0.0],
+            spec_color: [2.0, 2.0, 0.25, 0.25],
+            ..Default::default()
+        };
+        dreamz_jewelry_shine_face(&mut rec, 1.0);
+        assert_eq!(rec.params[1], 0.15, "metallic closes 15% of the gap at amount 1");
+        assert!((rec.params[2] - 0.9 * 0.62).abs() < 1e-6);
+        assert_eq!(rec.legacy, [0.1, 0.2, 0.3, 0.0], "emissive rotation untouched");
+        assert_eq!(rec.spec_color, [2.0, 2.0, 0.25, 0.25], "emissive transform untouched");
+        assert_eq!(rec.flags[0] & flags::LEGACY_MAT, 0);
     }
 }
 
@@ -2508,6 +2665,8 @@ impl Scene {
             body_physics: body_physics::Config::default(),
             dreamz_sway: dreamz_sway::Config::default(),
             dreamz_sway_state: dreamz_sway::Sway::default(),
+            dreamz_jewelry_shine: 0.0,
+            dreamz_jewelry_shine_built: 0.0,
             physics_rig,
             physics: Default::default(),
             last_palette_gc: Instant::now(),
@@ -3933,6 +4092,17 @@ impl Scene {
                 }
             }
         }
+        // DREAMZ jewelry auto-shine (.33): unlike the sway, which moves
+        // anchors every frame and needs no rebuild, the shine is baked
+        // into the draw records, so a change of its amount marks the
+        // worn jewelry attachments (and only those) for a face rebuild,
+        // as the RLVa state above marks everything. Objects arriving
+        // later are built with the current amount when they first sync.
+        let shine = dreamz_shine_amount(self.dreamz_jewelry_shine);
+        if shine != self.dreamz_jewelry_shine_built {
+            self.dreamz_jewelry_shine_built = shine;
+            self.mark_jewelry_shine_dirty(world);
+        }
         self.rebuild_reslotted(world);
         use crate::frame_profile::Part;
         let t0 = Instant::now();
@@ -5015,8 +5185,16 @@ impl Scene {
             .sync_ctx(world, &renderer.records, view.eye, now)
             .placement(idx, o, (pos, rot, hud), geom_key, &geom);
 
+        // DREAMZ jewelry auto-shine (.33): the faces carry the shine of
+        // the point they were built on; a piece moved onto or off a
+        // jewelry point (or detached) since then rebuilds, though its
+        // own material never changed. At amount 0 the walk is skipped
+        // and only a shine already baked in counts as stale.
+        let jewelry = wearer.is_some()
+            && dreamz_shine_amount(self.dreamz_jewelry_shine) > 0.0
+            && Self::worn_jewelry_shine(world, idx);
         let why = still_check::RebuildWhy {
-            material: o.material_dirty,
+            material: o.material_dirty || jewelry != self.gpu[idx].dreamz_jewelry_shine,
             skeleton: self.gpu[idx].skeleton_owner != skeleton_owner.map(|p| p.0),
             rigged: self.gpu[idx].rigged != rigged,
             shape: o.shape_dirty,
@@ -5189,6 +5367,12 @@ impl Scene {
         let wearer = Self::wearer_avatar(world, idx);
         let ignored = !g.hud && o.click_action == crate::interaction::code::IGNORE;
         let bake_wearer = Self::bake_wearer(world, idx, g.hud);
+        // DREAMZ jewelry auto-shine (.33): decided once for the object
+        // (its root attachment point), applied to each face's record
+        // below; amount 0 leaves every record as it was
+        let jewelry_shine = dreamz_shine_amount(self.dreamz_jewelry_shine);
+        let jewelry = wearer.is_some() && jewelry_shine > 0.0 && Self::worn_jewelry_shine(world, idx);
+        g.dreamz_jewelry_shine = jewelry;
         let rigged_owner = match g.geom {
             Some(GeomKey::Mesh { id, .. }) => match self.meshes.skin(&id) {
                 Some(skin) if !skin.joint_names.is_empty() && skin.joint_names.len() == skin.inverse_bind.len() => {
@@ -5485,6 +5669,13 @@ impl Scene {
                     repeats = r;
                 }
             }
+            // DREAMZ jewelry auto-shine (.33), over the face's own
+            // material as built above; `legacy_glare` is deliberately
+            // not set for it, as for a shiny texture entry, so a
+            // transparent texture stays hidden instead of glaring
+            if jewelry {
+                dreamz_jewelry_shine_face(&mut rec, jewelry_shine);
+            }
             rec.set_hud_zoom(hud_zoom);
             rec.set_ignore_object_pick(ignored);
             if !g.hud {
@@ -5689,6 +5880,79 @@ impl Scene {
             idx = parent;
         }
         false
+    }
+
+    /// Whether attachment point `point` is a jewelry point for the
+    /// auto-shine (.33): a body point (never a HUD) whose avatar_lad.xml
+    /// name `dreamz_sway::is_jewelry_shine_point` takes for jewelry.
+    fn jewelry_shine_point(world: &World, point: u8) -> bool {
+        world
+            .avatar_lib
+            .attach_points
+            .get(&point)
+            .is_some_and(|p| !p.hud)
+            && world
+                .avatar_lib
+                .attach_names
+                .get(&point)
+                .is_some_and(|name| dreamz_sway::is_jewelry_shine_point(name))
+    }
+
+    /// Whether object `idx` is part of a worn attachment whose root sits
+    /// on a jewelry point (the auto-shine's test, `.33`): the root is
+    /// the prim whose parent is the wearing avatar, and its attachment
+    /// point decides for the whole linkset, rigged or not, as
+    /// `attachment_first_person_hidden` decides visibility. What is not
+    /// worn — on the ground, or a HUD — is false.
+    fn worn_jewelry_shine(world: &World, mut idx: usize) -> bool {
+        for _ in 0..64 {
+            let Some(object) = world.objects.get(idx) else { return false };
+            let Some(parent) = world.objects.parent_of(object) else {
+                return false;
+            };
+            if world.objects.get(parent).is_some_and(|p| p.is_avatar()) {
+                return Self::jewelry_shine_point(world, object.attachment_point());
+            }
+            idx = parent;
+        }
+        false
+    }
+
+    /// The shine amount changed (`sync`): every prim of every worn
+    /// jewelry attachment is marked for a face rebuild, so the new
+    /// amount is baked into its records this frame's sync. Only the
+    /// roots are looked for in the whole object list (a prim whose
+    /// parent is an avatar, on a jewelry point); their linksets follow
+    /// by children, as `end_shelter_holds` walks them.
+    fn mark_jewelry_shine_dirty(&mut self, world: &mut World) {
+        let mut stack: Vec<usize> = world
+            .objects
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, object)| {
+                let object = object.as_ref()?;
+                let parent = world.objects.parent_of(object)?;
+                (world.objects.get(parent).is_some_and(|p| p.is_avatar())
+                    && Self::jewelry_shine_point(world, object.attachment_point()))
+                .then_some(idx)
+            })
+            .collect();
+        let mut seen = HashSet::new();
+        while let Some(idx) = stack.pop() {
+            if !seen.insert(idx) {
+                continue;
+            }
+            let Some(key) = world.objects.get(idx).map(|o| o.key) else {
+                continue;
+            };
+            stack.extend_from_slice(world.objects.children_of(&key));
+            if let Some(object) = world.objects.get_mut_untracked(idx) {
+                object.material_dirty = true;
+                object.render.needs_records = true;
+            }
+            self.sets.dirty.insert(idx);
+        }
     }
 
     fn first_person_object_visible(&self, idx: usize, g: &ObjGpu) -> bool {

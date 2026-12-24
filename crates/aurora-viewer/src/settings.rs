@@ -832,7 +832,7 @@ pub fn toast_gap(gap: f32) -> f32 {
 #[serde(default)]
 pub struct DreamzFilter {
     pub on: bool,
-    /// 0 Real Life, 1 Cinematic, 2 Vivid, 3 Soft Glow.
+    /// 0 Real Life, 1 Cinematic, 2 Vivid, 3 Soft Glow, 4 Aelo Dragon (Aelo bright glow mixed with Black Dragon crisp realism, gentle).
     pub preset: u8,
     pub saturation: f32,
     pub contrast: f32,
@@ -862,11 +862,16 @@ impl DreamzFilter {
     /// cheap pass in the existing post shader; sharpness/bloom reuse the
     /// viewer's CAS and bloom at low strength.
     pub fn apply_preset(&mut self, preset: u8) {
-        self.preset = preset.min(3);
+        self.preset = preset.min(4);
         let (sat, con, warm, vig, sharp, bloom) = match self.preset {
             1 => (0.95, 1.12, 0.06, 0.35, 0.45, 0.18),
             2 => (1.25, 1.08, 0.02, 0.12, 0.60, 0.15),
             3 => (1.05, 0.98, 0.08, 0.22, 0.30, 0.35),
+            // .33 Aelo Dragon: Aelo's bright vivid glow (saturation,
+            // a little bloom) mixed with Black Dragon's crisp realism
+            // (contrast, sharpness), kept gentle -- not too much.
+            // Original DREAMZ values; no Aelo/Black Dragon code/assets.
+            4 => (1.12, 1.12, 0.02, 0.08, 0.85, 0.14),
             _ => (1.08, 1.05, 0.03, 0.18, 0.55, 0.12),
         };
         self.saturation = sat;
@@ -877,7 +882,7 @@ impl DreamzFilter {
         self.bloom = bloom;
     }
     pub fn sanitize(&mut self) {
-        self.preset = self.preset.min(3);
+        self.preset = self.preset.min(4);
         let d = Self::default();
         let fix = |v: f32, lo: f32, hi: f32, dv: f32| if v.is_finite() { v.clamp(lo, hi) } else { dv };
         self.saturation = fix(self.saturation, 0.0, 2.0, d.saturation);
@@ -951,6 +956,36 @@ impl Default for DreamzExtras {
 }
 impl DreamzExtras {
     pub fn sanitize(&mut self) { self.auto_outfit_mins = self.auto_outfit_mins.clamp(5, 240); }
+}
+
+/// DREAMZ Living World (.33, Preferences > Graphics): trees and plants
+/// sway in a gentle wind (foliage faces, object.wgsl), the enhanced
+/// water moves (waves/foam/caustics, turned on by the .33 migration),
+/// and worn jewelry shines automatically. Viewer-only: other residents
+/// see the world as their own viewer draws it. On by default (Kela
+/// asked for it); the master switch turns all three off at once.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DreamzLiving {
+    pub on: bool,
+    /// Tree/plant sway amount, 0..2 (1 = gentle breeze).
+    pub trees: f32,
+    /// Jewelry shine amount, 0..2 (1 = nice shine, 2 = icy sparkle).
+    pub jewelry_shine: f32,
+}
+impl Default for DreamzLiving {
+    fn default() -> Self { Self { on: true, trees: 1.0, jewelry_shine: 1.0 } }
+}
+impl DreamzLiving {
+    pub fn sanitize(&mut self) {
+        let fix = |v: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { 1.0 };
+        self.trees = fix(self.trees);
+        self.jewelry_shine = fix(self.jewelry_shine);
+    }
+    /// Sway the renderer gets (0 while off).
+    pub fn tree_sway(&self) -> f32 { if self.on { self.trees } else { 0.0 } }
+    /// Shine the scene gets (0 while off).
+    pub fn shine(&self) -> f32 { if self.on { self.jewelry_shine } else { 0.0 } }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -1121,6 +1156,9 @@ pub struct Settings {
     pub dreamz_cinematic: DreamzCinematic,
     #[serde(default)]
     pub dreamz_extras: DreamzExtras,
+    /// DREAMZ Living World (.33): tree sway, moving water, jewelry shine.
+    #[serde(default)]
+    pub dreamz_living: DreamzLiving,
     /// Depth of field (Preferences › Graphics).
     pub dof: crate::dof::Settings,
     /// Motion blur (Preferences › Graphics), Aurora's own.
@@ -2897,7 +2935,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 75;
+const SETTINGS_VERSION: u32 = 76;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3472,6 +3510,7 @@ impl Default for Settings {
             dreamz_physics: Default::default(),
             dreamz_cinematic: Default::default(),
             dreamz_extras: Default::default(),
+            dreamz_living: Default::default(),
             dof: Default::default(),
             motion_blur: Default::default(),
             loading_backdrop: true,
@@ -5014,6 +5053,34 @@ impl Settings {
                 self.dreamz_notification_volume = 0.35;
             }
         }
+        if self.settings_version < 76 {
+            // DREAMZ .33 (Kela: trees move, water moving realistic,
+            // jewelry automatically shines): Living World on once,
+            // and the enhanced water -- waves, foam, caustics,
+            // splashes -- on with it (it was experimental/off).
+            // Water reflections lift from low to medium if lower.
+            // Turning Living World or the water off in
+            // Preferences > Graphics afterwards stays.
+            self.dreamz_living.on = true;
+            // Hair moves when she moves (.33 ask): DREAMZ Physics
+            // on once so hair/jewelry sway without hunting; sliders
+            // and the off switch stay in Preferences > Avatars >
+            // Animations > DREAMZ Physics.
+            self.dreamz_physics.on = true;
+            self.water_effects.enabled = true;
+            self.water_effects.waves = true;
+            self.water_effects.absorption = true;
+            self.water_effects.fresnel = true;
+            self.water_effects.shore_foam = true;
+            self.water_effects.contact_foam = true;
+            self.water_effects.crest_foam = true;
+            self.water_effects.interactions = true;
+            self.water_effects.caustics = true;
+            self.water_effects.splashes = true;
+            if self.water_reflections < 2 {
+                self.water_reflections = 2;
+            }
+        }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13
             // silenced only group notices/invites/messages, so alerts
@@ -5117,6 +5184,7 @@ impl Settings {
         self.dreamz_physics.sanitize();
         self.dreamz_cinematic.sanitize();
         self.dreamz_extras.sanitize();
+        self.dreamz_living.sanitize();
         self.dof.sanitize();
         self.motion_blur.sanitize();
         self.game_control.sanitize();
@@ -5630,6 +5698,7 @@ impl Settings {
             vr_resolution: self.camera.vr.resolution,
             render_scale_percent: self.render_scale_percent.clamp(50, 100),
             water_effects,
+            tree_sway: self.dreamz_living.tree_sway(),
             aa: match self.antialiasing {
                 0 => AntiAliasing::None,
                 1 => AntiAliasing::Fxaa,

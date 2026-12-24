@@ -1701,7 +1701,7 @@ fn away_and_replies(cx: &mut Cx) {
             tr!("ui-options-diamond-dream-afk-help"),
             &field!(autoresponse.diamond_dream_afk),
         );
-        // .29 Away screen themes: preview thumbnails, tap to pick
+        // .29 Away screen themes, .33 grouped: preview thumbnails, tap to pick
         cx.below().row(
             tr!("ui-options-away-theme"),
             tr!("ui-options-away-theme-help"),
@@ -1709,45 +1709,59 @@ fn away_and_replies(cx: &mut Cx) {
             |ui, s| {
                 let mut changed = false;
                 let t = ui.input(|i| i.time) as f32;
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
-                    for theme in crate::ui::away_theme::THEMES {
-                        let (cell, resp) = ui.allocate_exact_size(egui::vec2(132.0, 96.0), egui::Sense::click());
-                        let thumb = egui::Rect::from_min_size(cell.min, egui::vec2(132.0, 74.0));
-                        crate::ui::away_theme::paint(&ui.painter().with_clip_rect(thumb), thumb, theme, t, 1.0, true);
-                        let selected = s.autoresponse.away_theme == theme.id;
-                        ui.painter().rect_stroke(
-                            thumb,
-                            egui::CornerRadius::same(8),
-                            egui::Stroke::new(
-                                if selected { 2.5 } else { 1.0 },
-                                if selected {
-                                    theme.accent
-                                } else {
-                                    theme.accent.gamma_multiply(0.35)
-                                },
-                            ),
-                            egui::StrokeKind::Inside,
-                        );
-                        // the glow text, as it sits on the Away screen
-                        ui.painter().text(
-                            egui::pos2(thumb.center().x, thumb.bottom() - 12.0),
-                            egui::Align2::CENTER_CENTER,
-                            aurora_i18n::tr!("dreamz-away-glow"),
-                            egui::FontId::proportional(10.0),
-                            theme.accent2,
-                        );
-                        ui.painter().text(
-                            egui::pos2(cell.center().x, cell.bottom() - 9.0),
-                            egui::Align2::CENTER_CENTER,
-                            aurora_i18n::text(theme.label),
-                            egui::FontId::proportional(11.5),
-                            ui.visuals().text_color(),
-                        );
-                        if resp.clicked() && !selected {
-                            s.autoresponse.away_theme = theme.id.to_owned();
-                            changed = true;
-                        }
+                // .33: grouped Female / Male / Everybody, so the
+                // choice is balanced and not only girly; anyone
+                // may pick any theme. One vertical block: the row
+                // itself lays its control out left to right.
+                ui.vertical(|ui| {
+                    for (group, heading) in [
+                        (crate::ui::away_theme::Group::Female, tr!("ui-options-away-theme-group-female")),
+                        (crate::ui::away_theme::Group::Male, tr!("ui-options-away-theme-group-male")),
+                        (crate::ui::away_theme::Group::Everybody, tr!("ui-options-away-theme-group-everybody")),
+                    ] {
+                        ui.label(RichText::new(heading).size(12.5).strong());
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                            for theme in crate::ui::away_theme::THEMES.iter().filter(|theme| theme.group == group) {
+                                let (cell, resp) = ui.allocate_exact_size(egui::vec2(132.0, 96.0), egui::Sense::click());
+                                let thumb = egui::Rect::from_min_size(cell.min, egui::vec2(132.0, 74.0));
+                                crate::ui::away_theme::paint(&ui.painter().with_clip_rect(thumb), thumb, theme, t, 1.0, true);
+                                let selected = s.autoresponse.away_theme == theme.id;
+                                ui.painter().rect_stroke(
+                                    thumb,
+                                    egui::CornerRadius::same(8),
+                                    egui::Stroke::new(
+                                        if selected { 2.5 } else { 1.0 },
+                                        if selected {
+                                            theme.accent
+                                        } else {
+                                            theme.accent.gamma_multiply(0.35)
+                                        },
+                                    ),
+                                    egui::StrokeKind::Inside,
+                                );
+                                // the glow text, as it sits on the Away screen
+                                ui.painter().text(
+                                    egui::pos2(thumb.center().x, thumb.bottom() - 12.0),
+                                    egui::Align2::CENTER_CENTER,
+                                    aurora_i18n::tr!("dreamz-away-glow"),
+                                    egui::FontId::proportional(10.0),
+                                    theme.accent2,
+                                );
+                                ui.painter().text(
+                                    egui::pos2(cell.center().x, cell.bottom() - 9.0),
+                                    egui::Align2::CENTER_CENTER,
+                                    aurora_i18n::text(theme.label),
+                                    egui::FontId::proportional(11.5),
+                                    ui.visuals().text_color(),
+                                );
+                                if resp.clicked() && !selected {
+                                    s.autoresponse.away_theme = theme.id.to_owned();
+                                    changed = true;
+                                }
+                            }
+                        });
+                        ui.add_space(6.0);
                     }
                 });
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));

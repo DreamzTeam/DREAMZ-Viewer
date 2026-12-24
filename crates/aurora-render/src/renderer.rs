@@ -375,8 +375,23 @@ struct ShadowU {
     anim_clock: [u32; 4],
     /// x: 1 for the rain prototype's shelter map (`fs_shadow`); z: 1 where
     /// a one-sided face casts from its lit side only
-    /// (`shadow_cull::path::SIDES`)
+    /// (`shadow_cull::path::SIDES`); w: the DREAMZ tree sway amount (f32
+    /// bits, object.wgsl `dreamz_tree_sway_at`: the shadow pass binds no
+    /// frame group, so the amount the scene reads in `cam_right.w` rides
+    /// here for `vs_shadow`)
     kind: [u32; 4],
+}
+
+/// The DREAMZ tree sway amount the shaders get (`RenderSettings::tree_sway`
+/// kept to its 0..2, 0 for anything not a number): the frame's
+/// `cam_right.w` for the scene and depth passes, `ShadowU::kind`'s w for
+/// the shadow maps, so both place a leaf at the same spot.
+fn dreamz_tree_sway_amount(settings: &RenderSettings) -> f32 {
+    if settings.tree_sway.is_finite() {
+        settings.tree_sway.clamp(0.0, 2.0)
+    } else {
+        0.0
+    }
 }
 
 #[repr(C)]
@@ -13032,7 +13047,9 @@ impl Backend {
         ];
         let right = inv_view.transform_vector3(Vec3::X).normalize_or(Vec3::X);
         let up = inv_view.transform_vector3(Vec3::Y).normalize_or(Vec3::Z);
-        u.cam_right = right.extend(0.0).to_array();
+        // w: the DREAMZ tree sway amount (common.wgsl `cam_right`,
+        // object.wgsl `dreamz_tree_sway`)
+        u.cam_right = right.extend(dreamz_tree_sway_amount(&self.settings)).to_array();
         u.cam_up = up.extend(f.water_height).to_array();
         // water
         let w = &f.water;
@@ -15788,7 +15805,12 @@ impl Backend {
                         vp: vp.to_cols_array_2d(),
                         anim_clock: self.anim_now,
                         // not the rain prototype's shelter map
-                        kind: [0, 0, u32::from(self.shadow_path & crate::shadow_cull::path::SIDES != 0), 0],
+                        kind: [
+                            0,
+                            0,
+                            u32::from(self.shadow_path & crate::shadow_cull::path::SIDES != 0),
+                            dreamz_tree_sway_amount(&self.settings).to_bits(),
+                        ],
                     };
                     self.queue.write_buffer(&self.probe_shadow_buffer, 0, bytemuck::bytes_of(&shadow));
                 }
@@ -15895,7 +15917,7 @@ impl Backend {
                     u32::from(shelter_map.is_some_and(|(k, _)| i == CASCADES + k)),
                     0,
                     u32::from(shadow_sides),
-                    0,
+                    dreamz_tree_sway_amount(&self.settings).to_bits(),
                 ],
             };
             self.queue.write_buffer(&self.shadow_buffers[i], 0, bytemuck::bytes_of(&u));
@@ -21122,7 +21144,7 @@ impl Backend {
             let shadow = ShadowU {
                 vp: vp.to_cols_array_2d(),
                 anim_clock: self.anim_now,
-                kind: [0, request.low.to_bits(), 0, 0],
+                kind: [0, request.low.to_bits(), 0, dreamz_tree_sway_amount(&self.settings).to_bits()],
             };
             self.queue.write_buffer(&self.water_shore.uniform, 0, bytemuck::bytes_of(&shadow));
             if let Some((color, depth)) = self.water_shore.views() {

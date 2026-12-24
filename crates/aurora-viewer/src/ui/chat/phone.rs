@@ -1,7 +1,7 @@
 //! DREAMZ phone conversations: the Conversations window as an iPhone,
 //! with iPhone bottom tabs -- Contacts, Messages, Calls -- inside the
-//! phone. Messages shows only current messages: nearby chat and every
-//! open conversation (pinned first) with its last message and unread
+//! phone. Nearby chat has its own tab; Messages shows only current
+//! conversations (pinned first) with their last message and unread
 //! count, never the friend list. Contacts is the friend list
 //! (online first, searchable, message or voice-call from the row).
 //! Calls shows a ringing invitation (answer / decline), the call in
@@ -82,24 +82,22 @@ fn contact_rows(filter: &str, friends: &[(Uuid, bool)], name_of: impl Fn(&Uuid) 
     out
 }
 
-/// One row of the phone's Messages list.
+/// One row of the phone's Messages list: a conversation, never
+/// Nearby (that has its own tab, .33).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Row {
-    Nearby,
     Conversation(Uuid, usize),
 }
 
-/// The rows in order: Nearby, pinned conversations first (in pin
-/// order), then the other open conversations. Only current messages:
-/// a friend with no open conversation is never a row here (People
-/// holds contacts and friends). `filter` keeps only conversations
-/// whose name contains it (case-insensitive); Nearby stays only
-/// while it is empty.
+/// The rows in order: pinned conversations first (in pin order),
+/// then the other open conversations. Only current messages: a
+/// friend with no open conversation is never a row here (People
+/// holds contacts and friends), and Nearby is never a row either.
+/// `filter` keeps only conversations whose name contains it
+/// (case-insensitive).
 fn rows(filter: &str, pinned: &[Uuid], sessions: &[(Uuid, usize)], name_of: impl Fn(&Uuid) -> String) -> Vec<Row> {
     let filter = filter.trim().to_lowercase();
     let keeps = |name: &str| filter.is_empty() || name.to_lowercase().contains(&filter);
-    // .32: Nearby is pinned separately above this list (and has
-    // its own tab), so it is never a buried Messages row.
     let mut out = Vec::new();
     let mut placed: Vec<Uuid> = Vec::new();
     for id in pinned {
@@ -579,11 +577,10 @@ enum Tap {
     Panic,
 }
 
-/// One home-screen app: icon, label key, tile colour, badge, tap.
+/// One home-screen app: hand-drawn icon, label key, badge, tap.
 struct HomeApp {
-    icon: &'static str,
+    icon: AppIcon,
     label: &'static str,
-    color: egui::Color32,
     badge: usize,
     tap: Tap,
 }
@@ -627,172 +624,148 @@ fn home(
     let pages: [Vec<HomeApp>; 2] = [
         vec![
             HomeApp {
-                icon: "message-circle-filled",
+                icon: AppIcon::Messages,
                 label: "ui-chat-phone-messages",
-                color: p.success,
                 badge: unread,
                 tap: Tap::Tab(PhoneTab::Messages),
             },
             HomeApp {
-                icon: "phone-filled",
+                icon: AppIcon::Phone,
                 label: "ui-chat-phone-calls",
-                color: p.success,
                 badge: ringing,
                 tap: Tap::Tab(PhoneTab::Calls),
             },
             HomeApp {
-                icon: "video",
+                icon: AppIcon::FaceTime,
                 label: "ui-chat-phone-facetime",
-                color: p.teal,
                 badge: 0,
                 tap: Tap::App(PhoneApp::FaceTime),
             },
             HomeApp {
-                icon: "calendar-filled",
+                icon: AppIcon::Calendar,
                 label: "ui-chat-phone-calendar",
-                color: p.rose,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Calendar),
             },
             HomeApp {
-                icon: "photo",
+                icon: AppIcon::Photos,
                 label: "ui-chat-phone-photos",
-                color: p.amber,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Photos),
             },
             HomeApp {
-                icon: "camera-filled",
+                icon: AppIcon::Camera,
                 label: "ui-chat-phone-camera",
-                color: p.muted,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Camera),
             },
             HomeApp {
-                icon: "clock-filled",
+                icon: AppIcon::Clock,
                 label: "ui-chat-phone-clock",
-                color: p.navy,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Clock),
             },
             HomeApp {
-                icon: "wallet",
+                icon: AppIcon::Wallet,
                 label: "ui-chat-phone-wallet",
-                color: p.indigo,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Wallet),
             },
             HomeApp {
-                icon: "map-pin",
+                icon: AppIcon::Maps,
                 label: "ui-chat-phone-map",
-                color: p.teal,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Map),
             },
             HomeApp {
-                icon: "heart",
+                icon: AppIcon::Health,
                 label: "ui-chat-phone-health",
-                color: p.rose,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Health),
             },
             HomeApp {
-                icon: "notes",
+                icon: AppIcon::Notes,
                 label: "ui-chat-phone-notes",
-                color: p.amber,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Notes),
             },
             HomeApp {
-                icon: "mail",
+                icon: AppIcon::Mail,
                 label: "ui-chat-phone-mail",
-                color: p.violet,
                 badge: mail,
                 tap: Tap::App(PhoneApp::Mail),
             },
         ],
         vec![
             HomeApp {
-                icon: "shopping-cart",
+                icon: AppIcon::Marketplace,
                 label: "ui-chat-phone-marketplace",
-                color: p.violet,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Marketplace),
             },
             HomeApp {
-                icon: "globe",
+                icon: AppIcon::Browser,
                 label: "ui-chat-phone-browser",
-                color: p.teal,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Browser),
             },
             HomeApp {
-                icon: "shirt",
+                icon: AppIcon::Closet,
                 label: "ui-chat-phone-closet",
-                color: p.rose,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Closet),
             },
             HomeApp {
-                icon: "backpack",
+                icon: AppIcon::Inventory,
                 label: "ui-chat-phone-inventory",
-                color: p.indigo,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Inventory),
             },
             HomeApp {
-                icon: "radar",
+                icon: AppIcon::Radar,
                 label: "ui-chat-phone-radar",
-                color: p.success,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Radar),
             },
             HomeApp {
-                icon: "users",
+                icon: AppIcon::Contacts,
                 label: "common-contacts",
-                color: p.muted,
                 badge: 0,
                 tap: Tap::Tab(PhoneTab::Contacts),
             },
             HomeApp {
-                icon: "settings-filled",
+                icon: AppIcon::Settings,
                 label: "ui-chat-phone-settings",
-                color: p.muted,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Settings),
             },
             HomeApp {
-                icon: "flower-filled",
+                icon: AppIcon::Wallpaper,
                 label: "ui-chat-phone-wallpaper",
-                color: p.violet,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Wallpaper),
             },
             HomeApp {
-                icon: "sun-filled",
+                icon: AppIcon::Weather,
                 label: "ui-chat-phone-weather",
-                color: p.teal,
                 badge: 0,
                 tap: Tap::App(PhoneApp::Weather),
             },
             HomeApp {
-                icon: "microphone-filled",
+                icon: AppIcon::VoiceNotes,
                 label: "ui-chat-phone-voice-notes",
-                color: p.rose,
                 badge: 0,
                 tap: Tap::App(PhoneApp::VoiceNotes),
             },
             HomeApp {
-                icon: "player-play-filled",
+                icon: AppIcon::WatchParty,
                 label: "ui-chat-phone-watch-party",
-                color: p.indigo,
                 badge: 0,
                 tap: Tap::App(PhoneApp::WatchParty),
             },
             HomeApp {
-                icon: "alert-triangle-filled",
+                icon: AppIcon::Panic,
                 label: "ui-chat-phone-panic",
-                color: p.danger,
                 badge: 0,
                 tap: Tap::Panic,
             },
@@ -800,30 +773,26 @@ fn home(
     ];
     let dock = [
         HomeApp {
-            icon: "phone-filled",
+            icon: AppIcon::Phone,
             label: "ui-chat-phone-calls",
-            color: p.success,
             badge: ringing,
             tap: Tap::Tab(PhoneTab::Calls),
         },
         HomeApp {
-            icon: "message-circle-filled",
+            icon: AppIcon::Messages,
             label: "ui-chat-phone-messages",
-            color: p.success,
             badge: unread,
             tap: Tap::Tab(PhoneTab::Messages),
         },
         HomeApp {
-            icon: "globe",
+            icon: AppIcon::Browser,
             label: "ui-chat-phone-browser",
-            color: p.teal,
             badge: 0,
             tap: Tap::App(PhoneApp::Browser),
         },
         HomeApp {
-            icon: "shopping-cart",
+            icon: AppIcon::Marketplace,
             label: "ui-chat-phone-marketplace",
-            color: p.violet,
             badge: 0,
             tap: Tap::App(PhoneApp::Marketplace),
         },
@@ -919,8 +888,510 @@ fn home(
     }
 }
 
-/// One iPhone-style app tile: rounded square icon, label under,
-/// red-style badge (DREAMZ violet) at its corner. True when tapped.
+/// The home screen's apps, each with its own hand-drawn icon
+/// (.33: iPhone-style, drawn with egui shapes in this file --
+/// gradients, discs, polygons -- never copied artwork).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum AppIcon {
+    Messages,
+    Phone,
+    FaceTime,
+    Calendar,
+    Photos,
+    Camera,
+    Clock,
+    Wallet,
+    Maps,
+    Health,
+    Notes,
+    Mail,
+    Marketplace,
+    Browser,
+    Closet,
+    Inventory,
+    Radar,
+    Contacts,
+    Settings,
+    Wallpaper,
+    Weather,
+    VoiceNotes,
+    WatchParty,
+    Panic,
+}
+
+// The icons' own colours: content, like a picture's, not the
+// theme's chrome, so they stay fixed whatever skin is worn.
+// theme-guard: content — hand-drawn iPhone-style app icon colours
+const IC_WHITE: egui::Color32 = egui::Color32::from_rgb(255, 255, 255);
+const IC_OFFWHITE: egui::Color32 = egui::Color32::from_rgb(242, 242, 247);
+const IC_BLACK: egui::Color32 = egui::Color32::from_rgb(12, 12, 14);
+const IC_INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 34);
+const IC_GREY_D: egui::Color32 = egui::Color32::from_rgb(84, 84, 92);
+const IC_GREY: egui::Color32 = egui::Color32::from_rgb(142, 142, 150);
+const IC_GREY_L: egui::Color32 = egui::Color32::from_rgb(209, 209, 216);
+const IC_GREY_XL: egui::Color32 = egui::Color32::from_rgb(232, 232, 238);
+const IC_GREEN_T: egui::Color32 = egui::Color32::from_rgb(96, 235, 124);
+const IC_GREEN_B: egui::Color32 = egui::Color32::from_rgb(16, 196, 64);
+const IC_GREEN_D: egui::Color32 = egui::Color32::from_rgb(24, 168, 76);
+const IC_BLUE_T: egui::Color32 = egui::Color32::from_rgb(100, 192, 255);
+const IC_BLUE_B: egui::Color32 = egui::Color32::from_rgb(10, 104, 255);
+const IC_TEAL: egui::Color32 = egui::Color32::from_rgb(48, 199, 214);
+const IC_RED_T: egui::Color32 = egui::Color32::from_rgb(255, 102, 90);
+const IC_RED: egui::Color32 = egui::Color32::from_rgb(255, 59, 48);
+const IC_RED_D: egui::Color32 = egui::Color32::from_rgb(212, 38, 38);
+const IC_ORANGE: egui::Color32 = egui::Color32::from_rgb(255, 149, 0);
+const IC_YELLOW: egui::Color32 = egui::Color32::from_rgb(255, 204, 0);
+const IC_YELLOW_PALE: egui::Color32 = egui::Color32::from_rgb(255, 236, 150);
+const IC_PINK: egui::Color32 = egui::Color32::from_rgb(255, 105, 180);
+const IC_PURPLE_T: egui::Color32 = egui::Color32::from_rgb(196, 96, 245);
+const IC_PURPLE_B: egui::Color32 = egui::Color32::from_rgb(94, 60, 230);
+const IC_INDIGO: egui::Color32 = egui::Color32::from_rgb(88, 86, 214);
+const IC_NAVY: egui::Color32 = egui::Color32::from_rgb(10, 22, 44);
+const IC_MAP_BLOCK: egui::Color32 = egui::Color32::from_rgb(243, 236, 205);
+const IC_MAP_PARK: egui::Color32 = egui::Color32::from_rgb(146, 219, 146);
+const IC_MAP_WATER: egui::Color32 = egui::Color32::from_rgb(150, 205, 245);
+const IC_SHADOW: egui::Color32 = egui::Color32::from_rgba_premultiplied(0, 0, 0, 110);
+const IC_BORDER: egui::Color32 = egui::Color32::from_rgba_premultiplied(0, 0, 0, 48);
+const IC_DIM: egui::Color32 = egui::Color32::from_rgba_premultiplied(0, 0, 0, 70);
+
+/// Icons are drawn in a 56x56 space and scaled to the tile, so
+/// the home grid (56) and an app screen's header (44) share one
+/// drawing.
+fn icon_at(tile: egui::Rect, x: f32, y: f32) -> egui::Pos2 {
+    egui::pos2(tile.left() + tile.width() * x / 56.0, tile.top() + tile.height() * y / 56.0)
+}
+
+fn icon_u(tile: egui::Rect) -> f32 {
+    tile.width() / 56.0
+}
+
+fn icon_radius(tile: egui::Rect) -> egui::CornerRadius {
+    egui::CornerRadius::same((tile.width() * 0.27).round() as u8)
+}
+
+fn icon_rad(v: f32, u: f32) -> egui::CornerRadius {
+    egui::CornerRadius::same((v * u).round().clamp(0.0, 28.0) as u8)
+}
+
+/// The tile itself: a vertical gradient inside the rounded
+/// square (the rounded rect tessellated once, its vertices
+/// recoloured by height, feathered edge keeping its coverage).
+fn icon_grad(painter: &egui::Painter, tile: egui::Rect, top: egui::Color32, bottom: egui::Color32) {
+    let ctx = painter.ctx();
+    let mut mesh = egui::Mesh::default();
+    let mut t = egui::epaint::Tessellator::new(ctx.pixels_per_point(), ctx.tessellation_options(|o| *o), [1, 1], Vec::new());
+    t.tessellate_rect(&egui::epaint::RectShape::filled(tile, icon_radius(tile), top), &mut mesh);
+    for v in &mut mesh.vertices {
+        let at = ((v.pos.y - tile.top()) / tile.height().max(1.0)).clamp(0.0, 1.0);
+        let coverage = f32::from(v.color.a()) / 255.0;
+        v.color = top.lerp_to_gamma(bottom, at).gamma_multiply(coverage);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+fn icon_solid(painter: &egui::Painter, tile: egui::Rect, color: egui::Color32) {
+    painter.rect_filled(tile, icon_radius(tile), color);
+}
+
+/// A band across the tile's top, rounded only at the top.
+fn icon_top_band(painter: &egui::Painter, tile: egui::Rect, height: f32, color: egui::Color32) {
+    let r = icon_radius(tile).nw;
+    let band = egui::Rect::from_min_max(tile.min, icon_at(tile, 56.0, height));
+    painter.rect_filled(band, egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 }, color);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn icon_box(painter: &egui::Painter, tile: egui::Rect, x: f32, y: f32, w: f32, h: f32, rad: f32, color: egui::Color32) {
+    let rect = egui::Rect::from_min_max(icon_at(tile, x, y), icon_at(tile, x + w, y + h));
+    painter.rect_filled(rect, icon_rad(rad, icon_u(tile)), color);
+}
+
+fn icon_disc(painter: &egui::Painter, tile: egui::Rect, x: f32, y: f32, r: f32, color: egui::Color32) {
+    painter.circle_filled(icon_at(tile, x, y), r * icon_u(tile), color);
+}
+
+fn icon_ring(painter: &egui::Painter, tile: egui::Rect, x: f32, y: f32, r: f32, width: f32, color: egui::Color32) {
+    painter.circle_stroke(icon_at(tile, x, y), r * icon_u(tile), egui::Stroke::new(width * icon_u(tile), color));
+}
+
+/// A line with round caps (a disc at each end).
+#[allow(clippy::too_many_arguments)]
+fn icon_line(painter: &egui::Painter, tile: egui::Rect, x1: f32, y1: f32, x2: f32, y2: f32, width: f32, color: egui::Color32) {
+    let u = icon_u(tile);
+    painter.line_segment([icon_at(tile, x1, y1), icon_at(tile, x2, y2)], egui::Stroke::new(width * u, color));
+    icon_disc(painter, tile, x1, y1, width * 0.5, color);
+    icon_disc(painter, tile, x2, y2, width * 0.5, color);
+}
+
+fn icon_poly(painter: &egui::Painter, tile: egui::Rect, pts: &[(f32, f32)], color: egui::Color32) {
+    let points: Vec<egui::Pos2> = pts.iter().map(|(x, y)| icon_at(tile, *x, *y)).collect();
+    painter.add(egui::Shape::convex_polygon(points, color, egui::Stroke::NONE));
+}
+
+/// A rotated ellipse (a petal, a shoulder), as a polygon.
+#[allow(clippy::too_many_arguments)]
+fn icon_ellipse(painter: &egui::Painter, tile: egui::Rect, cx: f32, cy: f32, rx: f32, ry: f32, angle: f32, color: egui::Color32) {
+    let (sin, cos) = angle.sin_cos();
+    let points: Vec<egui::Pos2> = (0..24)
+        .map(|i| {
+            let a = i as f32 * std::f32::consts::TAU / 24.0;
+            let (ex, ey) = (a.cos() * rx, a.sin() * ry);
+            icon_at(tile, cx + ex * cos - ey * sin, cy + ex * sin + ey * cos)
+        })
+        .collect();
+    painter.add(egui::Shape::convex_polygon(points, color, egui::Stroke::NONE));
+}
+
+/// A rotated rounded-off bar (a gear tooth, a handset earpiece).
+#[allow(clippy::too_many_arguments)]
+fn icon_rot_box(painter: &egui::Painter, tile: egui::Rect, cx: f32, cy: f32, w: f32, h: f32, angle: f32, color: egui::Color32) {
+    let (sin, cos) = angle.sin_cos();
+    let pts: Vec<(f32, f32)> = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+        .iter()
+        .map(|(dx, dy)| {
+            let (ex, ey) = (dx * w, dy * h);
+            (cx + ex * cos - ey * sin, cy + ex * sin + ey * cos)
+        })
+        .collect();
+    icon_poly(painter, tile, &pts, color);
+    for (x, y) in &pts {
+        icon_disc(painter, tile, *x, *y, h.min(w) * 0.32, color);
+    }
+}
+
+/// A thick arc: discs laid along it, so it bends smoothly.
+#[allow(clippy::too_many_arguments)]
+fn icon_arc(
+    painter: &egui::Painter,
+    tile: egui::Rect,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    from_deg: f32,
+    to_deg: f32,
+    width: f32,
+    color: egui::Color32,
+) {
+    let steps = (((to_deg - from_deg).abs() / 6.0).ceil() as usize).max(2);
+    for i in 0..=steps {
+        let a = (from_deg + (to_deg - from_deg) * i as f32 / steps as f32).to_radians();
+        icon_disc(painter, tile, cx + radius * a.cos(), cy + radius * a.sin(), width * 0.5, color);
+    }
+}
+
+fn icon_heart(painter: &egui::Painter, tile: egui::Rect, cx: f32, cy: f32, size: f32, color: egui::Color32) {
+    icon_disc(painter, tile, cx - size * 0.33, cy - size * 0.26, size * 0.37, color);
+    icon_disc(painter, tile, cx + size * 0.33, cy - size * 0.26, size * 0.37, color);
+    icon_poly(
+        painter,
+        tile,
+        &[(cx - size * 0.66, cy - size * 0.02), (cx + size * 0.66, cy - size * 0.02), (cx, cy + size * 0.92)],
+        color,
+    );
+}
+
+fn icon_gear(painter: &egui::Painter, tile: egui::Rect, cx: f32, cy: f32, r: f32, color: egui::Color32, hole: egui::Color32) {
+    for i in 0..8 {
+        let a = i as f32 * std::f32::consts::TAU / 8.0;
+        icon_rot_box(painter, tile, cx + r * 0.94 * a.cos(), cy + r * 0.94 * a.sin(), r * 0.52, r * 0.4, a, color);
+    }
+    icon_disc(painter, tile, cx, cy, r * 0.86, color);
+    icon_disc(painter, tile, cx, cy, r * 0.4, hole);
+    icon_ring(painter, tile, cx, cy, r * 0.4, 1.6, color);
+}
+
+/// Seconds since the epoch, for the live Calendar and Clock icons.
+fn icon_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// One app icon, hand-drawn iPhone-style. `dim` while a finger
+/// (the pointer) holds the tile down, as on an iPhone.
+fn paint_app_icon(painter: &egui::Painter, tile: egui::Rect, icon: AppIcon, dim: bool) {
+    let u = icon_u(tile);
+    match icon {
+        AppIcon::Messages => {
+            icon_grad(painter, tile, IC_GREEN_T, IC_GREEN_B);
+            icon_ellipse(painter, tile, 28.0, 26.0, 18.0, 14.0, 0.0, IC_WHITE);
+            icon_poly(painter, tile, &[(19.0, 36.0), (18.0, 48.0), (31.0, 38.5)], IC_WHITE);
+        }
+        AppIcon::Phone => {
+            icon_grad(painter, tile, IC_GREEN_T, IC_GREEN_B);
+            // the receiver: a thick arc, earpiece top-left,
+            // mouthpiece bottom-right
+            icon_arc(painter, tile, 24.0, 32.0, 16.0, -112.0, 28.0, 8.5, IC_WHITE);
+            icon_rot_box(painter, tile, 18.0, 17.5, 14.0, 8.0, -22.0_f32.to_radians(), IC_WHITE);
+            icon_rot_box(painter, tile, 38.5, 39.5, 14.0, 8.0, 118.0_f32.to_radians(), IC_WHITE);
+        }
+        AppIcon::FaceTime => {
+            icon_grad(painter, tile, IC_GREEN_T, IC_GREEN_D);
+            icon_box(painter, tile, 8.0, 18.0, 28.0, 20.0, 6.0, IC_WHITE);
+            icon_poly(painter, tile, &[(36.0, 24.5), (48.0, 16.5), (48.0, 39.5), (36.0, 31.5)], IC_WHITE);
+        }
+        AppIcon::Calendar => {
+            icon_solid(painter, tile, IC_WHITE);
+            let (_, _, day, wday, ..) = crate::ui::land::slt_parts(icon_now());
+            let weekday = crate::ui::land::weekdays()[wday].to_uppercase();
+            painter.text(icon_at(tile, 28.0, 12.0), egui::Align2::CENTER_CENTER, weekday, egui::FontId::proportional(11.0 * u), IC_RED);
+            painter.text(
+                icon_at(tile, 28.0, 35.0),
+                egui::Align2::CENTER_CENTER,
+                day.to_string(),
+                egui::FontId::proportional(32.0 * u),
+                IC_INK,
+            );
+        }
+        AppIcon::Photos => {
+            icon_solid(painter, tile, IC_WHITE);
+            let petals = [IC_RED, IC_ORANGE, IC_YELLOW, IC_GREEN_D, IC_TEAL, IC_BLUE_B, IC_PURPLE_B, IC_PINK];
+            for (i, color) in petals.into_iter().enumerate() {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                icon_ellipse(
+                    painter,
+                    tile,
+                    28.0 + 10.5 * a.cos(),
+                    28.0 + 10.5 * a.sin(),
+                    11.0,
+                    5.6,
+                    a,
+                    color.gamma_multiply(0.72),
+                );
+            }
+        }
+        AppIcon::Camera => {
+            icon_grad(painter, tile, IC_GREY_XL, IC_GREY_L);
+            icon_box(painter, tile, 20.0, 12.0, 16.0, 8.0, 3.0, IC_GREY_D);
+            icon_box(painter, tile, 7.0, 19.0, 42.0, 25.0, 6.0, IC_GREY_D);
+            icon_box(painter, tile, 7.0, 19.0, 42.0, 6.0, 3.0, IC_GREY);
+            icon_disc(painter, tile, 28.0, 32.0, 9.5, IC_BLACK);
+            icon_ring(painter, tile, 28.0, 32.0, 9.5, 2.0, IC_GREY_L);
+            icon_disc(painter, tile, 28.0, 32.0, 4.6, IC_BLUE_B);
+            icon_disc(painter, tile, 25.5, 29.5, 1.7, IC_WHITE);
+            icon_disc(painter, tile, 43.0, 27.0, 2.4, IC_YELLOW_PALE);
+            icon_disc(painter, tile, 13.0, 27.0, 1.8, IC_RED);
+        }
+        AppIcon::Clock => {
+            icon_solid(painter, tile, IC_BLACK);
+            icon_disc(painter, tile, 28.0, 28.0, 21.5, IC_WHITE);
+            for i in 0..12 {
+                let a = i as f32 * std::f32::consts::TAU / 12.0;
+                let (inner, width) = if i % 3 == 0 { (16.5, 2.4) } else { (18.0, 1.5) };
+                icon_line(
+                    painter,
+                    tile,
+                    28.0 + inner * a.cos(),
+                    28.0 + inner * a.sin(),
+                    28.0 + 20.0 * a.cos(),
+                    28.0 + 20.0 * a.sin(),
+                    width,
+                    IC_INK,
+                );
+            }
+            // live hands, Second Life time like the status bar
+            let (_, _, _, _, hour, minute, second) = crate::ui::land::slt_parts(icon_now());
+            let hand = |turns: f32, len: f32, width: f32, color: egui::Color32| {
+                let a = turns * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+                icon_line(painter, tile, 28.0, 28.0, 28.0 + len * a.cos(), 28.0 + len * a.sin(), width, color);
+            };
+            hand((hour % 12) as f32 / 12.0 + minute as f32 / 720.0, 10.5, 3.6, IC_INK);
+            hand(minute as f32 / 60.0 + second as f32 / 3600.0, 15.5, 2.8, IC_INK);
+            hand(second as f32 / 60.0, 17.0, 1.4, IC_ORANGE);
+            icon_disc(painter, tile, 28.0, 28.0, 2.2, IC_ORANGE);
+            painter.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+        }
+        AppIcon::Wallet => {
+            icon_solid(painter, tile, IC_BLACK);
+            // coloured cards peeking out of the black wallet
+            icon_box(painter, tile, 12.0, 8.0, 32.0, 14.0, 4.0, IC_BLUE_B);
+            icon_box(painter, tile, 12.0, 13.0, 32.0, 14.0, 4.0, IC_GREEN_D);
+            icon_box(painter, tile, 12.0, 18.0, 32.0, 14.0, 4.0, IC_YELLOW);
+            icon_box(painter, tile, 8.0, 24.0, 40.0, 24.0, 7.0, IC_INK);
+            icon_line(painter, tile, 14.0, 32.0, 42.0, 32.0, 2.0, IC_GREY_D);
+            icon_disc(painter, tile, 39.0, 40.0, 3.0, IC_GREY);
+        }
+        AppIcon::Maps => {
+            icon_solid(painter, tile, IC_MAP_BLOCK);
+            icon_box(painter, tile, 5.0, 5.0, 19.0, 14.0, 4.0, IC_MAP_PARK);
+            icon_box(painter, tile, 42.0, 36.0, 10.0, 15.0, 3.0, IC_MAP_PARK);
+            icon_line(painter, tile, 3.0, 51.0, 27.0, 43.0, 7.0, IC_MAP_WATER);
+            icon_line(painter, tile, 27.0, 43.0, 39.0, 50.0, 7.0, IC_MAP_WATER);
+            // roads: grey casing under a white centre
+            for (x1, y1, x2, y2) in [(0.0, 26.0, 56.0, 26.0), (34.0, 0.0, 34.0, 56.0), (0.0, 40.0, 20.0, 56.0)] {
+                icon_line(painter, tile, x1, y1, x2, y2, 7.0, IC_GREY_L);
+                icon_line(painter, tile, x1, y1, x2, y2, 5.0, IC_WHITE);
+            }
+            // the pin, and where you are
+            icon_poly(painter, tile, &[(28.5, 24.0), (39.5, 24.0), (34.0, 36.0)], IC_RED);
+            icon_disc(painter, tile, 34.0, 20.0, 8.5, IC_RED);
+            icon_disc(painter, tile, 34.0, 20.0, 3.6, IC_WHITE);
+            icon_disc(painter, tile, 15.0, 34.0, 4.6, IC_WHITE);
+            icon_disc(painter, tile, 15.0, 34.0, 3.4, IC_BLUE_B);
+        }
+        AppIcon::Health => {
+            icon_solid(painter, tile, IC_WHITE);
+            icon_heart(painter, tile, 28.0, 28.0, 30.0, IC_RED);
+            let pulse = [(15.0, 28.0), (22.0, 28.0), (25.0, 21.0), (29.5, 34.0), (32.5, 28.0), (41.0, 28.0)];
+            for pair in pulse.windows(2) {
+                icon_line(painter, tile, pair[0].0, pair[0].1, pair[1].0, pair[1].1, 2.6, IC_WHITE);
+            }
+        }
+        AppIcon::Notes => {
+            icon_solid(painter, tile, IC_WHITE);
+            icon_top_band(painter, tile, 15.0, IC_YELLOW);
+            for (i, w) in [34.0, 34.0, 24.0].into_iter().enumerate() {
+                icon_box(painter, tile, 11.0, 23.0 + 9.0 * i as f32, w, 3.2, 1.6, IC_GREY_L);
+            }
+        }
+        AppIcon::Mail => {
+            icon_grad(painter, tile, IC_BLUE_T, IC_BLUE_B);
+            icon_box(painter, tile, 9.0, 17.0, 38.0, 24.0, 4.0, IC_WHITE);
+            icon_line(painter, tile, 11.0, 19.5, 28.0, 32.0, 2.6, IC_BLUE_B);
+            icon_line(painter, tile, 45.0, 19.5, 28.0, 32.0, 2.6, IC_BLUE_B);
+            icon_line(painter, tile, 11.0, 38.5, 22.0, 30.0, 1.8, IC_GREY_L);
+            icon_line(painter, tile, 45.0, 38.5, 34.0, 30.0, 1.8, IC_GREY_L);
+        }
+        AppIcon::Marketplace => {
+            icon_grad(painter, tile, IC_PURPLE_T, IC_INDIGO);
+            icon_arc(painter, tile, 28.0, 23.0, 7.5, 180.0, 360.0, 3.4, IC_WHITE);
+            icon_poly(painter, tile, &[(17.0, 22.0), (39.0, 22.0), (42.0, 47.0), (14.0, 47.0)], IC_WHITE);
+            icon_disc(painter, tile, 20.5, 25.0, 1.8, IC_PURPLE_B);
+            icon_disc(painter, tile, 35.5, 25.0, 1.8, IC_PURPLE_B);
+            icon_heart(painter, tile, 28.0, 35.0, 13.0, IC_PINK);
+        }
+        AppIcon::Browser => {
+            icon_solid(painter, tile, IC_WHITE);
+            icon_ring(painter, tile, 28.0, 28.0, 20.5, 3.2, IC_BLUE_B);
+            for i in 0..12 {
+                let a = i as f32 * std::f32::consts::TAU / 12.0;
+                icon_line(
+                    painter,
+                    tile,
+                    28.0 + 16.0 * a.cos(),
+                    28.0 + 16.0 * a.sin(),
+                    28.0 + 18.5 * a.cos(),
+                    28.0 + 18.5 * a.sin(),
+                    1.6,
+                    IC_BLUE_B,
+                );
+            }
+            icon_poly(painter, tile, &[(28.0, 28.0), (39.0, 17.0), (31.5, 31.5)], IC_RED);
+            icon_poly(painter, tile, &[(28.0, 28.0), (17.0, 39.0), (24.5, 24.5)], IC_GREY_L);
+            icon_disc(painter, tile, 28.0, 28.0, 1.8, IC_GREY_D);
+        }
+        AppIcon::Closet => {
+            icon_grad(painter, tile, IC_PINK, IC_PURPLE_B);
+            icon_arc(painter, tile, 28.0, 16.0, 5.0, 180.0, 400.0, 3.2, IC_WHITE);
+            icon_line(painter, tile, 28.0, 21.0, 28.0, 25.0, 3.2, IC_WHITE);
+            icon_line(painter, tile, 28.0, 25.0, 11.0, 42.0, 3.6, IC_WHITE);
+            icon_line(painter, tile, 28.0, 25.0, 45.0, 42.0, 3.6, IC_WHITE);
+            icon_line(painter, tile, 11.0, 42.0, 45.0, 42.0, 3.6, IC_WHITE);
+            icon_disc(painter, tile, 14.0, 14.0, 1.8, IC_YELLOW_PALE);
+            icon_disc(painter, tile, 44.0, 12.0, 1.4, IC_WHITE);
+        }
+        AppIcon::Inventory => {
+            icon_grad(painter, tile, IC_OFFWHITE, IC_GREY_XL);
+            icon_box(painter, tile, 8.0, 15.0, 18.0, 10.0, 4.0, IC_BLUE_T);
+            icon_box(painter, tile, 8.0, 20.0, 40.0, 25.0, 5.0, IC_BLUE_B);
+            icon_box(painter, tile, 8.0, 27.0, 40.0, 18.0, 5.0, IC_BLUE_T);
+            icon_line(painter, tile, 14.0, 34.0, 34.0, 34.0, 2.6, IC_WHITE);
+            icon_line(painter, tile, 14.0, 39.5, 27.0, 39.5, 2.6, IC_WHITE.gamma_multiply(0.75));
+        }
+        AppIcon::Radar => {
+            icon_grad(painter, tile, IC_NAVY, IC_BLACK);
+            for r in [19.0, 13.0, 7.0] {
+                icon_ring(painter, tile, 28.0, 28.0, r, 1.6, IC_GREEN_D.gamma_multiply(0.8));
+            }
+            icon_line(painter, tile, 28.0, 9.0, 28.0, 47.0, 1.2, IC_GREEN_D.gamma_multiply(0.55));
+            icon_line(painter, tile, 9.0, 28.0, 47.0, 28.0, 1.2, IC_GREEN_D.gamma_multiply(0.55));
+            icon_poly(painter, tile, &[(28.0, 28.0), (44.0, 15.0), (47.0, 28.0)], IC_GREEN_B.gamma_multiply(0.45));
+            icon_disc(painter, tile, 38.0, 19.0, 2.6, IC_GREEN_T);
+            icon_disc(painter, tile, 19.0, 38.0, 2.2, IC_YELLOW);
+            icon_disc(painter, tile, 28.0, 28.0, 2.4, IC_GREEN_T);
+        }
+        AppIcon::Contacts => {
+            icon_grad(painter, tile, IC_GREY_L, IC_GREY);
+            icon_disc(painter, tile, 28.0, 21.0, 9.5, IC_WHITE);
+            let clip = painter.with_clip_rect(tile);
+            icon_ellipse(&clip, tile, 28.0, 48.0, 15.5, 11.5, 0.0, IC_WHITE);
+        }
+        AppIcon::Settings => {
+            icon_grad(painter, tile, IC_GREY_XL, IC_GREY_L);
+            icon_gear(painter, tile, 23.0, 25.0, 14.0, IC_GREY_D, IC_GREY_XL);
+            icon_gear(painter, tile, 39.0, 39.0, 9.5, IC_GREY, IC_GREY_XL);
+        }
+        AppIcon::Wallpaper => {
+            icon_grad(painter, tile, IC_PURPLE_T, IC_PINK);
+            icon_ellipse(painter, tile, 17.0, 45.0, 10.0, 4.5, -0.5, IC_GREEN_D);
+            icon_ellipse(painter, tile, 40.0, 46.0, 10.0, 4.5, 0.5, IC_GREEN_D);
+            for i in 0..6 {
+                let a = i as f32 * std::f32::consts::TAU / 6.0;
+                icon_ellipse(
+                    painter,
+                    tile,
+                    28.0 + 9.0 * a.cos(),
+                    26.0 + 9.0 * a.sin(),
+                    9.5,
+                    5.2,
+                    a,
+                    IC_WHITE.gamma_multiply(0.92),
+                );
+            }
+            icon_disc(painter, tile, 28.0, 26.0, 5.0, IC_YELLOW);
+            icon_disc(painter, tile, 12.0, 12.0, 1.7, IC_WHITE);
+            icon_disc(painter, tile, 45.0, 14.0, 1.3, IC_YELLOW_PALE);
+        }
+        AppIcon::Weather => {
+            icon_grad(painter, tile, IC_BLUE_T, IC_BLUE_B);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                icon_line(
+                    painter,
+                    tile,
+                    20.0 + 11.5 * a.cos(),
+                    20.0 + 11.5 * a.sin(),
+                    20.0 + 14.5 * a.cos(),
+                    20.0 + 14.5 * a.sin(),
+                    2.6,
+                    IC_YELLOW,
+                );
+            }
+            icon_disc(painter, tile, 20.0, 20.0, 9.0, IC_YELLOW);
+            icon_disc(painter, tile, 31.0, 37.0, 10.0, IC_WHITE);
+            icon_disc(painter, tile, 41.0, 40.0, 7.5, IC_WHITE);
+            icon_disc(painter, tile, 22.0, 40.0, 7.0, IC_WHITE);
+            icon_box(painter, tile, 16.0, 38.0, 30.0, 9.0, 4.5, IC_WHITE);
+        }
+        AppIcon::VoiceNotes => {
+            icon_solid(painter, tile, IC_WHITE);
+            for (i, h) in [9.0, 17.0, 27.0, 35.0, 22.0, 31.0, 15.0, 21.0, 11.0].into_iter().enumerate() {
+                icon_box(painter, tile, 10.5 + 4.2 * i as f32, 28.0 - h * 0.5, 3.0, h, 1.5, IC_RED);
+            }
+        }
+        AppIcon::WatchParty => {
+            icon_solid(painter, tile, IC_BLACK);
+            icon_box(painter, tile, 9.0, 14.0, 38.0, 28.0, 7.0, IC_INDIGO);
+            icon_poly(painter, tile, &[(23.5, 21.0), (23.5, 35.0), (36.5, 28.0)], IC_WHITE);
+            icon_line(painter, tile, 20.0, 47.0, 36.0, 47.0, 3.0, IC_GREY);
+            icon_disc(painter, tile, 43.0, 18.0, 1.6, IC_PINK);
+        }
+        AppIcon::Panic => {
+            icon_grad(painter, tile, IC_RED_T, IC_RED_D);
+            icon_poly(painter, tile, &[(28.0, 11.0), (47.0, 44.0), (9.0, 44.0)], IC_WHITE);
+            icon_box(painter, tile, 26.2, 24.0, 3.6, 11.0, 1.8, IC_RED_D);
+            icon_disc(painter, tile, 28.0, 39.5, 2.2, IC_RED_D);
+        }
+    }
+    painter.rect_stroke(tile, icon_radius(tile), egui::Stroke::new(1.0, IC_BORDER), egui::StrokeKind::Inside);
+    if dim {
+        painter.rect_filled(tile, icon_radius(tile), IC_DIM);
+    }
+}
+
+/// One iPhone-style app tile: the hand-drawn icon, its label
+/// under it, and the red badge at its corner. True when tapped.
 fn app_tile(ui: &mut egui::Ui, p: &Palette, cell: egui::Rect, app: &HomeApp) -> bool {
     let resp = ui.interact(
         cell,
@@ -928,21 +1399,17 @@ fn app_tile(ui: &mut egui::Ui, p: &Palette, cell: egui::Rect, app: &HomeApp) -> 
         egui::Sense::click(),
     );
     let tile = egui::Rect::from_center_size(egui::pos2(cell.center().x, cell.top() + 30.0), egui::Vec2::splat(56.0));
-    let fill = if resp.hovered() || resp.is_pointer_button_down_on() {
-        app.color.gamma_multiply(0.75)
-    } else {
-        app.color.gamma_multiply(0.55)
-    };
-    ui.painter().rect_filled(tile, egui::CornerRadius::same(15), fill); // theme-guard: content — iPhone app tile
-    ui.painter().rect_stroke(
-        tile,
-        egui::CornerRadius::same(15), // theme-guard: content — iPhone app tile
-        egui::Stroke::new(1.0, p.ink.gamma_multiply(0.35)),
-        egui::StrokeKind::Inside,
-    );
-    super::thread::paint_icon(ui.painter(), app.icon, tile.shrink(14.0), p.ink);
+    paint_app_icon(ui.painter(), tile, app.icon, resp.is_pointer_button_down_on());
+    let label_at = egui::pos2(cell.center().x, cell.top() + 72.0);
     ui.painter().text(
-        egui::pos2(cell.center().x, cell.top() + 72.0),
+        label_at + egui::vec2(0.0, 1.0),
+        egui::Align2::CENTER_CENTER,
+        aurora_i18n::text(app.label),
+        egui::FontId::proportional(11.5),
+        IC_SHADOW,
+    );
+    ui.painter().text(
+        label_at,
         egui::Align2::CENTER_CENTER,
         aurora_i18n::text(app.label),
         egui::FontId::proportional(11.5),
@@ -1011,26 +1478,26 @@ fn app_screen(
     images: &HashMap<Uuid, egui::TextureHandle>,
 ) {
     let (title, icon) = match app {
-        PhoneApp::Map => (aurora_i18n::tr!("ui-chat-phone-map"), "map-pin"),
-        PhoneApp::Marketplace => (aurora_i18n::tr!("ui-chat-phone-marketplace"), "shopping-cart"),
-        PhoneApp::Browser => (aurora_i18n::tr!("ui-chat-phone-browser"), "globe"),
-        PhoneApp::FaceTime => (aurora_i18n::tr!("ui-chat-phone-facetime"), "video"),
-        PhoneApp::Calendar => (aurora_i18n::tr!("ui-chat-phone-calendar"), "calendar-filled"),
-        PhoneApp::Photos => (aurora_i18n::tr!("ui-chat-phone-photos"), "photo"),
-        PhoneApp::Camera => (aurora_i18n::tr!("ui-chat-phone-camera"), "camera-filled"),
-        PhoneApp::Clock => (aurora_i18n::tr!("ui-chat-phone-clock"), "clock-filled"),
-        PhoneApp::Wallet => (aurora_i18n::tr!("ui-chat-phone-wallet"), "wallet"),
-        PhoneApp::Health => (aurora_i18n::tr!("ui-chat-phone-health"), "heart"),
-        PhoneApp::Notes => (aurora_i18n::tr!("ui-chat-phone-notes"), "notes"),
-        PhoneApp::Settings => (aurora_i18n::tr!("ui-chat-phone-settings"), "settings-filled"),
-        PhoneApp::Mail => (aurora_i18n::tr!("ui-chat-phone-mail"), "mail"),
-        PhoneApp::Closet => (aurora_i18n::tr!("ui-chat-phone-closet"), "shirt"),
-        PhoneApp::Inventory => (aurora_i18n::tr!("ui-chat-phone-inventory"), "backpack"),
-        PhoneApp::Radar => (aurora_i18n::tr!("ui-chat-phone-radar"), "radar"),
-        PhoneApp::Wallpaper => (aurora_i18n::tr!("ui-chat-phone-wallpaper"), "flower-filled"),
-        PhoneApp::Weather => (aurora_i18n::tr!("ui-chat-phone-weather"), "sun-filled"),
-        PhoneApp::WatchParty => (aurora_i18n::tr!("ui-chat-phone-watch-party"), "player-play-filled"),
-        PhoneApp::VoiceNotes => (aurora_i18n::tr!("ui-chat-phone-voice-notes"), "microphone-filled"),
+        PhoneApp::Map => (aurora_i18n::tr!("ui-chat-phone-map"), AppIcon::Maps),
+        PhoneApp::Marketplace => (aurora_i18n::tr!("ui-chat-phone-marketplace"), AppIcon::Marketplace),
+        PhoneApp::Browser => (aurora_i18n::tr!("ui-chat-phone-browser"), AppIcon::Browser),
+        PhoneApp::FaceTime => (aurora_i18n::tr!("ui-chat-phone-facetime"), AppIcon::FaceTime),
+        PhoneApp::Calendar => (aurora_i18n::tr!("ui-chat-phone-calendar"), AppIcon::Calendar),
+        PhoneApp::Photos => (aurora_i18n::tr!("ui-chat-phone-photos"), AppIcon::Photos),
+        PhoneApp::Camera => (aurora_i18n::tr!("ui-chat-phone-camera"), AppIcon::Camera),
+        PhoneApp::Clock => (aurora_i18n::tr!("ui-chat-phone-clock"), AppIcon::Clock),
+        PhoneApp::Wallet => (aurora_i18n::tr!("ui-chat-phone-wallet"), AppIcon::Wallet),
+        PhoneApp::Health => (aurora_i18n::tr!("ui-chat-phone-health"), AppIcon::Health),
+        PhoneApp::Notes => (aurora_i18n::tr!("ui-chat-phone-notes"), AppIcon::Notes),
+        PhoneApp::Settings => (aurora_i18n::tr!("ui-chat-phone-settings"), AppIcon::Settings),
+        PhoneApp::Mail => (aurora_i18n::tr!("ui-chat-phone-mail"), AppIcon::Mail),
+        PhoneApp::Closet => (aurora_i18n::tr!("ui-chat-phone-closet"), AppIcon::Closet),
+        PhoneApp::Inventory => (aurora_i18n::tr!("ui-chat-phone-inventory"), AppIcon::Inventory),
+        PhoneApp::Radar => (aurora_i18n::tr!("ui-chat-phone-radar"), AppIcon::Radar),
+        PhoneApp::Wallpaper => (aurora_i18n::tr!("ui-chat-phone-wallpaper"), AppIcon::Wallpaper),
+        PhoneApp::Weather => (aurora_i18n::tr!("ui-chat-phone-weather"), AppIcon::Weather),
+        PhoneApp::WatchParty => (aurora_i18n::tr!("ui-chat-phone-watch-party"), AppIcon::WatchParty),
+        PhoneApp::VoiceNotes => (aurora_i18n::tr!("ui-chat-phone-voice-notes"), AppIcon::VoiceNotes),
     };
     if ui.button(format!("< {}", aurora_i18n::tr!("ui-chat-phone-home"))).clicked() {
         st.phone_app = None;
@@ -1040,9 +1507,7 @@ fn app_screen(
     ui.add_space(8.0);
     ui.horizontal(|ui| {
         let (tile, _) = ui.allocate_exact_size(egui::Vec2::splat(44.0), egui::Sense::hover());
-        ui.painter()
-            .rect_filled(tile, egui::CornerRadius::same(12), p.violet.gamma_multiply(0.4)); // theme-guard: content — iPhone app tile
-        super::thread::paint_icon(ui.painter(), icon, tile.shrink(10.0), p.ink);
+        paint_app_icon(ui.painter(), tile, icon, false);
         ui.label(egui::RichText::new(title).size(24.0).strong().color(p.ink));
     });
     ui.add_space(10.0);
@@ -1904,7 +2369,7 @@ fn calls(
                 let status = presence::of(world, &conversation);
                 let pic = Some((pics.get(&conversation), name.as_str(), status));
                 let sub = aurora_i18n::tr!("ui-call-calls-you", name = name.as_str());
-                if entry(ui, p, pic, &name, &sub, 1, None).0 {
+                if entry(ui, p, pic, &name, &sub, 1).0 {
                     open_thread(st, actions, conversation);
                 }
                 ui.horizontal(|ui| {
@@ -1936,7 +2401,7 @@ fn calls(
                 st.wanted_pics.insert(conversation);
                 let status = presence::of(world, &conversation);
                 let pic = Some((pics.get(&conversation), name.as_str(), status));
-                if entry(ui, p, pic, &name, &sub, 0, None).0 {
+                if entry(ui, p, pic, &name, &sub, 0).0 {
                     open_thread(st, actions, conversation);
                 }
                 if ui.button(aurora_i18n::tr!("ui-call-hang-up")).clicked() {
@@ -2128,33 +2593,8 @@ fn list(
     // bubbles, always there (even with no open conversation),
     // unread badge on the bubble, tap opens the conversation,
     // long-press or right-click pins/unpins. Kept in the
-    // settings, so they survive relaunch.
-    // .32: Nearby pinned separate at the very top of Messages,
-    // always visible (search or not), never buried in the scroll
-    {
-        let unread = world.chat_badge;
-        let (card, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 58.0), egui::Sense::click());
-        ui.painter().rect_filled(card, egui::CornerRadius::same(16), p.violet.gamma_multiply(0.28)); // theme-guard: content — pinned Nearby card
-        ui.painter().rect_stroke(card, egui::CornerRadius::same(16), egui::Stroke::new(1.0, p.violet_light.gamma_multiply(0.6)), egui::StrokeKind::Inside); // theme-guard: content — pinned Nearby card
-        let disc = egui::Rect::from_min_size(egui::pos2(card.left() + 10.0, card.center().y - 20.0), egui::Vec2::splat(40.0));
-        ui.painter().circle_filled(disc.center(), 20.0, p.violet.gamma_multiply(0.45));
-        super::thread::paint_icon(ui.painter(), "users", disc.shrink(10.0), p.ink);
-        ui.painter().text(egui::pos2(disc.right() + 12.0, card.center().y - 10.0), egui::Align2::LEFT_CENTER,
-            aurora_i18n::tr!("common-nearby-chat"), egui::FontId::proportional(16.0), p.ink);
-        ui.painter().text(egui::pos2(disc.right() + 12.0, card.center().y + 12.0), egui::Align2::LEFT_CENTER,
-            aurora_i18n::tr!("ui-chat-phone-nearby-pinned"), egui::FontId::proportional(12.0), p.muted);
-        if unread > 0 {
-            let at = egui::pos2(card.right() - 22.0, card.center().y);
-            ui.painter().circle_filled(at, 11.0, p.danger);
-            ui.painter().text(at, egui::Align2::CENTER_CENTER, unread.min(99).to_string(), egui::FontId::proportional(11.0), p.on_accent);
-        }
-        if resp.clicked() {
-            st.phone_tab = PhoneTab::Nearby;
-            st.phone_list = false;
-            st.select_tab(None);
-        }
-        ui.add_space(8.0);
-    }
+    // settings, so they survive relaunch. Nearby is not here:
+    // it lives only in its own tab (.33).
     let pinned: Vec<Uuid> = st.pinned.iter().copied().take(9).collect();
     if !pinned.is_empty() && st.phone_search.trim().is_empty() {
         egui::ScrollArea::horizontal()
@@ -2219,34 +2659,23 @@ fn list(
         .max_height(height)
         .animated(false)
         .show(ui, |ui| {
-            for row in list_rows {
-                match row {
-                    Row::Nearby => {
-                        let unread = world.chat_badge;
-                        if entry(ui, p, None, aurora_i18n::tr!("common-nearby-chat"), "", unread, Some("users")).0 {
-                            st.phone_list = false;
-                            st.select_tab(None);
-                        }
-                    }
-                    Row::Conversation(id, unread) => {
-                        let name = sidebar::tab_title(world, &id);
-                        let kind = sidebar::kind(world, &id);
-                        if kind == sidebar::Kind::Private {
-                            st.wanted_pics.insert(id);
-                        }
-                        let status = presence::of(world, &id);
-                        let (preview, _) = sidebar::sub_line(p, world, id, kind, status);
-                        let shown_unread = if st.selected == Some(id) { 0 } else { unread };
-                        let pic = (kind == sidebar::Kind::Private).then(|| (pics.get(&id), name.as_str(), status));
-                        let (tapped, resp) = entry(ui, p, pic, &name, &preview, shown_unread, None);
-                        // right-click / long-press: pin or unpin
-                        super::conv_menu::attach(&resp, p, world, actions, Some(id), st.ringtones.get(&id).copied());
-                        long_press_pin(ui, st, &resp, id, actions);
-                        if tapped {
-                            st.phone_list = false;
-                            st.select_tab(Some(id));
-                        }
-                    }
+            for Row::Conversation(id, unread) in list_rows {
+                let name = sidebar::tab_title(world, &id);
+                let kind = sidebar::kind(world, &id);
+                if kind == sidebar::Kind::Private {
+                    st.wanted_pics.insert(id);
+                }
+                let status = presence::of(world, &id);
+                let (preview, _) = sidebar::sub_line(p, world, id, kind, status);
+                let shown_unread = if st.selected == Some(id) { 0 } else { unread };
+                let pic = (kind == sidebar::Kind::Private).then(|| (pics.get(&id), name.as_str(), status));
+                let (tapped, resp) = entry(ui, p, pic, &name, &preview, shown_unread);
+                // right-click / long-press: pin or unpin
+                super::conv_menu::attach(&resp, p, world, actions, Some(id), st.ringtones.get(&id).copied());
+                long_press_pin(ui, st, &resp, id, actions);
+                if tapped {
+                    st.phone_list = false;
+                    st.select_tab(Some(id));
                 }
             }
         });
@@ -2261,7 +2690,6 @@ fn entry(
     name: &str,
     preview: &str,
     unread: usize,
-    glyph: Option<&str>,
 ) -> (bool, egui::Response) {
     let width = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, ROW_H), egui::Sense::click());
@@ -2269,16 +2697,12 @@ fn entry(
         ui.painter().rect_filled(rect, egui::CornerRadius::same(14), p.field); // theme-guard: content — iPhone row shape
     }
     let disc = egui::Rect::from_min_size(egui::pos2(rect.left() + 8.0, rect.center().y - 24.0), egui::Vec2::splat(48.0));
-    match (pic, glyph) {
-        (Some((tex, who, status)), _) => {
+    match pic {
+        Some((tex, who, status)) => {
             super::super::widgets::avatar_disc(ui, p, disc, tex, who, false);
             presence::paint_dot(ui.painter(), p, disc, status, p.panel);
         }
-        (None, Some(icon)) => {
-            ui.painter().circle_filled(disc.center(), 24.0, p.violet.gamma_multiply(0.30));
-            super::thread::paint_icon(ui.painter(), icon, disc.shrink(13.0), p.violet_light);
-        }
-        (None, None) => {
+        None => {
             super::super::widgets::avatar_disc(ui, p, disc, None, name, false);
         }
     }

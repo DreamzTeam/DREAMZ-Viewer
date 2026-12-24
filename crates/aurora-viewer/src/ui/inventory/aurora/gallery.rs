@@ -245,7 +245,10 @@ pub(super) fn gallery(
             let top = ui.cursor().min.y;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                ui.label(egui::RichText::new(aurora_i18n::tr!("dreamz-body-filter")).color(p.muted));
+                // DREAMZ crown accent on the Closet's body row.
+                let (crown, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                widgets::paint_glyph(ui.painter(), "crown-filled", crown.center(), 15.0, p.violet_light);
+                ui.label(egui::RichText::new(aurora_i18n::tr!("dreamz-body-filter")).color(p.violet_pale));
                 if ui
                     .selectable_label(st.closet_body.is_none(), aurora_i18n::tr!("dreamz-all-sizes"))
                     .clicked()
@@ -739,7 +742,15 @@ fn tile(
     let radius = ui.visuals().window_corner_radius;
     let fill = |ui: &egui::Ui| {
         if selected {
+            // DREAMZ look: electric-blue wash with a bright rounded
+            // outline, so the picked tile reads at a glance.
             ui.painter().rect_filled(rect, radius, p.violet.gamma_multiply(0.28));
+            ui.painter().rect_stroke(
+                rect.shrink(0.75),
+                radius,
+                egui::Stroke::new(1.5, p.violet_light),
+                egui::StrokeKind::Inside,
+            );
         } else if ui.rect_contains_pointer(rect) && ui.ctx().dragged_id().is_none() {
             ui.painter().rect_filled(rect, radius, p.raised);
         }
@@ -1097,7 +1108,15 @@ fn small_tile(
     };
     let fill = |ui: &egui::Ui| {
         if selected {
+            // DREAMZ look: electric-blue wash with a bright rounded
+            // outline, so the picked tile reads at a glance.
             ui.painter().rect_filled(rect, radius, p.violet.gamma_multiply(0.28));
+            ui.painter().rect_stroke(
+                rect.shrink(0.75),
+                radius,
+                egui::Stroke::new(1.5, p.violet_light),
+                egui::StrokeKind::Inside,
+            );
         } else if ui.rect_contains_pointer(rect) && ui.ctx().dragged_id().is_none() {
             ui.painter().rect_filled(rect, radius, p.raised);
         }
@@ -1235,10 +1254,19 @@ fn small_tile(
         (_, Some(_)) => {
             let mut open = false;
             let r = folder_response(ui, p, inv, id, r, None, &mut open, st, prefs, facts, actions);
-            if r.double_clicked() || open {
+            // DREAMZ: one plain click goes into the folder here too
+            // (Compact/Tiles/Card), as on the picture tiles and rows;
+            // Ctrl/Shift/Alt-click still only selects for multi-select
+            // and dragging, right-click still menus.
+            let plain_click = r.clicked()
+                && !crate::ui::inventory::drag::dragged_this_press(ui.ctx())
+                && !ui.input(|i| i.modifiers.ctrl || i.modifiers.shift || i.modifiers.alt || i.modifiers.command);
+            if plain_click || r.double_clicked() || open {
                 st.browse = id;
                 st.selection.clear();
                 st.selected = None;
+            } else if r.middle_clicked() {
+                super::tabs::open(st, prefs, id, false);
             }
         }
         _ => {}

@@ -357,6 +357,34 @@ pub(super) fn new_menu(
             }
         },
     );
+    menu::separator(ui, p);
+    // DREAMZ: Upload lives in the inventory's "+" menu too, as in
+    // Firestorm -- it used to be only under Build > Import, so from
+    // the inventory there was no upload button to click at all.
+    // Always enabled (never a silent grey): the import flow itself
+    // says the exact reason when something blocks an upload, and
+    // shows the fee/weight before anything is sent.
+    menu::submenu(ui, p, "file-upload-filled", aurora_i18n::tr!("import-upload"), true, |ui| {
+        for (choice, icon, name) in [
+            (crate::imports::Choice::Texture, "photo-filled", aurora_i18n::tr!("dreamz-upload-image")),
+            (crate::imports::Choice::Sound, "file-music-filled", aurora_i18n::tr!("dreamz-upload-sound")),
+            (crate::imports::Choice::Animation, "run", aurora_i18n::tr!("dreamz-upload-animation")),
+            (crate::imports::Choice::Mesh, "box", aurora_i18n::tr!("dreamz-upload-model")),
+            (
+                crate::imports::Choice::Material,
+                "droplet-filled",
+                aurora_i18n::tr!("dreamz-upload-material"),
+            ),
+        ] {
+            entry(ui, p, icon, name, true, InvAction::Upload(choice), actions);
+        }
+    });
+    // A second inventory window, in words (the toolbar's briefcase
+    // icon alone was easy to miss). Main window only: a window made
+    // from inside another window would nest where nothing draws it.
+    if st.is_main() && menu::item_if(ui, p, "briefcase-2-filled", aurora_i18n::tr!("dreamz-new-inventory-window"), true) {
+        st.open_additional_window(ui.ctx());
+    }
     entry(
         ui,
         p,

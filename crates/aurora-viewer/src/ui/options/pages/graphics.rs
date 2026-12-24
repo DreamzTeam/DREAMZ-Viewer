@@ -1495,6 +1495,41 @@ fn reflections_and_water(cx: &mut Cx) {
             );
         });
     });
+    dreamz_living(cx);
+}
+
+/// DREAMZ Living World (.33): trees/plants sway, worn jewelry shines
+/// automatically; moving realistic water is the DREAMZ water group
+/// above (turned on by the .33 settings migration). Viewer-only.
+fn dreamz_living(cx: &mut Cx) {
+    use aurora_i18n::tr;
+    cx.group(tr!("ui-options-dreamz-living"), |cx| {
+        cx.keywords("living world trees sway wind plants jewelry shine sparkle diamonds water moving")
+            .toggle(
+                tr!("ui-options-dreamz-living-on"),
+                tr!("ui-options-dreamz-living-on-help"),
+                &field!(dreamz_living.on),
+            );
+        let off = !cx.s.dreamz_living.on;
+        cx.subs(off, |cx| {
+            cx.slider_step(
+                tr!("ui-options-dreamz-living-trees"),
+                tr!("ui-options-dreamz-living-trees-help"),
+                &field!(dreamz_living.trees),
+                0.0..=2.0,
+                0.05,
+                "",
+            );
+            cx.slider_step(
+                tr!("ui-options-dreamz-living-jewelry"),
+                tr!("ui-options-dreamz-living-jewelry-help"),
+                &field!(dreamz_living.jewelry_shine),
+                0.0..=2.0,
+                0.05,
+                "",
+            );
+        });
+    });
 }
 
 fn image(cx: &mut Cx) {
@@ -2000,7 +2035,7 @@ fn world_look(cx: &mut Cx) {
 fn dreamz_filter(cx: &mut Cx) {
     use aurora_i18n::tr;
     cx.group(tr!("ui-options-dreamz-filter"), |cx| {
-        cx.keywords("real life filter cinematic vivid glow colour grading saturation contrast vignette")
+        cx.keywords("real life filter cinematic vivid glow aelo dragon black dragon crisp realistic colour grading saturation contrast vignette")
             .toggle(
                 tr!("ui-options-dreamz-filter-on"),
                 tr!("ui-options-dreamz-filter-on-help"),
@@ -2017,6 +2052,7 @@ fn dreamz_filter(cx: &mut Cx) {
                     (1, tr!("ui-options-dreamz-filter-cinematic")),
                     (2, tr!("ui-options-dreamz-filter-vivid")),
                     (3, tr!("ui-options-dreamz-filter-soft-glow")),
+                    (4, tr!("ui-options-dreamz-filter-aelo-dragon")),
                 ],
             ) {
                 let preset = cx.s.dreamz_filter.preset;

@@ -265,6 +265,11 @@ fn upload_blocked_reason(imports: &Imports, connected: bool, busy: bool, world: 
     {
         return aurora_i18n::tr!("import-blocked-no-file").into();
     }
+    if imports.pending_files.is_some() {
+        // the file chooser is still open/reading: say so instead of
+        // falling through to a wrong balance message
+        return aurora_i18n::tr!("dreamz-upload-choosing").into();
+    }
     if !imports.folder_plan_valid(world) {
         return aurora_i18n::tr!("import-blocked-folder").into();
     }

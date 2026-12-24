@@ -33,6 +33,25 @@ pub fn kind_of(point_name: &str) -> Option<Kind> {
     }
 }
 
+/// Whether an attachment point is a jewelry point for the Living World
+/// auto-shine (.33, `Scene::rebuild_faces`): the sway jewelry points
+/// (chest, neck, ears — the alt ears too — and nose) plus where rings,
+/// bracelets and belly jewelry sit (ring fingers, forearms, the hands
+/// at the wrists, stomach). The point is all the viewer knows, so
+/// whatever else is worn on one of these shines too, and jewelry worn
+/// on any other point (a rigged necklace on Avatar Center, say) does
+/// not. HUD points are none of these names and are refused by the
+/// caller besides.
+pub fn is_jewelry_shine_point(point_name: &str) -> bool {
+    if kind_of(point_name) == Some(Kind::Jewelry) {
+        return true;
+    }
+    let n = point_name.to_ascii_lowercase();
+    ["ring finger", "forearm", "stomach", "belly", "hand", "wrist"]
+        .iter()
+        .any(|part| n.contains(part))
+}
+
 /// Settings from the Physics panel, given every frame by the app.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Config {
@@ -140,6 +159,40 @@ mod tests {
         assert_eq!(cfg.amount("Left Foot", Some(1)), Some((Kind::Hair, 0.6)));
         let off = Config { on: false, ..cfg };
         assert_eq!(off.amount("Skull", None), None);
+    }
+
+    #[test]
+    fn jewelry_shine_points_cover_the_jewelry_places() {
+        for name in [
+            "Chest",
+            "Neck",
+            "Left Ear",
+            "Alt Right Ear",
+            "Nose",
+            "Left Ring Finger",
+            "Right Ring Finger",
+            "R Forearm",
+            "L Forearm",
+            "Left Hand",
+            "Right Hand",
+            "Stomach",
+        ] {
+            assert!(is_jewelry_shine_point(name), "{name} shines");
+        }
+        for name in [
+            "Skull",
+            "Left Shoulder",
+            "Left Foot",
+            "Spine",
+            "Pelvis",
+            "Mouth",
+            "Left Pec",
+            "Avatar Center",
+            "Center",
+            "Top Right",
+        ] {
+            assert!(!is_jewelry_shine_point(name), "{name} does not shine");
+        }
     }
 
     #[test]

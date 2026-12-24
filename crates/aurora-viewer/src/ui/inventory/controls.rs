@@ -354,8 +354,12 @@ pub fn search_input(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi, hint: 
     }
     super::clipboard::demo_search(&field, st);
     // DREAMZ: Esc in the search field clears it (same as the x), so a
-    // search is one key to undo instead of select-all-delete.
-    let esc = field.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    // search is one key to undo instead of select-all-delete. egui's
+    // field gives the keyboard up on Esc the same frame, so
+    // `has_focus` alone missed it and Esc only unfocused; count the
+    // frame it lost focus too (as the folder filter bar does).
+    let esc = (field.has_focus() || field.lost_focus())
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     if cleared || esc {
         st.clear_search_field();
     }

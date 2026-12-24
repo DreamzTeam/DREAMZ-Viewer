@@ -644,6 +644,7 @@ pub(super) fn show(
                 response.rect.center().y,
             );
             let mut open = row.open;
+            let mut caret_clicked = false;
             if row.branches {
                 let caret = ui.interact(
                     Rect::from_center_size(caret_center, Vec2::splat(CARET + 6.0)),
@@ -658,12 +659,20 @@ pub(super) fn show(
                     if caret.hovered() { p.ink } else { p.muted_dim },
                 );
                 if caret.clicked() {
+                    caret_clicked = true;
                     open = !open;
                 }
             }
             if response.clicked() {
                 inv.open_folder(row.id);
                 browse(st, prefs, row.id);
+                // DREAMZ one-click: going into a folder also opens its
+                // branch, so its subfolders show without hunting the
+                // caret or double-clicking. The caret (or a double
+                // click) still folds it back up.
+                if row.branches && !caret_clicked {
+                    open = true;
+                }
             }
             if response.double_clicked() && row.branches {
                 open = !open;

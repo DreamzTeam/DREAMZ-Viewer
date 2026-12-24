@@ -369,6 +369,10 @@ pub enum InvAction {
     },
     /// The window's dual-panel button: two panes side by side, or one.
     DualPanel,
+    /// Upload a file of this kind (the "+" menu's Upload entries,
+    /// Firestorm's): the app opens the same import flow as Build ›
+    /// Import, file chooser first, fee/weight shown there.
+    Upload(crate::imports::Choice),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1302,7 +1306,9 @@ impl InventoryUi {
     pub fn toggle_additional_window(&mut self, ctx: &egui::Context) {
         let id = floater_id(ADDITIONAL_WINDOW);
         // Still kept by a document or a dialog it opened: the same window.
-        if let Some(w) = self.windows.iter_mut().find(|w| w.additional) {
+        // The button toggles this first additional window only; windows
+        // opened after it (`open_additional_window`) close by their own X.
+        if let Some(w) = self.windows.iter_mut().find(|w| w.additional && w.id == ADDITIONAL_WINDOW) {
             super::widgets::toggle_floater(ctx, &id, &mut w.open);
             return;
         }
@@ -1317,15 +1323,35 @@ impl InventoryUi {
         });
     }
 
-    /// Me › New Inventory Window (Inventory.NewWindow): the additional
-    /// window opens, or comes to the front when it is already open (Aurora
-    /// keeps one, where the Legacy Viewer adds another).
+    /// Me › New Inventory Window (Inventory.NewWindow, Ctrl+Shift+I):
+    /// DREAMZ/Firestorm-simple -- every press opens a NEW independent
+    /// inventory window on the whole inventory (its own folders, search
+    /// and selection), cascaded so it does not hide the one before it.
+    /// The first is the toolbar button's toggle window; later ones are
+    /// their own windows, closed by their X. The architecture already
+    /// lists windows (`windows`), so no singleton limit applies.
     pub fn open_additional_window(&mut self, ctx: &egui::Context) {
-        if self.additional_open() {
-            super::widgets::expand_floater(ctx, &floater_id(ADDITIONAL_WINDOW));
-        } else {
+        if !self.additional_open() {
             self.toggle_additional_window(ctx);
+            return;
         }
+        let screen = ctx.content_rect();
+        let step = 36.0 * self.windows.iter().filter(|w| w.additional && w.open).count() as f32;
+        let base = additional_window_pos(ctx, screen);
+        let at = egui::pos2(
+            (base.x + step).min((screen.right() - DEFAULT_SIZE.x - 8.0).max(screen.left() + 8.0)),
+            (base.y + step).min((screen.bottom() - DEFAULT_SIZE.y - 8.0).max(screen.top() + 8.0)),
+        );
+        self.windows.push(InventoryWindow {
+            id: Uuid::new_v4(),
+            root: Uuid::nil(),
+            additional: true,
+            state: Box::new(InventoryUi {
+                spawn_at: Some(at),
+                ..InventoryUi::default()
+            }),
+            open: true,
+        });
     }
 
     /// RLVa's @showinv closes, with the main window, every "inventory"
@@ -2714,7 +2740,7 @@ fn additional_button(ui: &mut egui::Ui, p: &Palette, st: &mut InventoryUi) {
             ui,
             p,
             ADDITIONAL_ICON,
-            aurora_i18n::tr!("inventory-additional-window"),
+            aurora_i18n::tr!("dreamz-new-inventory-window-tip"),
             st.additional_open(),
         )
     });
@@ -4073,7 +4099,8 @@ pub fn show(
             super::widgets::Floater::new(
                 &window_id,
                 aurora_i18n::tr!("common-inventory"),
-                additional_window_pos(ctx, screen),
+                // a later new window cascades from the first one's place
+                w.state.spawn_at.unwrap_or_else(|| additional_window_pos(ctx, screen)),
                 DEFAULT_SIZE,
             )
         } else if w.state.torn_off {
@@ -6115,6 +6142,25 @@ mod tests {
             frame(&mut st, true, Vec::new());
             assert!(!st.additional_open(), "classic={classic}: @showinv closes it");
         }
+    }
+
+    /// DREAMZ: New Inventory Window (Ctrl+Shift+I) opens another
+    /// independent window every press, not just the one toggle window.
+    #[test]
+    fn new_inventory_window_opens_another_window_every_press() {
+        let ctx = egui::Context::default();
+        let mut st = InventoryUi::default();
+        st.open_additional_window(&ctx);
+        st.open_additional_window(&ctx);
+        st.open_additional_window(&ctx);
+        let open: Vec<_> = st.windows.iter().filter(|w| w.additional && w.open).collect();
+        assert_eq!(open.len(), 3, "three presses, three windows");
+        let ids: HashSet<_> = open.iter().map(|w| w.id).collect();
+        assert_eq!(ids.len(), 3, "each window is its own");
+        assert!(open.iter().all(|w| w.root.is_nil()), "each on the whole inventory");
+        // the toolbar toggle still closes only its own first window
+        st.toggle_additional_window(&ctx);
+        assert_eq!(st.windows.iter().filter(|w| w.additional && w.open).count(), 2);
     }
 
     #[test]
