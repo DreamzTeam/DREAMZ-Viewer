@@ -972,20 +972,35 @@ pub struct DreamzLiving {
     pub trees: f32,
     /// Jewelry shine amount, 0..2 (1 = nice shine, 2 = icy sparkle).
     pub jewelry_shine: f32,
+    /// Skin gloss / moistness amount, 0..2 (.34). Subtle by default:
+    /// .33 shone the chest at jewelry strength and Kela liked the
+    /// gloss but not how wet it looked, so the default is well under
+    /// that and the slider goes up for more. Bake-slot skin faces
+    /// only (head/upper/lower/arm/leg), never clothing textures.
+    #[serde(default = "default_skin_gloss")]
+    pub skin_gloss: f32,
 }
+fn default_skin_gloss() -> f32 { 0.35 }
 impl Default for DreamzLiving {
-    fn default() -> Self { Self { on: true, trees: 1.0, jewelry_shine: 1.0 } }
+    fn default() -> Self { Self { on: true, trees: 1.0, jewelry_shine: 1.0, skin_gloss: default_skin_gloss() } }
 }
 impl DreamzLiving {
     pub fn sanitize(&mut self) {
         let fix = |v: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { 1.0 };
         self.trees = fix(self.trees);
         self.jewelry_shine = fix(self.jewelry_shine);
+        self.skin_gloss = if self.skin_gloss.is_finite() {
+            self.skin_gloss.clamp(0.0, 2.0)
+        } else {
+            default_skin_gloss()
+        };
     }
     /// Sway the renderer gets (0 while off).
     pub fn tree_sway(&self) -> f32 { if self.on { self.trees } else { 0.0 } }
     /// Shine the scene gets (0 while off).
     pub fn shine(&self) -> f32 { if self.on { self.jewelry_shine } else { 0.0 } }
+    /// Skin gloss the scene gets (0 while off).
+    pub fn skin(&self) -> f32 { if self.on { self.skin_gloss } else { 0.0 } }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]

@@ -593,6 +593,9 @@ pub struct ObjGpu {
     /// so the shine neither lingers on a detached piece nor misses a
     /// piece moved onto a jewelry point.
     pub dreamz_jewelry_shine: bool,
+    /// Skin-gloss amount its faces were built with (.34, quantized):
+    /// a slider change rebuilds worn faces so the gloss follows.
+    pub dreamz_skin_gloss_built: f32,
     /// Out of the rain's shelter map (`Scene::moves_for_shelter`): physical
     /// (FLAGS_USE_PHYSICS), moving, or moved a while ago.
     pub physical: bool,
@@ -1487,6 +1490,9 @@ pub struct Scene {
     /// The shine the faces now built were built with (quantized, as
     /// `dreamz_shine_amount`): a change from it is what marks them.
     dreamz_jewelry_shine_built: f32,
+    /// DREAMZ skin gloss amount (.34), given every frame by the app.
+    pub dreamz_skin_gloss: f32,
+    dreamz_skin_gloss_built: f32,
     physics_rig: Option<Arc<body_physics::PhysicsRig>>,
     physics: FastMap<Uuid, body_physics::BodyPhysics>,
     last_palette_gc: Instant,
@@ -1991,6 +1997,35 @@ fn dreamz_jewelry_shine_face(rec: &mut DrawRecord, amount: f32) {
     }
 }
 
+/// DREAMZ skin gloss (.34): moist, realistic skin on bake-slot skin
+/// faces only (head/upper/lower/leftarm/leftleg -- the caller checks
+/// the slot), never on a clothing texture. Same boost shape as the
+/// jewelry shine but softer at every amount, and the default amount
+/// (0.35) is well under .33's chest shine: subtle sheen, slider up
+/// for more. Boost only, no glow, viewer-only.
+fn dreamz_skin_gloss_face(rec: &mut DrawRecord, amount: f32) {
+    let a = dreamz_shine_amount(amount);
+    if a <= 0.0 {
+        return;
+    }
+    rec.params[2] = (rec.params[2] * (1.0 - 0.25 * a)).clamp(0.0, 1.0);
+    if rec.flags[0] & flags::PBR != 0 {
+        // skin is not metal: roughness only, metallic untouched
+        return;
+    }
+    rec.flags[0] |= flags::LEGACY_MAT;
+    rec.legacy[2] = rec.legacy[2].max((0.45 * a).min(0.80));
+    rec.legacy[3] = rec.legacy[3].max((0.20 * a).min(0.45));
+    for c in &mut rec.spec_color[..3] {
+        *c = c.max((*c * (1.0 + 0.30 * a) + 0.06 * a).clamp(0.0, 1.0));
+    }
+}
+
+/// Whether a bake slot is skin (not eyes/hair/skirt/aux).
+fn dreamz_skin_bake_slot(name: &str) -> bool {
+    matches!(name, "head" | "upper" | "lower" | "leftarm" | "leftleg")
+}
+
 #[cfg(test)]
 mod dreamz_shine_tests {
     use super::*;
@@ -2054,6 +2089,24 @@ mod dreamz_shine_tests {
         assert_eq!(rec.legacy[2], 0.75, "gloss above the floor stays");
         assert_eq!(rec.legacy[3], 0.5, "environment above the floor stays");
         assert!(rec.spec_color[0] > rec.spec_color[1] && rec.spec_color[1] > rec.spec_color[2], "the gold tint keeps its order");
+    }
+
+    #[test]
+    fn skin_gloss_is_subtle_at_default_and_slots_are_skin_only() {
+        for name in ["head", "upper", "lower", "leftarm", "leftleg"] {
+            assert!(dreamz_skin_bake_slot(name), "{name}");
+        }
+        for name in ["eyes", "hair", "skirt", "aux1", "aux2", "aux3"] {
+            assert!(!dreamz_skin_bake_slot(name), "{name}");
+        }
+        let mut rec = DrawRecord::default();
+        dreamz_skin_gloss_face(&mut rec, 0.35);
+        assert!(rec.legacy[2] < 0.20, "default gloss subtle: {}", rec.legacy[2]);
+        assert!(rec.legacy[3] < 0.10, "default env subtle: {}", rec.legacy[3]);
+        let mut wet = DrawRecord::default();
+        dreamz_skin_gloss_face(&mut wet, 2.0);
+        assert!(wet.legacy[2] > rec.legacy[2], "slider up = more gloss");
+        assert_eq!(wet.emissive[3], 0.0, "no glow");
     }
 
     #[test]
@@ -2667,6 +2720,8 @@ impl Scene {
             dreamz_sway_state: dreamz_sway::Sway::default(),
             dreamz_jewelry_shine: 0.0,
             dreamz_jewelry_shine_built: 0.0,
+            dreamz_skin_gloss: 0.0,
+            dreamz_skin_gloss_built: 0.0,
             physics_rig,
             physics: Default::default(),
             last_palette_gc: Instant::now(),
@@ -4103,6 +4158,11 @@ impl Scene {
             self.dreamz_jewelry_shine_built = shine;
             self.mark_jewelry_shine_dirty(world);
         }
+        let skin = dreamz_shine_amount(self.dreamz_skin_gloss);
+        if skin != self.dreamz_skin_gloss_built {
+            self.dreamz_skin_gloss_built = skin;
+            self.mark_worn_dirty(world);
+        }
         self.rebuild_reslotted(world);
         use crate::frame_profile::Part;
         let t0 = Instant::now();
@@ -5194,7 +5254,11 @@ impl Scene {
             && dreamz_shine_amount(self.dreamz_jewelry_shine) > 0.0
             && Self::worn_jewelry_shine(world, idx);
         let why = still_check::RebuildWhy {
-            material: o.material_dirty || jewelry != self.gpu[idx].dreamz_jewelry_shine,
+            material: o.material_dirty
+                || jewelry != self.gpu[idx].dreamz_jewelry_shine
+                || (wearer.is_some()
+                    && dreamz_shine_amount(self.dreamz_skin_gloss)
+                        != self.gpu[idx].dreamz_skin_gloss_built),
             skeleton: self.gpu[idx].skeleton_owner != skeleton_owner.map(|p| p.0),
             rigged: self.gpu[idx].rigged != rigged,
             shape: o.shape_dirty,
@@ -5373,6 +5437,8 @@ impl Scene {
         let jewelry_shine = dreamz_shine_amount(self.dreamz_jewelry_shine);
         let jewelry = wearer.is_some() && jewelry_shine > 0.0 && Self::worn_jewelry_shine(world, idx);
         g.dreamz_jewelry_shine = jewelry;
+        let skin_gloss = dreamz_shine_amount(self.dreamz_skin_gloss);
+        g.dreamz_skin_gloss_built = skin_gloss;
         let rigged_owner = match g.geom {
             Some(GeomKey::Mesh { id, .. }) => match self.meshes.skin(&id) {
                 Some(skin) if !skin.joint_names.is_empty() && skin.joint_names.len() == skin.inverse_bind.len() => {
@@ -5582,6 +5648,8 @@ impl Scene {
             // texture (with bake-on-mesh redirection); without a bake wearer
             // the placeholder stays, an ordinary texture asset
             let skin_face = avatar::bake_slot_for(&base_tex).is_some();
+            let gloss_face = avatar::bake_slot_for(&base_tex)
+                .is_some_and(|(_, name)| dreamz_skin_bake_slot(name));
             let (texture, mut source) = self.face_texture(renderer, world, base_tex, bake_wearer);
             base_tex = texture;
             // media replaces the diffuse texture (LLViewerMediaTexture::switchTexture)
@@ -5675,6 +5743,9 @@ impl Scene {
             // transparent texture stays hidden instead of glaring
             if jewelry {
                 dreamz_jewelry_shine_face(&mut rec, jewelry_shine);
+            } else if gloss_face && wearer.is_some() && skin_gloss > 0.0 {
+                // .34: moist skin, clothing textures never reach here
+                dreamz_skin_gloss_face(&mut rec, skin_gloss);
             }
             rec.set_hud_zoom(hud_zoom);
             rec.set_ignore_object_pick(ignored);
@@ -5911,11 +5982,59 @@ impl Scene {
                 return false;
             };
             if world.objects.get(parent).is_some_and(|p| p.is_avatar()) {
-                return Self::jewelry_shine_point(world, object.attachment_point());
+                if !Self::jewelry_shine_point(world, object.attachment_point()) {
+                    return false;
+                }
+                // .34: every prim of the linkset must be jewelry-small,
+                // so a body/top on Chest never shines as jewelry
+                let mut stack = vec![idx];
+                let mut seen = HashSet::new();
+                while let Some(i) = stack.pop() {
+                    if !seen.insert(i) {
+                        continue;
+                    }
+                    let Some(o) = world.objects.get(i) else { continue };
+                    if !dreamz_sway::jewelry_shine_size_ok(o.scale) {
+                        return false;
+                    }
+                    stack.extend_from_slice(world.objects.children_of(&o.key));
+                }
+                return true;
             }
             idx = parent;
         }
         false
+    }
+
+    /// Skin-gloss amount changed: every worn attachment rebuilds, so
+    /// bake-slot skin faces pick up the new gloss (clothing faces
+    /// rebuild unchanged).
+    fn mark_worn_dirty(&mut self, world: &mut World) {
+        let roots: Vec<usize> = world
+            .objects
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, object)| {
+                let object = object.as_ref()?;
+                let parent = world.objects.parent_of(object)?;
+                world.objects.get(parent).is_some_and(|p| p.is_avatar()).then_some(idx)
+            })
+            .collect();
+        let mut stack = roots;
+        let mut seen = HashSet::new();
+        while let Some(idx) = stack.pop() {
+            if !seen.insert(idx) {
+                continue;
+            }
+            let Some(key) = world.objects.get(idx).map(|o| o.key) else { continue };
+            stack.extend_from_slice(world.objects.children_of(&key));
+            if let Some(object) = world.objects.get_mut_untracked(idx) {
+                object.material_dirty = true;
+                object.render.needs_records = true;
+            }
+            self.sets.dirty.insert(idx);
+        }
     }
 
     /// The shine amount changed (`sync`): every prim of every worn
@@ -5934,7 +6053,7 @@ impl Scene {
                 let object = object.as_ref()?;
                 let parent = world.objects.parent_of(object)?;
                 (world.objects.get(parent).is_some_and(|p| p.is_avatar())
-                    && Self::jewelry_shine_point(world, object.attachment_point()))
+                    && Self::worn_jewelry_shine(world, idx))
                 .then_some(idx)
             })
             .collect();

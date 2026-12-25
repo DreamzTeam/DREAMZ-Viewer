@@ -42,6 +42,19 @@ pub fn kind_of(point_name: &str) -> Option<Kind> {
 /// on any other point (a rigged necklace on Avatar Center, say) does
 /// not. HUD points are none of these names and are refused by the
 /// caller besides.
+/// Largest prim dimension (m) a jewelry piece may have and still
+/// auto-shine (.34): necklaces, earrings, rings and bracelets are
+/// small; a body or a top worn on Chest is not, and in .33 the whole
+/// chest -- skin and sweater -- shone wet-plastic because the point
+/// alone decided. The caller checks every prim of the linkset.
+pub const JEWELRY_SHINE_MAX_DIM: f32 = 0.45;
+
+pub fn jewelry_shine_size_ok(scale: Vec3) -> bool {
+    scale.is_finite()
+        && scale.min_element() > 0.0
+        && scale.max_element() <= JEWELRY_SHINE_MAX_DIM
+}
+
 pub fn is_jewelry_shine_point(point_name: &str) -> bool {
     if kind_of(point_name) == Some(Kind::Jewelry) {
         return true;
@@ -193,6 +206,16 @@ mod tests {
         ] {
             assert!(!is_jewelry_shine_point(name), "{name} does not shine");
         }
+    }
+
+    #[test]
+    fn jewelry_shine_size_excludes_bodies_and_tops() {
+        assert!(jewelry_shine_size_ok(Vec3::new(0.25, 0.05, 0.30)), "necklace");
+        assert!(jewelry_shine_size_ok(Vec3::new(0.04, 0.02, 0.09)), "earring");
+        assert!(!jewelry_shine_size_ok(Vec3::new(0.55, 0.35, 0.65)), "top");
+        assert!(!jewelry_shine_size_ok(Vec3::new(0.6, 0.4, 1.7)), "body");
+        assert!(!jewelry_shine_size_ok(Vec3::new(f32::NAN, 0.1, 0.1)));
+        assert!(!jewelry_shine_size_ok(Vec3::ZERO));
     }
 
     #[test]

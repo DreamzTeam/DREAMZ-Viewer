@@ -1521,6 +1521,14 @@ fn dreamz_living(cx: &mut Cx) {
                 "",
             );
             cx.slider_step(
+                tr!("ui-options-dreamz-living-skin"),
+                tr!("ui-options-dreamz-living-skin-help"),
+                &field!(dreamz_living.skin_gloss),
+                0.0..=2.0,
+                0.05,
+                "",
+            );
+            cx.slider_step(
                 tr!("ui-options-dreamz-living-jewelry"),
                 tr!("ui-options-dreamz-living-jewelry-help"),
                 &field!(dreamz_living.jewelry_shine),

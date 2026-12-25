@@ -13681,6 +13681,7 @@ impl App {
             // Living World is off); the scene rebuilds the jewelry faces
             // when the amount changes
             self.scene.dreamz_jewelry_shine = self.settings.dreamz_living.shine();
+            self.scene.dreamz_skin_gloss = self.settings.dreamz_living.skin();
             self.scene.lod_factor = self.settings.lod_factor;
             let (repair, lighten) = self.lod_options();
             self.scene
