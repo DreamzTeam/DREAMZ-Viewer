@@ -9139,6 +9139,7 @@ ui-options-dreamz-filter-cinematic = Cinematic
 ui-options-dreamz-filter-vivid = Vivid
 ui-options-dreamz-filter-soft-glow = Soft Glow
 ui-options-dreamz-filter-aelo-dragon = Aelo Dragon
+ui-options-dreamz-filter-avatar-enhance = Avatar Enhance
 ui-options-dreamz-living = DREAMZ Living World
 ui-options-dreamz-living-on = Living World
 ui-options-dreamz-living-on-help = Trees and plants sway in the wind and worn jewelry shines automatically. Moving realistic water is the DREAMZ water group above. Only you see this; other people see the world as their own viewer draws it.

@@ -1521,14 +1521,6 @@ fn dreamz_living(cx: &mut Cx) {
                 "",
             );
             cx.slider_step(
-                tr!("ui-options-dreamz-living-skin"),
-                tr!("ui-options-dreamz-living-skin-help"),
-                &field!(dreamz_living.skin_gloss),
-                0.0..=2.0,
-                0.05,
-                "",
-            );
-            cx.slider_step(
                 tr!("ui-options-dreamz-living-jewelry"),
                 tr!("ui-options-dreamz-living-jewelry-help"),
                 &field!(dreamz_living.jewelry_shine),
@@ -2043,7 +2035,7 @@ fn world_look(cx: &mut Cx) {
 fn dreamz_filter(cx: &mut Cx) {
     use aurora_i18n::tr;
     cx.group(tr!("ui-options-dreamz-filter"), |cx| {
-        cx.keywords("real life filter cinematic vivid glow aelo dragon black dragon crisp realistic colour grading saturation contrast vignette")
+        cx.keywords("real life filter cinematic vivid glow aelo dragon black dragon avatar enhance crisp realistic tattoo detail colour grading saturation contrast vignette")
             .toggle(
                 tr!("ui-options-dreamz-filter-on"),
                 tr!("ui-options-dreamz-filter-on-help"),
@@ -2061,6 +2053,7 @@ fn dreamz_filter(cx: &mut Cx) {
                     (2, tr!("ui-options-dreamz-filter-vivid")),
                     (3, tr!("ui-options-dreamz-filter-soft-glow")),
                     (4, tr!("ui-options-dreamz-filter-aelo-dragon")),
+                    (5, tr!("ui-options-dreamz-filter-avatar-enhance")),
                 ],
             ) {
                 let preset = cx.s.dreamz_filter.preset;

@@ -9141,6 +9141,7 @@ ui-options-dreamz-filter-cinematic = Cinéma
 ui-options-dreamz-filter-vivid = Éclatant
 ui-options-dreamz-filter-soft-glow = Halo doux
 ui-options-dreamz-filter-aelo-dragon = Aelo Dragon
+ui-options-dreamz-filter-avatar-enhance = Avatar Enhance
 ui-options-dreamz-living = Monde vivant DREAMZ
 ui-options-dreamz-living-on = Monde vivant
 ui-options-dreamz-living-on-help = Les arbres et les plantes se balancent dans le vent et les bijoux portés brillent automatiquement. L’eau réaliste en mouvement est le groupe d’eau DREAMZ ci-dessus. Vous seul voyez ceci ; les autres voient le monde tel que leur visionneuse le dessine.

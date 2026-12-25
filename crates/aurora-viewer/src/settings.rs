@@ -832,7 +832,7 @@ pub fn toast_gap(gap: f32) -> f32 {
 #[serde(default)]
 pub struct DreamzFilter {
     pub on: bool,
-    /// 0 Real Life, 1 Cinematic, 2 Vivid, 3 Soft Glow, 4 Aelo Dragon (Aelo bright glow mixed with Black Dragon crisp realism, gentle).
+    /// 0 Real Life, 1 Cinematic, 2 Vivid, 3 Soft Glow, 4 Aelo Dragon, 5 Avatar Enhance (.35: crisp realistic avatar, tattoo detail preserved, no glow wash).
     pub preset: u8,
     pub saturation: f32,
     pub contrast: f32,
@@ -862,7 +862,7 @@ impl DreamzFilter {
     /// cheap pass in the existing post shader; sharpness/bloom reuse the
     /// viewer's CAS and bloom at low strength.
     pub fn apply_preset(&mut self, preset: u8) {
-        self.preset = preset.min(4);
+        self.preset = preset.min(5);
         let (sat, con, warm, vig, sharp, bloom) = match self.preset {
             1 => (0.95, 1.12, 0.06, 0.35, 0.45, 0.18),
             2 => (1.25, 1.08, 0.02, 0.12, 0.60, 0.15),
@@ -872,6 +872,13 @@ impl DreamzFilter {
             // (contrast, sharpness), kept gentle -- not too much.
             // Original DREAMZ values; no Aelo/Black Dragon code/assets.
             4 => (1.12, 1.12, 0.02, 0.08, 0.85, 0.14),
+            // .35 Avatar Enhance (Kela: no skin gloss, enhance the
+            // avatar look instead): crisp and realistic with tattoo
+            // detail preserved -- high sharpness and gentle
+            // contrast, near-true colour, almost no bloom/glow so
+            // nothing washes over ink. Off by default (the whole
+            // filter is); she turns it on and picks this style.
+            5 => (1.04, 1.10, 0.0, 0.0, 0.95, 0.02),
             _ => (1.08, 1.05, 0.03, 0.18, 0.55, 0.12),
         };
         self.saturation = sat;
@@ -882,7 +889,7 @@ impl DreamzFilter {
         self.bloom = bloom;
     }
     pub fn sanitize(&mut self) {
-        self.preset = self.preset.min(4);
+        self.preset = self.preset.min(5);
         let d = Self::default();
         let fix = |v: f32, lo: f32, hi: f32, dv: f32| if v.is_finite() { v.clamp(lo, hi) } else { dv };
         self.saturation = fix(self.saturation, 0.0, 2.0, d.saturation);
@@ -972,15 +979,17 @@ pub struct DreamzLiving {
     pub trees: f32,
     /// Jewelry shine amount, 0..2 (1 = nice shine, 2 = icy sparkle).
     pub jewelry_shine: f32,
-    /// Skin gloss / moistness amount, 0..2 (.34). Subtle by default:
-    /// .33 shone the chest at jewelry strength and Kela liked the
-    /// gloss but not how wet it looked, so the default is well under
-    /// that and the slider goes up for more. Bake-slot skin faces
-    /// only (head/upper/lower/arm/leg), never clothing textures.
+    /// Skin gloss / moistness amount, 0..2 (.34, toned down .35).
+    /// OFF (.35): Kela said no skin gloss after .34 washed her
+    /// tattoos blue/glossy ("a mess"). Default 0, the .35
+    /// migration zeroes any saved amount, and there is no slider
+    /// for it any more. The field stays so old settings load.
+    /// Avatar look is enhanced by the Avatar Enhance filter
+    /// preset instead (DreamzFilter preset 5, off by default).
     #[serde(default = "default_skin_gloss")]
     pub skin_gloss: f32,
 }
-fn default_skin_gloss() -> f32 { 0.35 }
+fn default_skin_gloss() -> f32 { 0.0 }
 impl Default for DreamzLiving {
     fn default() -> Self { Self { on: true, trees: 1.0, jewelry_shine: 1.0, skin_gloss: default_skin_gloss() } }
 }
@@ -2950,7 +2959,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 76;
+const SETTINGS_VERSION: u32 = 77;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5095,6 +5104,12 @@ impl Settings {
             if self.water_reflections < 2 {
                 self.water_reflections = 2;
             }
+        }
+        if self.settings_version < 77 {
+            // DREAMZ .35: no skin gloss (Kela, after .34 washed
+            // her tattoos blue/glossy). Zero any saved amount
+            // once; there is no slider to turn it back on.
+            self.dreamz_living.skin_gloss = 0.0;
         }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13

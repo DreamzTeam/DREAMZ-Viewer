@@ -1997,27 +1997,46 @@ fn dreamz_jewelry_shine_face(rec: &mut DrawRecord, amount: f32) {
     }
 }
 
-/// DREAMZ skin gloss (.34): moist, realistic skin on bake-slot skin
-/// faces only (head/upper/lower/leftarm/leftleg -- the caller checks
-/// the slot), never on a clothing texture. Same boost shape as the
-/// jewelry shine but softer at every amount, and the default amount
-/// (0.35) is well under .33's chest shine: subtle sheen, slider up
-/// for more. Boost only, no glow, viewer-only.
+/// DREAMZ skin gloss (.34, toned down .35): a hint of moist,
+/// realistic skin on bake-slot skin faces only (head/upper/lower/
+/// leftarm/leftleg -- the caller checks the slot), never on a
+/// clothing texture. Kela's .34 screenshot showed tattooed skin
+/// under a blue glossy wash: the environment reflection
+/// (`legacy[3]`) was mirroring the room's blue light across the
+/// ink and flattening its contrast. So skin gets NO environment
+/// boost (a creator's own env is damped, not raised), a neutral
+/// grey specular (equal channels, no colour tint of its own),
+/// and much lower gloss/specular floors than .34. At the 0.12
+/// default this is barely-there sheen; the slider still goes up
+/// for more moist. No glow, viewer-only. Jewelry shine is a
+/// separate function and is unchanged.
 fn dreamz_skin_gloss_face(rec: &mut DrawRecord, amount: f32) {
     let a = dreamz_shine_amount(amount);
     if a <= 0.0 {
         return;
     }
-    rec.params[2] = (rec.params[2] * (1.0 - 0.25 * a)).clamp(0.0, 1.0);
+    rec.params[2] = (rec.params[2] * (1.0 - 0.12 * a)).clamp(0.0, 1.0);
     if rec.flags[0] & flags::PBR != 0 {
         // skin is not metal: roughness only, metallic untouched
         return;
     }
     rec.flags[0] |= flags::LEGACY_MAT;
-    rec.legacy[2] = rec.legacy[2].max((0.45 * a).min(0.80));
-    rec.legacy[3] = rec.legacy[3].max((0.20 * a).min(0.45));
+    // glossiness floor, roughly half of .34's at every amount
+    rec.legacy[2] = rec.legacy[2].max((0.25 * a).min(0.55));
+    // no environment reflection added on skin -- that was the
+    // blue wash over tattoos; damp a creator env instead
+    rec.legacy[3] *= 0.25;
+    // neutral specular: one grey value on all channels, so the
+    // highlight carries no tint and tattoo contrast survives
+    let spec = (0.025 * a).min(0.05);
     for c in &mut rec.spec_color[..3] {
-        *c = c.max((*c * (1.0 + 0.30 * a) + 0.06 * a).clamp(0.0, 1.0));
+        *c = c.max(spec);
+    }
+    let grey = rec.spec_color[..3].iter().copied().fold(0.0f32, f32::max);
+    // only neutralise a tint we could have added to a plain face;
+    // a creator specular far above our floor keeps its colour
+    if grey <= spec * 4.0 {
+        rec.spec_color[..3].fill(grey);
     }
 }
 
@@ -2100,9 +2119,16 @@ mod dreamz_shine_tests {
             assert!(!dreamz_skin_bake_slot(name), "{name}");
         }
         let mut rec = DrawRecord::default();
-        dreamz_skin_gloss_face(&mut rec, 0.35);
-        assert!(rec.legacy[2] < 0.20, "default gloss subtle: {}", rec.legacy[2]);
-        assert!(rec.legacy[3] < 0.10, "default env subtle: {}", rec.legacy[3]);
+        dreamz_skin_gloss_face(&mut rec, 0.12);
+        assert!(rec.legacy[2] < 0.05, "default gloss barely there: {}", rec.legacy[2]);
+        assert_eq!(rec.legacy[3], 0.0, "no environment added on skin");
+        assert_eq!(rec.spec_color[0], rec.spec_color[1], "neutral specular");
+        assert_eq!(rec.spec_color[1], rec.spec_color[2], "neutral specular");
+        assert!(rec.spec_color[0] < 0.01, "default specular tiny: {}", rec.spec_color[0]);
+        // a creator environment on skin is damped, not raised
+        let mut env = DrawRecord { legacy: [0.0, 0.0, 0.0, 0.4], ..Default::default() };
+        dreamz_skin_gloss_face(&mut env, 0.12);
+        assert!(env.legacy[3] < 0.4, "creator env damped: {}", env.legacy[3]);
         let mut wet = DrawRecord::default();
         dreamz_skin_gloss_face(&mut wet, 2.0);
         assert!(wet.legacy[2] > rec.legacy[2], "slider up = more gloss");

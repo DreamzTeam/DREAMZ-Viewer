@@ -9022,6 +9022,7 @@ ui-options-dreamz-filter-cinematic = シネマティック
 ui-options-dreamz-filter-vivid = ビビッド
 ui-options-dreamz-filter-soft-glow = ソフトグロー
 ui-options-dreamz-filter-aelo-dragon = Aelo Dragon
+ui-options-dreamz-filter-avatar-enhance = Avatar Enhance
 ui-options-dreamz-living = DREAMZ リビングワールド
 ui-options-dreamz-living-on = リビングワールド
 ui-options-dreamz-living-on-help = 木や植物が風に揺れ、着けたジュエリーが自動で輝きます。動くリアルな水面は上のDREAMZの水面グループです。これはあなただけに見え、他の人にはその人のビューアの表示が見えます。
