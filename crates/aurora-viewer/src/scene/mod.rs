@@ -1490,6 +1490,12 @@ pub struct Scene {
     /// The shine the faces now built were built with (quantized, as
     /// `dreamz_shine_amount`): a change from it is what marks them.
     dreamz_jewelry_shine_built: f32,
+    /// DREAMZ .36: the worn prims that auto-shine, rebuilt once per
+    /// `sync` (linear in the worn jewelry) instead of walking a whole
+    /// linkset, with a fresh HashSet, for every worn prim every frame
+    /// -- quadratic with allocations in a crowd, a lag source since
+    /// .33. Lookups in the rebuild check are O(1) against this set.
+    dreamz_jewelry_prims: HashSet<usize>,
     /// DREAMZ skin gloss amount (.34), given every frame by the app.
     pub dreamz_skin_gloss: f32,
     dreamz_skin_gloss_built: f32,
@@ -2746,6 +2752,7 @@ impl Scene {
             dreamz_sway_state: dreamz_sway::Sway::default(),
             dreamz_jewelry_shine: 0.0,
             dreamz_jewelry_shine_built: 0.0,
+            dreamz_jewelry_prims: HashSet::new(),
             dreamz_skin_gloss: 0.0,
             dreamz_skin_gloss_built: 0.0,
             physics_rig,
@@ -4179,6 +4186,8 @@ impl Scene {
         // worn jewelry attachments (and only those) for a face rebuild,
         // as the RLVa state above marks everything. Objects arriving
         // later are built with the current amount when they first sync.
+        // .36: the shining prims, once per frame (see the field)
+        self.refresh_dreamz_jewelry_prims(world);
         let shine = dreamz_shine_amount(self.dreamz_jewelry_shine);
         if shine != self.dreamz_jewelry_shine_built {
             self.dreamz_jewelry_shine_built = shine;
@@ -5278,7 +5287,7 @@ impl Scene {
         // and only a shine already baked in counts as stale.
         let jewelry = wearer.is_some()
             && dreamz_shine_amount(self.dreamz_jewelry_shine) > 0.0
-            && Self::worn_jewelry_shine(world, idx);
+            && self.worn_jewelry_shine(idx);
         let why = still_check::RebuildWhy {
             material: o.material_dirty
                 || jewelry != self.gpu[idx].dreamz_jewelry_shine
@@ -5461,7 +5470,7 @@ impl Scene {
         // (its root attachment point), applied to each face's record
         // below; amount 0 leaves every record as it was
         let jewelry_shine = dreamz_shine_amount(self.dreamz_jewelry_shine);
-        let jewelry = wearer.is_some() && jewelry_shine > 0.0 && Self::worn_jewelry_shine(world, idx);
+        let jewelry = wearer.is_some() && jewelry_shine > 0.0 && self.worn_jewelry_shine(idx);
         g.dreamz_jewelry_shine = jewelry;
         let skin_gloss = dreamz_shine_amount(self.dreamz_skin_gloss);
         g.dreamz_skin_gloss_built = skin_gloss;
@@ -5995,41 +6004,57 @@ impl Scene {
                 .is_some_and(|name| dreamz_sway::is_jewelry_shine_point(name))
     }
 
-    /// Whether object `idx` is part of a worn attachment whose root sits
-    /// on a jewelry point (the auto-shine's test, `.33`): the root is
-    /// the prim whose parent is the wearing avatar, and its attachment
-    /// point decides for the whole linkset, rigged or not, as
-    /// `attachment_first_person_hidden` decides visibility. What is not
-    /// worn — on the ground, or a HUD — is false.
-    fn worn_jewelry_shine(world: &World, mut idx: usize) -> bool {
-        for _ in 0..64 {
-            let Some(object) = world.objects.get(idx) else { return false };
-            let Some(parent) = world.objects.parent_of(object) else {
-                return false;
-            };
-            if world.objects.get(parent).is_some_and(|p| p.is_avatar()) {
-                if !Self::jewelry_shine_point(world, object.attachment_point()) {
-                    return false;
-                }
-                // .34: every prim of the linkset must be jewelry-small,
-                // so a body/top on Chest never shines as jewelry
-                let mut stack = vec![idx];
-                let mut seen = HashSet::new();
-                while let Some(i) = stack.pop() {
-                    if !seen.insert(i) {
-                        continue;
-                    }
-                    let Some(o) = world.objects.get(i) else { continue };
-                    if !dreamz_sway::jewelry_shine_size_ok(o.scale) {
-                        return false;
-                    }
-                    stack.extend_from_slice(world.objects.children_of(&o.key));
-                }
-                return true;
-            }
-            idx = parent;
+    /// Whether object `idx` auto-shines (.33 test, .36 set): part of
+    /// a worn attachment whose root sits on a jewelry point and whose
+    /// every prim is jewelry-small (.34, so a body/top on Chest never
+    /// shines). Decided once per frame for all prims together in
+    /// `refresh_dreamz_jewelry_prims`; this is the O(1) lookup.
+    fn worn_jewelry_shine(&self, idx: usize) -> bool {
+        self.dreamz_jewelry_prims.contains(&idx)
+    }
+
+    /// Rebuild `dreamz_jewelry_prims` for this frame's `sync` (.36).
+    /// Before, the test walked the whole linkset (allocating a
+    /// HashSet) for every worn prim on every frame -- in a crowd
+    /// that is quadratic work on the main thread and a lag source.
+    /// Now each jewelry-point linkset is walked once per frame, the
+    /// set's capacity is reused, and a linkset with any prim too big
+    /// to be jewelry contributes nothing, exactly as before.
+    fn refresh_dreamz_jewelry_prims(&mut self, world: &World) {
+        self.dreamz_jewelry_prims.clear();
+        if dreamz_shine_amount(self.dreamz_jewelry_shine) <= 0.0 {
+            return;
         }
-        false
+        let mut prims: Vec<usize> = Vec::new();
+        let mut stack: Vec<usize> = Vec::new();
+        for (root, object) in world.objects.slots.iter().enumerate() {
+            let Some(object) = object else { continue };
+            let Some(parent) = world.objects.parent_of(object) else { continue };
+            if !world.objects.get(parent).is_some_and(|p| p.is_avatar())
+                || !Self::jewelry_shine_point(world, object.attachment_point())
+            {
+                continue;
+            }
+            prims.clear();
+            stack.clear();
+            stack.push(root);
+            let mut jewelry = true;
+            while let Some(i) = stack.pop() {
+                if prims.contains(&i) {
+                    continue;
+                }
+                let Some(o) = world.objects.get(i) else { continue };
+                if !dreamz_sway::jewelry_shine_size_ok(o.scale) {
+                    jewelry = false;
+                    break;
+                }
+                prims.push(i);
+                stack.extend_from_slice(world.objects.children_of(&o.key));
+            }
+            if jewelry {
+                self.dreamz_jewelry_prims.extend(prims.iter().copied());
+            }
+        }
     }
 
     /// Skin-gloss amount changed: every worn attachment rebuilds, so
@@ -6079,7 +6104,7 @@ impl Scene {
                 let object = object.as_ref()?;
                 let parent = world.objects.parent_of(object)?;
                 (world.objects.get(parent).is_some_and(|p| p.is_avatar())
-                    && Self::worn_jewelry_shine(world, idx))
+                    && self.worn_jewelry_shine(idx))
                 .then_some(idx)
             })
             .collect();

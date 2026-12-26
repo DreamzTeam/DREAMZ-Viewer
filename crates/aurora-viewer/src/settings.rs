@@ -874,11 +874,13 @@ impl DreamzFilter {
             4 => (1.12, 1.12, 0.02, 0.08, 0.85, 0.14),
             // .35 Avatar Enhance (Kela: no skin gloss, enhance the
             // avatar look instead): crisp and realistic with tattoo
-            // detail preserved -- high sharpness and gentle
-            // contrast, near-true colour, almost no bloom/glow so
-            // nothing washes over ink. Off by default (the whole
-            // filter is); she turns it on and picks this style.
-            5 => (1.04, 1.10, 0.0, 0.0, 0.95, 0.02),
+            // detail preserved -- sharpness and gentle contrast,
+            // near-true colour, no bloom/glow so nothing washes
+            // over ink (.36: bloom 0 also stops the preset forcing
+            // a bloom pass on a laptop; sharpness eased 0.95->0.75).
+            // Off by default (the whole filter is); she turns it
+            // on and picks this style.
+            5 => (1.04, 1.10, 0.0, 0.0, 0.75, 0.0),
             _ => (1.08, 1.05, 0.03, 0.18, 0.55, 0.12),
         };
         self.saturation = sat;
@@ -2959,7 +2961,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 77;
+const SETTINGS_VERSION: u32 = 78;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5111,6 +5113,40 @@ impl Settings {
             // once; there is no slider to turn it back on.
             self.dreamz_living.skin_gloss = 0.0;
         }
+        if self.settings_version < 78 {
+            // DREAMZ .36 (Kela: randomly crashing and very laggy
+            // after .35): safer defaults once, every feature kept
+            // and still toggleable in Preferences > Graphics.
+            // The .33 migration had turned on every enhanced-water
+            // effect at once and lifted reflections to medium; the
+            // heaviest extras (caustics, splashes, bubbles -- the
+            // particle/fullscreen ones) go off once, waves/foam/
+            // fresnel/absorption/interactions stay, so the water
+            // still moves. Reflections back to low (the scene is
+            // drawn again for them). Jewelry shine and body
+            // physics ease from their .33/.32 defaults. Turning
+            // any of it back up afterwards stays.
+            self.water_effects.caustics = false;
+            self.water_effects.splashes = false;
+            self.water_effects.bubbles = false;
+            if self.water_reflections > 1 {
+                self.water_reflections = 1;
+            }
+            if self.dreamz_living.jewelry_shine > 0.8 {
+                self.dreamz_living.jewelry_shine = 0.8;
+            }
+            if self.dreamz_physics.body > 0.7 {
+                self.dreamz_physics.body = 0.7;
+            }
+            // an Avatar Enhance already picked takes the .36
+            // no-bloom values once (see apply_preset)
+            if self.dreamz_filter.preset == 5 {
+                self.dreamz_filter.bloom = 0.0;
+                if self.dreamz_filter.sharpness > 0.75 {
+                    self.dreamz_filter.sharpness = 0.75;
+                }
+            }
+        }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13
             // silenced only group notices/invites/messages, so alerts
@@ -5721,7 +5757,10 @@ impl Settings {
     pub fn render_settings(&self) -> aurora_render::RenderSettings {
         use aurora_render::{AntiAliasing, AoMethod, FsrQuality, Tonemapper};
         let mut water_effects = self.water_effects.render();
-        water_effects.particle_budget = self.max_particles;
+        // .36: the water's own particles (splashes/bubbles) share a
+        // capped slice, so a high particle setting cannot let the
+        // water alone flood a laptop GPU
+        water_effects.particle_budget = self.max_particles.min(1024);
         aurora_render::RenderSettings {
             vr_gamma: self.camera.vr.gamma,
             vr_vibrancy: self.camera.vr.vibrancy,
@@ -7694,6 +7733,31 @@ mod tests {
         let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
         assert!(reloaded.water_effects.enabled, "a choice made after the update stays");
         assert!(reloaded.colored_sky_ambient, "a choice made after the update stays");
+    }
+
+    /// DREAMZ .36: the heavy water extras and medium reflections the
+    /// .33 migration turned on ease once; chosen again afterwards,
+    /// they stay. Waves/foam stay on either way.
+    #[test]
+    fn dreamz36_safer_defaults_once() {
+        let file = serde_json::json!({
+            "settings_version": 77,
+            "water_reflections": 2,
+            "water_effects": { "enabled": true, "caustics": true, "splashes": true, "bubbles": true },
+        });
+        let migrated = serde_json::from_value::<Settings>(file).expect("load settings").sanitized();
+        assert!(!migrated.water_effects.caustics);
+        assert!(!migrated.water_effects.splashes);
+        assert!(!migrated.water_effects.bubbles);
+        assert!(migrated.water_effects.waves, "the water still moves");
+        assert_eq!(migrated.water_reflections, 1);
+        let mut chosen = Settings::default();
+        chosen.water_effects.caustics = true;
+        chosen.water_reflections = 2;
+        let json = serde_json::to_string(&chosen).expect("save settings");
+        let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
+        assert!(reloaded.water_effects.caustics, "a choice made after .36 stays");
+        assert_eq!(reloaded.water_reflections, 2);
     }
 
     #[test]

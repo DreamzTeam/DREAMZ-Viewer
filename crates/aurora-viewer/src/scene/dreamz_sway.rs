@@ -119,7 +119,16 @@ impl Sway {
         self.last_pos = Some(pos);
         self.last_rot = rot;
         self.last_at = Some(now);
-        if !(0.0 < dt && dt < 0.5) || moved.length() > 5.0 {
+        // .36 crash guard: a non-finite place/rotation (a bad update
+        // mid-teleport) must settle, never poison the tilt with NaN
+        // and write NaN anchor matrices for the GPU
+        if !(0.0 < dt && dt < 0.5)
+            || !pos.is_finite()
+            || !rot.is_finite()
+            || rot.length_squared() < 0.5
+            || !moved.is_finite()
+            || moved.length() > 5.0
+        {
             // first frame, a pause, or a teleport: settle, no jump
             self.tilt = [0.0, 0.0];
             self.speed = [0.0, 0.0];
@@ -139,11 +148,24 @@ impl Sway {
             self.speed[k] += accel * dt;
             self.tilt[k] = (self.tilt[k] + self.speed[k] * dt).clamp(-0.22, 0.22);
         }
+        if !self.tilt.iter().chain(&self.speed).all(|v| v.is_finite()) {
+            self.tilt = [0.0, 0.0];
+            self.speed = [0.0, 0.0];
+        }
+        // .36: snap a settled sway to exactly still, so standing
+        // still stops rewriting the own-avatar anchors every frame
+        if target == [0.0, 0.0] && self.still() {
+            self.tilt = [0.0, 0.0];
+            self.speed = [0.0, 0.0];
+        }
         self.tilt
     }
 
     /// The tilt as a rotation in the wearer frame, scaled by a slider.
     pub fn rotation(tilt: [f32; 2], amount: f32) -> Quat {
+        if !tilt.iter().all(|v| v.is_finite()) || !amount.is_finite() {
+            return Quat::IDENTITY;
+        }
         let a = amount.clamp(0.0, 2.0);
         // pitch about y (left), roll about x (forward)
         (Quat::from_rotation_y(tilt[0] * a) * Quat::from_rotation_x(tilt[1] * a)).normalize()
@@ -235,5 +257,21 @@ mod tests {
             sway.update(pos, Quat::IDENTITY, start + Duration::from_millis(i * 16));
         }
         assert!(sway.still(), "settled: {:?}", sway.tilt);
+        assert_eq!(sway.tilt, [0.0, 0.0], ".36: settled sway snaps to still");
+    }
+
+    #[test]
+    fn bad_transform_settles_instead_of_nan() {
+        let start = Instant::now();
+        let mut sway = Sway::default();
+        sway.update(Vec3::ZERO, Quat::IDENTITY, start);
+        let tilt = sway.update(
+            Vec3::new(f32::NAN, 0.0, 0.0),
+            Quat::IDENTITY,
+            start + Duration::from_millis(16),
+        );
+        assert_eq!(tilt, [0.0, 0.0]);
+        assert_eq!(Sway::rotation([f32::NAN, 0.0], 1.0), Quat::IDENTITY);
+        assert_eq!(Sway::rotation([0.1, 0.0], f32::NAN), Quat::IDENTITY);
     }
 }
