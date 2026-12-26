@@ -5530,6 +5530,7 @@ dreamz-body-filter = Corps :
 dreamz-all-sizes = Toutes les tailles
 dreamz-sizes-loading = Tailles en cours de chargement…
 dreamz-open-for-sizes = Ouvrir le dossier pour les tailles
+dreamz-new-upload = Nouveau / Envoyer
 dreamz-new-inventory-window = Nouvelle fenêtre d'inventaire
 dreamz-new-inventory-window-tip = Nouvelle fenêtre d'inventaire (Ctrl+Maj+I) — chaque appui en ouvre une autre
 dreamz-upload-image = Envoyer une image

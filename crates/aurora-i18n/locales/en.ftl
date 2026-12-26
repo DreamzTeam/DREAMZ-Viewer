@@ -5528,6 +5528,7 @@ dreamz-body-filter = Body:
 dreamz-all-sizes = All sizes
 dreamz-sizes-loading = Sizes loading…
 dreamz-open-for-sizes = Open folder for sizes
+dreamz-new-upload = New / Upload
 dreamz-new-inventory-window = New inventory window
 dreamz-new-inventory-window-tip = New inventory window (Ctrl+Shift+I) — each press opens another one
 dreamz-upload-image = Upload image

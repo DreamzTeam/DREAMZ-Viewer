@@ -65,8 +65,8 @@ pub enum Layout {
 impl Layout {
     /// Body widths from which the window changes (its outer width is 20 px
     /// more: about 720 and 1040 px).
-    pub const MEDIUM: f32 = 700.0;
-    pub const WIDE: f32 = 1020.0;
+    pub const MEDIUM: f32 = 10000.0; // DREAMZ .37: tree at any width, folders expand inline (Firestorm), no explorer go-into screens
+    pub const WIDE: f32 = 11000.0;
 
     pub fn for_width(width: f32) -> Self {
         if width >= Self::WIDE {

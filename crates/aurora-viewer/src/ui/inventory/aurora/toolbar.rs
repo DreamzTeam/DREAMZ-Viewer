@@ -510,7 +510,7 @@ pub(super) fn search_row(
         menu::dropdown(&sort, p, egui::PopupCloseBehavior::CloseOnClick, |ui| {
             sort_menu(ui, p, st, prefs, layout)
         });
-        let new = tool_button(ui, p, "plus", aurora_i18n::tr!("inventory-new-menu"), false);
+        let new = counted_button(ui, p, "plus", aurora_i18n::tr!("dreamz-new-upload"), 0, false);
         menu::dropdown(&new, p, egui::PopupCloseBehavior::CloseOnClick, |ui| {
             new_menu(ui, p, inv, st, prefs, layout, actions);
         });
@@ -595,7 +595,7 @@ pub(super) fn explorer_row(
                 super::breadcrumb::show(ui, p, inv, st, prefs, facts, actions)
             });
             tools_from = Some(ui.cursor().left());
-            let new_label = aurora_i18n::tr!("inventory-new");
+            let new_label = aurora_i18n::tr!("dreamz-new-upload");
             let new_w = widgets::action_button_fit(ui, "plus", new_label);
             let count = chip_list(st).len();
             let lit = st.filters_open || count > 0;
@@ -652,8 +652,9 @@ pub(super) fn explorer_row(
             menu::dropdown(&sort, p, egui::PopupCloseBehavior::CloseOnClick, |ui| {
                 sort_menu(ui, p, st, prefs, layout)
             });
-            let new = widgets::action_button(ui, p, "plus", "", widgets::ActionKind::Primary, Vec2::splat(BAR))
-                .on_hover_text(aurora_i18n::tr!("inventory-new-menu"));
+            let new_label = aurora_i18n::tr!("dreamz-new-upload");
+            let new_w = widgets::action_button_fit(ui, "plus", new_label);
+            let new = widgets::action_button(ui, p, "plus", new_label, widgets::ActionKind::Primary, Vec2::new(new_w, BAR));
             menu::dropdown(&new, p, egui::PopupCloseBehavior::CloseOnClick, |ui| {
                 new_menu(ui, p, inv, st, prefs, layout, actions);
             });

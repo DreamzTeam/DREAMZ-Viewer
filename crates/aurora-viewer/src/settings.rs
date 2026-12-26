@@ -2961,7 +2961,7 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 78;
+const SETTINGS_VERSION: u32 = 79;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5146,6 +5146,14 @@ impl Settings {
                     self.dreamz_filter.sharpness = 0.75;
                 }
             }
+        }
+        if self.settings_version < 79 {
+            // DREAMZ .37 (Kela: inventory clicking around, folder
+            // opening looks weird, likes Firestorm): classic
+            // one-window folder tree once -- one click expands a
+            // folder inline, no go-into screens. Changing it back
+            // in Preferences afterwards stays.
+            self.classic_inventory = true;
         }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13

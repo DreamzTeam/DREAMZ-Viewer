@@ -5435,6 +5435,7 @@ dreamz-body-filter = ボディ:
 dreamz-all-sizes = 全サイズ
 dreamz-sizes-loading = サイズを読み込み中…
 dreamz-open-for-sizes = フォルダを開いてサイズを見る
+dreamz-new-upload = 新規 / アップロード
 dreamz-new-inventory-window = 新しいインベントリウィンドウ
 dreamz-new-inventory-window-tip = 新しいインベントリウィンドウ (Ctrl+Shift+I) — 押すたびにもう1つ開きます
 dreamz-upload-image = 画像をアップロード
