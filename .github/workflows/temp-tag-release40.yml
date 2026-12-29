@@ -1,0 +1,36 @@
+name: temp-tag-release40
+on:
+  push:
+    branches: [temp-dreamz40-bundle]
+    paths: ['.github/workflows/temp-tag-release40.yml']
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Tag DREAMZ .40 main commit
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          case "$(git rev-parse HEAD)" in f0477b9*) ;; *) echo "main is not f0477b9"; exit 1;; esac
+          if git ls-remote --exit-code --tags origin refs/tags/v0.1.0-dreamz.40; then
+            echo "tag exists"
+          else
+            git config user.name github-actions
+            git config user.email github-actions@github.com
+            git tag v0.1.0-dreamz.40
+            git push origin refs/tags/v0.1.0-dreamz.40
+          fi
+  release:
+    needs: tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: v0.1.0-dreamz.40
+    secrets: inherit
