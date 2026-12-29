@@ -207,7 +207,7 @@ impl BarStyle {
             (Bar::Bottom, false) => Style {
                 mode: labelled,
                 align: Align::Start,
-                sizing: if labels() { Sizing::Auto } else { Sizing::Fill },
+                sizing: Sizing::Auto, // DREAMZ .38: packed, joined, no fill-stretch
             },
             _ => Style {
                 mode: labelled,

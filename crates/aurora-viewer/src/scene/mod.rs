@@ -1496,6 +1496,13 @@ pub struct Scene {
     /// -- quadratic with allocations in a crowd, a lag source since
     /// .33. Lookups in the rebuild check are O(1) against this set.
     dreamz_jewelry_prims: HashSet<usize>,
+    /// DREAMZ .38 lag: frame of the last jewelry-prims rebuild; the
+    /// set only changes when attachments change, so rebuilding it by
+    /// scanning every object every frame was main-thread waste in a
+    /// crowd. Rebuilt at most every 30 frames (and at once when the
+    /// shine amount changes); a newly worn piece shines within half
+    /// a second, with no quality/gloss change.
+    dreamz_jewelry_prims_frame: u32,
     /// DREAMZ skin gloss amount (.34), given every frame by the app.
     pub dreamz_skin_gloss: f32,
     dreamz_skin_gloss_built: f32,
@@ -2753,6 +2760,7 @@ impl Scene {
             dreamz_jewelry_shine: 0.0,
             dreamz_jewelry_shine_built: 0.0,
             dreamz_jewelry_prims: HashSet::new(),
+            dreamz_jewelry_prims_frame: u32::MAX,
             dreamz_skin_gloss: 0.0,
             dreamz_skin_gloss_built: 0.0,
             physics_rig,
@@ -4187,8 +4195,13 @@ impl Scene {
         // as the RLVa state above marks everything. Objects arriving
         // later are built with the current amount when they first sync.
         // .36: the shining prims, once per frame (see the field)
-        self.refresh_dreamz_jewelry_prims(world);
         let shine = dreamz_shine_amount(self.dreamz_jewelry_shine);
+        if shine != self.dreamz_jewelry_shine_built
+            || self.frame.wrapping_sub(self.dreamz_jewelry_prims_frame) >= 30
+        {
+            self.dreamz_jewelry_prims_frame = self.frame;
+            self.refresh_dreamz_jewelry_prims(world);
+        }
         if shine != self.dreamz_jewelry_shine_built {
             self.dreamz_jewelry_shine_built = shine;
             self.mark_jewelry_shine_dirty(world);
@@ -6040,9 +6053,6 @@ impl Scene {
             stack.push(root);
             let mut jewelry = true;
             while let Some(i) = stack.pop() {
-                if prims.contains(&i) {
-                    continue;
-                }
                 let Some(o) = world.objects.get(i) else { continue };
                 if !dreamz_sway::jewelry_shine_size_ok(o.scale) {
                     jewelry = false;

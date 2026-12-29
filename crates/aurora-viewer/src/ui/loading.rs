@@ -266,6 +266,9 @@ pub fn draw_backdrop(ui: &egui::Ui, p: &Palette, backdrop: Option<&super::backdr
     if !backdrop.is_some_and(|b| b.paint(&painter, p, rect, 1.0)) {
         paint_lounge(ui.ctx(), &painter, p, rect, 1.0);
     }
+    // DREAMZ .38: the picked login theme carries into loading.
+    let t = ui.ctx().input(|i| i.time) as f32;
+    super::login::paint_login_theme(ui.ctx(), &painter, rect, t);
 }
 
 /// Rectangle blending two colors: left to right when `horizontal`, else top

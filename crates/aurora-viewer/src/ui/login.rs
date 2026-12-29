@@ -338,6 +338,7 @@ pub fn draw_background(ui: &egui::Ui, p: &Palette) {
         let t = dreamz_time(ctx, dreamz_animate(ctx));
         dreamz_sparkles(&painter, rect, t, 52, 1.0);
         dreamz_animated_overlay(&painter, rect, t, 1.0);
+        paint_login_theme(ctx, &painter, rect, t);
     } else {
         let t = ctx.input(|i| i.time) as f32;
         super::aurora_bg::paint(&painter, p, rect, t, 1.0, super::aurora_bg::snow::amount(ctx));
@@ -367,6 +368,80 @@ pub(crate) fn set_dreamz_animate(ctx: &egui::Context, animate: bool) {
 
 pub(crate) fn dreamz_animate(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("dreamz_animate"))).unwrap_or(true)
+}
+
+/// DREAMZ .38: the login/loading theme id, stashed from
+/// Settings::login_theme by the login screens (the shared
+/// background/loading helpers never see Settings). "classic"
+/// keeps the original DREAMZ art; any other id is an
+/// away_theme grouped Female/Male/Everybody.
+pub(crate) fn set_login_theme(ctx: &egui::Context, id: &str) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("dreamz_login_theme"), id.to_owned()));
+}
+
+pub(crate) fn login_theme_id(ctx: &egui::Context) -> String {
+    ctx.data(|d| d.get_temp::<String>(egui::Id::unique("dreamz_login_theme")))
+        .unwrap_or_else(|| "classic".to_owned())
+}
+
+/// Paint the picked login theme over `rect` (login + loading).
+/// Classic paints nothing: the original art stays.
+pub(crate) fn paint_login_theme(ctx: &egui::Context, painter: &egui::Painter, rect: egui::Rect, t: f32) {
+    let id = login_theme_id(ctx);
+    if id == "classic" {
+        return;
+    }
+    let theme = super::away_theme::theme(&id);
+    super::away_theme::paint(painter, rect, theme, t, 1.0, true);
+    super::away_theme::paint(painter, rect, theme, t, 0.9, false);
+}
+
+/// DREAMZ .38: login-screen theme picker (top right): Classic
+/// plus every Female/Male/Everybody theme, saved at once so it
+/// persists and carries into the loading screen.
+pub(crate) fn theme_picker(ui: &egui::Ui, settings: &mut Settings) {
+    set_login_theme(ui.ctx(), &settings.login_theme);
+    let screen = ui.ctx().content_rect();
+    egui::Area::new(egui::Id::unique("dreamz_login_theme_picker"))
+        .fixed_pos(egui::pos2(screen.right() - 252.0, screen.top() + 14.0))
+        .order(egui::Order::Foreground)
+        .show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Login theme").size(12.0).color(Color32::from_rgb(191, 230, 255)));
+                let current = if settings.login_theme == "classic" {
+                    "DREAMZ Classic".to_owned()
+                } else {
+                    aurora_i18n::text(super::away_theme::theme(&settings.login_theme).label).to_owned()
+                };
+                let mut picked: Option<String> = None;
+                egui::ComboBox::from_id_salt("dreamz_login_theme_combo")
+                    .width(150.0)
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        if ui.selectable_label(settings.login_theme == "classic", "DREAMZ Classic").clicked() {
+                            picked = Some("classic".to_owned());
+                        }
+                        for (group, heading) in [
+                            (super::away_theme::Group::Female, "Female"),
+                            (super::away_theme::Group::Male, "Male"),
+                            (super::away_theme::Group::Everybody, "Everybody"),
+                        ] {
+                            ui.label(egui::RichText::new(heading).strong().size(11.0));
+                            for theme in super::away_theme::THEMES.iter().filter(|t| t.group == group) {
+                                let label = aurora_i18n::text(theme.label);
+                                if ui.selectable_label(settings.login_theme == theme.id, label).clicked() {
+                                    picked = Some(theme.id.to_owned());
+                                }
+                            }
+                        }
+                    });
+                if let Some(id) = picked {
+                    settings.login_theme = id;
+                    set_login_theme(ui.ctx(), &settings.login_theme);
+                    settings.save();
+                }
+            });
+        });
 }
 
 /// One four-point diamond sparkle: two tapered lines and a bright core.
@@ -1346,7 +1421,9 @@ pub fn show(
         return carousel::show(ui, p, icons, logo, settings, form, info, progress);
     }
     set_dreamz_animate(ui.ctx(), !settings.reduce_motion);
+    set_login_theme(ui.ctx(), &settings.login_theme);
     draw_background(ui, p);
+    theme_picker(ui, settings);
     let mut action = LoginAction::None;
     let ctx = ui.ctx().clone();
     let screen = ctx.content_rect();

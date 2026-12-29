@@ -406,7 +406,16 @@ pub(super) fn contents(
     // In the split view each pane is an explorer, without the column below
     // the medium width (Dolphin's split view keeps its places panel aside).
     let width = Layout::for_width(ui.available_width());
-    let narrow = st.other_pane.is_some() && width == Layout::Compact;
+    // DREAMZ .38 Closet fix: .37's tree-at-any-width (MEDIUM=10000)
+    // forced Compact always, so the Closet's Gallery picture tiles
+    // (explorer only) never drew and Closet pictures stopped
+    // showing. The Closet sets explorer.view=Gallery (app.rs);
+    // that view always gets the explorer layout, so auto
+    // vendor/product pictures (thumbnail::shown/auto_picture)
+    // draw again with no manual setup. Normal Inventory (List)
+    // keeps .37's one-click inline tree at any width.
+    let closet_gallery = prefs.explorer.view == view::ExplorerView::Gallery;
+    let narrow = (st.other_pane.is_some() || closet_gallery) && width == Layout::Compact;
     let layout = if narrow { Layout::Medium } else { width };
     st.aurora = Some(Frame {
         layout,
