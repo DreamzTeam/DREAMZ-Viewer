@@ -248,6 +248,13 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-camera-esc-keeps-the-camera-direction-and-turns-the-avatar"),
                     &field!(camera.reset_view_turns_avatar),
                 );
+                // DREAMZ .38: automatic right-drag pan/orbit (object
+                // view too); a quick right click still opens pie/Buy.
+                cx.toggle(
+                    tr!("ui-options-right-drag-orbits"),
+                    tr!("ui-options-right-drag-orbits-help"),
+                    &field!(right_drag_orbits),
+                );
                 cx.toggle(
                     tr!("ui-options-camera-click-my-avatar-keep-camera"),
                     tr!("ui-options-camera-clicking-your-avatar-does-not-return-the-camera-behind"),

@@ -2335,10 +2335,16 @@ pub struct Settings {
     /// forward) and the left button held on our avatar orbits the camera,
     /// the other way round from the default. Off by default.
     pub mmo_mouse_buttons: bool,
-    /// Aurora extension: dragging with the right button orbits the camera.
-    /// Off by default, as in Firestorm, where the right button only opens
-    /// the pie menu (and walks forward while the left button steers).
+    /// DREAMZ .38: dragging with the right button pans/orbits the camera
+    /// automatically (object view included), on by default. A quick right
+    /// click (under the drag threshold) still opens the pie menu / Buy,
+    /// and left-click touch/buy is untouched.
     pub right_drag_orbits: bool,
+    /// DREAMZ .38: login/loading screen theme id ("classic" = the
+    /// original DREAMZ art, else an away_theme id grouped
+    /// Female/Male/Everybody). Picked on the login screen, saved here.
+    #[serde(default = "default_login_theme")]
+    pub login_theme: String,
     pub arrows_strafe: bool,
     /// The arrow keys (and Page Up / Down, Home) move the avatar while the
     /// chat bar has the keyboard, even with text in it; an empty bar always
@@ -2961,7 +2967,11 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 79;
+fn default_login_theme() -> String {
+    "classic".to_owned()
+}
+
+const SETTINGS_VERSION: u32 = 80;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3789,7 +3799,8 @@ impl Default for Settings {
             arrows_strafe: false,
             world_mouse_walk: false,
             mmo_mouse_buttons: false,
-            right_drag_orbits: false,
+            right_drag_orbits: true,
+            login_theme: default_login_theme(),
             arrow_keys_always_move: false,
             letter_keys_move: true,
             walk_backwards_without_turning: false,
@@ -5154,6 +5165,18 @@ impl Settings {
             // folder inline, no go-into screens. Changing it back
             // in Preferences afterwards stays.
             self.classic_inventory = true;
+        }
+        if self.settings_version < 80 {
+            // DREAMZ .38 (Kela): automatic right-drag pan/orbit for
+            // object view (quick right click still pie/Buy), and one
+            // joined Firestorm-simple bottom toolbar: packed buttons,
+            // no fill-stretch sliding pieces. Both changeable back in
+            // Preferences afterwards.
+            self.right_drag_orbits = true;
+            if let Some(toolbar) = &mut self.toolbar {
+                toolbar.bottom_style.sizing = Some(crate::ui::toolbar::Sizing::Auto);
+                toolbar.bottom_style.align = Some(crate::ui::toolbar::Align::Start);
+            }
         }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13

@@ -168,7 +168,9 @@ pub fn show(
     progress: Option<(&str, f32)>,
 ) -> LoginAction {
     super::set_dreamz_animate(ui.ctx(), !settings.reduce_motion);
+    super::set_login_theme(ui.ctx(), &settings.login_theme);
     super::draw_background(ui, p);
+    super::theme_picker(ui, settings);
     let ctx = ui.ctx().clone();
     let grids_open = crate::ui::grids::is_open(&ctx);
     let screen = ctx.content_rect();

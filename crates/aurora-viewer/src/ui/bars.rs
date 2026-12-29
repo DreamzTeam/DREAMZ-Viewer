@@ -4815,7 +4815,10 @@ pub fn bottom_bar(
                 // pill drawn under the pointer show where each one starts
                 // and ends. Else Firestorm's layout styles and alignments.
                 let remaining = ui.available_width();
-                let gap = 4.0;
+                // DREAMZ .38 (Kela): one joined Firestorm-simple toolbar,
+                // buttons packed with no gaps/sliding pieces; a button
+                // added by clicking in Customize lands packed at the end.
+                let gap = 0.0;
                 let labelled = style.mode != super::toolbar::ButtonMode::IconsOnly;
                 // Firestorm's icon buttons when they do not fill the bar
                 let square = if style.sizing == super::toolbar::Sizing::Fill {
