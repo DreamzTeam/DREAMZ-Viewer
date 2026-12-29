@@ -130,6 +130,12 @@ pub enum Request {
         object: Uuid,
         item: Uuid,
     },
+    /// DREAMZ .39 creator bar: upload a texture image (same flow as
+    /// Inventory > + > Upload image, fee shown before paying).
+    UploadTexture,
+    /// DREAMZ .39 creator bar: local-texture preview for tattoo work
+    /// (preview on avatar/object from a file, no upload fee).
+    LocalTexturePreview,
 }
 
 /// Where a texture chosen in the picker goes.

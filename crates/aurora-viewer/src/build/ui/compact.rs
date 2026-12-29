@@ -477,8 +477,77 @@ pub(super) fn action_row(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, w
     }
 }
 
+/// DREAMZ .39 creator quick bar (Alchemy-style ease, original layout):
+/// the five things creators/tattoo artists reach for, one click each,
+/// always at the top of the build window instead of buried in tabs.
+/// Create arms the Create tool, Texture jumps to the Texture section in
+/// Face mode, Upload opens the image upload flow, Tattoo opens the
+/// local-texture preview (try a tattoo from a file, no upload fee),
+/// Contents jumps to the Contents section.
+fn creator_bar(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let width = ((ui.available_width() - 16.0) / 5.0).max(1.0);
+        let size = Vec2::new(width, crate::ui::widgets::TEXT_BUTTON_HEIGHT);
+        let kind = |active: bool| {
+            if active {
+                crate::ui::widgets::ActionKind::Primary
+            } else {
+                crate::ui::widgets::ActionKind::Flat
+            }
+        };
+        if crate::ui::widgets::action_button(
+            ui,
+            p,
+            "wand",
+            aurora_i18n::tr!("build-creator-create"),
+            kind(tool.tool == Tool::Create),
+            size,
+        )
+        .on_hover_text(aurora_i18n::tr!("build-creator-create-tip"))
+        .clicked()
+        {
+            tool.activate(Tool::Create);
+        }
+        if crate::ui::widgets::action_button(
+            ui,
+            p,
+            "palette",
+            aurora_i18n::tr!("build-creator-texture"),
+            kind(tool.tab == 3),
+            size,
+        )
+        .on_hover_text(aurora_i18n::tr!("build-creator-texture-tip"))
+        .clicked()
+        {
+            tool.tab = 3;
+            tool.set_edit_mode(world, s, EditMode::Face);
+        }
+        if crate::ui::widgets::action_button(ui, p, "upload", aurora_i18n::tr!("build-creator-upload"), kind(false), size)
+            .on_hover_text(aurora_i18n::tr!("build-creator-upload-tip"))
+            .clicked()
+        {
+            tool.ui.requests.push(super::Request::UploadTexture);
+        }
+        if crate::ui::widgets::action_button(ui, p, "brush", aurora_i18n::tr!("build-creator-tattoo"), kind(false), size)
+            .on_hover_text(aurora_i18n::tr!("build-creator-tattoo-tip"))
+            .clicked()
+        {
+            tool.ui.requests.push(super::Request::LocalTexturePreview);
+        }
+        if crate::ui::widgets::action_button(ui, p, "box", aurora_i18n::tr!("build-creator-contents"), kind(tool.tab == 4), size)
+            .on_hover_text(aurora_i18n::tr!("build-creator-contents-tip"))
+            .clicked()
+        {
+            tool.tab = 4;
+        }
+    });
+    ui.add_space(4.0);
+}
+
 pub(super) fn footer(ui: &mut egui::Ui, p: &Palette, tool: &mut BuildTool, world: &mut World, s: &mut BuildSettings, mods: Mods) {
     let start = ui.cursor().min.y;
+    creator_bar(ui, p, tool, world, s);
     layout::panel(ui, p, tool, world, s, mods, crate::build::layout::Panel::Footer);
     ui.add_enabled_ui(!tool.ui.layout.organizing, |ui| {
         // the face selector, Invert and All, then Global / Local /
