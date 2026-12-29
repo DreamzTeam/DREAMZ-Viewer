@@ -69,6 +69,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref_name }}
           persist-credentials: false
       - name: Rust stable
         run: rustup toolchain install --profile minimal --no-self-update
@@ -219,6 +220,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref_name }}
           persist-credentials: false
       # ALSA for the sound, the rest for winit's X11 / Wayland back ends
       - name: System libraries
@@ -321,6 +323,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref_name }}
           persist-credentials: false
       - name: Rust stable
         run: rustup toolchain install --profile minimal --no-self-update
