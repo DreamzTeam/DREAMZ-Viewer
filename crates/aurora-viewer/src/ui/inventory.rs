@@ -2320,7 +2320,35 @@ fn item_row(
             })
             .inner;
         ui.set_opacity(opacity);
+        let row_rect = r.rect;
         item_response(ui, p, inv, it, r, permissions, st, prefs, facts, actions);
+        // DREAMZ quick toggle: hovering a wearable's row in the classic
+        // (Firestorm-style) tree offers Add / Detach (Take off for worn
+        // clothing, Wear for body parts and physics) at the right edge of
+        // the visible list, the same button Aurora's rows and the Closet
+        // tiles show (`aurora::rows::quick_buttons`). It overlays the row
+        // end instead of joining the layout, so names never shift and a
+        // long name scrolled sideways still gets its button in sight.
+        let clip = ui.clip_rect();
+        let band = egui::Rect::from_x_y_ranges(clip.x_range(), row_rect.y_range());
+        if ui.rect_contains_pointer(band) && ui.ctx().dragged_id().is_none() {
+            let quick = aurora::rows::quick_buttons(inv, *id, facts, aurora::Layout::Compact);
+            if !quick.is_empty() {
+                aurora::rows::show_quick(
+                    ui,
+                    p,
+                    inv,
+                    *id,
+                    &quick,
+                    clip.right() - 4.0,
+                    row_rect.center().y,
+                    st,
+                    prefs,
+                    facts,
+                    actions,
+                );
+            }
+        }
     });
 }
 

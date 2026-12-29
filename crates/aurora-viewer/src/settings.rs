@@ -3012,7 +3012,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 82;
+const SETTINGS_VERSION: u32 = 83;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5232,6 +5232,29 @@ impl Settings {
             }
             self.water_effects.wet_avatars = false;
         }
+        if self.settings_version < 83 {
+            // DREAMZ .42 (Kela: Realistic HD, then the highest
+            // anti-aliasing, black-screened her Victus): MSAA 8x
+            // multiplies every full-screen target (colour, depth,
+            // G-buffer) by eight; stacked on traced/soft/SSR
+            // passes it overruns a gaming laptop's video memory
+            // and the world draws black. A saved 8x in that stack
+            // moves once to SMAA (Realistic HD's own, native and
+            // sharp); picking 8x again afterwards is capped in
+            // `render_settings` instead of black-screening.
+            // Autotune also keeps its continuous guard on once,
+            // so a heavy place sheds invisible costs by itself.
+            if self.antialiasing == 4
+                && (self.ray_tracing.reflections || self.soft_shadows || self.ssr)
+            {
+                self.antialiasing = 6;
+            }
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            if self.autotune.target_fps < 30 {
+                self.autotune.target_fps = 30;
+            }
+        }
         if self.settings_version < 82 {
             // DREAMZ .41 (Kela: clicks/typing delayed everywhere,
             // wants it quicker and smooth): the 60 fps cap held
@@ -5862,11 +5885,19 @@ impl Settings {
             render_scale_percent: self.render_scale_percent.clamp(50, 100),
             water_effects,
             tree_sway: self.dreamz_living.tree_sway(),
+            // DREAMZ .42 safe cap: MSAA 8x never stacks on the
+            // traced/soft/SSR passes -- that combination refused
+            // its render targets on a Victus and drew black.
+            // Drawn at 4x there (still smooth, a quarter of the
+            // target memory); 8x alone on lighter settings stays.
             aa: match self.antialiasing {
                 0 => AntiAliasing::None,
                 1 => AntiAliasing::Fxaa,
                 2 => AntiAliasing::Msaa(2),
                 3 => AntiAliasing::Msaa(4),
+                4 if self.ray_tracing.reflections || self.soft_shadows || self.ssr => {
+                    AntiAliasing::Msaa(4)
+                }
                 4 => AntiAliasing::Msaa(8),
                 5 => AntiAliasing::Taa,
                 7 => AntiAliasing::Fsr(match self.fsr_quality {

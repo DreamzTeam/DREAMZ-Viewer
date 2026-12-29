@@ -277,6 +277,91 @@ pub struct Hold {
     user_render_scale: u32,
     applied_fsr_quality: u8,
     applied_render_scale: u32,
+    /// DREAMZ .42 effects lever: the user's invisible-cost
+    /// settings and what the lever last wrote (equal until it
+    /// sheds). A heavy place sheds these before the picture
+    /// itself is touched -- never the draw distance (.21),
+    /// never the resolution (.19 blur).
+    user_effects: Effects,
+    applied_effects: Effects,
+}
+
+/// The settings the .42 effects lever may shed, cheapest-looking
+/// first: particles, mirrors, water reflections, projector
+/// shadows, soft shadows, SSR.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Effects {
+    pub max_particles: u32,
+    pub mirrors: u8,
+    pub water_reflections: u8,
+    pub projector_shadow_limit: u8,
+    pub soft_shadows: bool,
+    pub ssr: bool,
+}
+
+impl Effects {
+    pub fn read(s: &Settings) -> Self {
+        Self {
+            max_particles: s.max_particles,
+            mirrors: s.mirrors,
+            water_reflections: s.water_reflections,
+            projector_shadow_limit: s.projector_shadow_limit,
+            soft_shadows: s.soft_shadows,
+            ssr: s.ssr,
+        }
+    }
+
+    fn write(self, s: &mut Settings) {
+        s.max_particles = self.max_particles;
+        s.mirrors = self.mirrors;
+        s.water_reflections = self.water_reflections;
+        s.projector_shadow_limit = self.projector_shadow_limit;
+        s.soft_shadows = self.soft_shadows;
+        s.ssr = self.ssr;
+    }
+
+    /// One step cheaper, or None at the floor.
+    fn shed(self) -> Option<Self> {
+        let mut e = self;
+        if e.max_particles > 2048 {
+            e.max_particles = 2048;
+        } else if e.mirrors > 1 {
+            e.mirrors = 1;
+        } else if e.water_reflections > 1 {
+            e.water_reflections = 1;
+        } else if e.projector_shadow_limit > 1 {
+            e.projector_shadow_limit = 1;
+        } else if e.soft_shadows {
+            e.soft_shadows = false;
+        } else if e.ssr {
+            e.ssr = false;
+        } else {
+            return None;
+        }
+        Some(e)
+    }
+
+    /// One step back toward `user` (reverse shed order), or None
+    /// when everything is already the user's.
+    fn restore_step(self, user: Self) -> Option<Self> {
+        let mut e = self;
+        if e.ssr != user.ssr {
+            e.ssr = user.ssr;
+        } else if e.soft_shadows != user.soft_shadows {
+            e.soft_shadows = user.soft_shadows;
+        } else if e.projector_shadow_limit != user.projector_shadow_limit {
+            e.projector_shadow_limit = user.projector_shadow_limit;
+        } else if e.water_reflections != user.water_reflections {
+            e.water_reflections = user.water_reflections;
+        } else if e.mirrors != user.mirrors {
+            e.mirrors = user.mirrors;
+        } else if e.max_particles != user.max_particles {
+            e.max_particles = user.max_particles;
+        } else {
+            return None;
+        }
+        Some(e)
+    }
 }
 
 /// Render-scale steps dynamic resolution walks (percent of the
@@ -312,7 +397,53 @@ impl Hold {
             user_render_scale: s.render_scale_percent,
             applied_fsr_quality: s.fsr_quality,
             applied_render_scale: s.render_scale_percent,
+            user_effects: Effects::read(s),
+            applied_effects: Effects::read(s),
         }
+    }
+
+    /// Whether the effects lever currently holds anything shed.
+    pub fn effects_shed(&self) -> bool {
+        self.applied_effects != self.user_effects
+    }
+
+    /// The user's effects, for the graphics level shown while
+    /// the lever holds shed values.
+    pub fn shown_effects(&self, s: &Settings) -> Effects {
+        let now = Effects::read(s);
+        Effects {
+            max_particles: if now.max_particles == self.applied_effects.max_particles { self.user_effects.max_particles } else { now.max_particles },
+            mirrors: if now.mirrors == self.applied_effects.mirrors { self.user_effects.mirrors } else { now.mirrors },
+            water_reflections: if now.water_reflections == self.applied_effects.water_reflections { self.user_effects.water_reflections } else { now.water_reflections },
+            projector_shadow_limit: if now.projector_shadow_limit == self.applied_effects.projector_shadow_limit { self.user_effects.projector_shadow_limit } else { now.projector_shadow_limit },
+            soft_shadows: if now.soft_shadows == self.applied_effects.soft_shadows { self.user_effects.soft_shadows } else { now.soft_shadows },
+            ssr: if now.ssr == self.applied_effects.ssr { self.user_effects.ssr } else { now.ssr },
+        }
+    }
+
+    /// One effects step down. False at the floor, or while
+    /// another hold has the values.
+    pub fn effects_step_down(&mut self, s: &mut Settings) -> bool {
+        self.sync(s);
+        if Self::others_hold(s) {
+            return false;
+        }
+        let Some(next) = Effects::read(s).shed() else { return false };
+        next.write(s);
+        self.applied_effects = next;
+        true
+    }
+
+    /// One effects step back up, never past the user's.
+    pub fn effects_step_up(&mut self, s: &mut Settings) -> bool {
+        self.sync(s);
+        if Self::others_hold(s) {
+            return false;
+        }
+        let Some(next) = Effects::read(s).restore_step(self.user_effects) else { return false };
+        next.write(s);
+        self.applied_effects = next;
+        true
     }
 
     /// The user's FSR mode, for the graphics level shown while
@@ -415,6 +546,22 @@ impl Hold {
             self.user_render_scale = s.render_scale_percent;
             self.applied_render_scale = s.render_scale_percent;
         }
+        // .42: an effect the user changed by hand is theirs
+        let now_e = Effects::read(s);
+        macro_rules! own {
+            ($f:ident) => {
+                if now_e.$f != self.applied_effects.$f {
+                    self.user_effects.$f = now_e.$f;
+                    self.applied_effects.$f = now_e.$f;
+                }
+            };
+        }
+        own!(max_particles);
+        own!(mirrors);
+        own!(water_reflections);
+        own!(projector_shadow_limit);
+        own!(soft_shadows);
+        own!(ssr);
     }
 
     /// Writes `to`, held within the user's values: the draw distance is
@@ -452,6 +599,7 @@ impl Hold {
             return;
         }
         s.max_avatars = self.user.max_avatars;
+        self.user_effects.write(s);
         s.fsr_quality = self.user_fsr_quality;
         if !s.render_scale_auto {
             s.render_scale_percent = self.user_render_scale;
@@ -472,6 +620,9 @@ impl Hold {
         }
         let stepping = s.draw_stepping.is_some();
         let now = Tuned::read(s);
+        let effects = Effects::read(s);
+        let fsr_quality = s.fsr_quality;
+        let render_scale = s.render_scale_percent;
         if let Some(h) = &mut s.autotune_hold {
             if !stepping {
                 h.user.draw_distance = now.draw_distance;
@@ -479,10 +630,12 @@ impl Hold {
             }
             h.user.max_avatars = now.max_avatars;
             h.applied.max_avatars = now.max_avatars;
-            h.user_fsr_quality = s.fsr_quality;
-            h.applied_fsr_quality = s.fsr_quality;
-            h.user_render_scale = s.render_scale_percent;
-            h.applied_render_scale = s.render_scale_percent;
+            h.user_fsr_quality = fsr_quality;
+            h.applied_fsr_quality = fsr_quality;
+            h.user_render_scale = render_scale;
+            h.applied_render_scale = render_scale;
+            h.user_effects = effects;
+            h.applied_effects = effects;
         }
     }
 

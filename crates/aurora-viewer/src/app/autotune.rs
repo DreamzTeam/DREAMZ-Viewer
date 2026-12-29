@@ -30,6 +30,8 @@ pub(crate) struct State {
     /// The last dynamic-resolution step, either way (the values
     /// themselves are held in `settings.autotune_hold`).
     last_resolution_change: Option<Instant>,
+    /// The last .42 effects-lever step, either way.
+    last_effects_change: Option<Instant>,
 }
 
 /// Least time between two dynamic-resolution steps back up
@@ -82,6 +84,7 @@ impl App {
             log::info!("autotune: stop, nothing changed");
         }
         self.autotune.last_resolution_change = None;
+        self.autotune.last_effects_change = None;
         self.autotune_clear_scene();
     }
 
@@ -98,6 +101,7 @@ impl App {
         // the resolution found stays as the user's too (the hold
         // dropped below without restoring)
         self.autotune.last_resolution_change = None;
+        self.autotune.last_effects_change = None;
         if self.settings.autotune_hold.take().is_some() {
             log::info!(
                 "autotune: values kept as the user's, draw distance {} m, avatars in full {}",
@@ -197,6 +201,7 @@ impl App {
         self.settings.autotune_hold = hold;
         if !paused {
             self.resolution_frame(&config, held_to, applied, user);
+            self.effects_frame(&config, held_to);
         }
         self.autotune_scene(user);
     }
@@ -244,6 +249,64 @@ impl App {
                 "autotune: dynamic resolution back up -> FSR mode {}, render scale {}%",
                 self.settings.fsr_quality,
                 self.settings.render_scale_percent
+            );
+        }
+    }
+
+    /// DREAMZ .42 (Kela: no matter which setting she selects it
+    /// lags, graphics tripping): auto performance scaling that
+    /// keeps the best graphics she picked. When the median
+    /// frame stays well past the target, shed one invisible
+    /// cost at a time (particles, mirrors, water reflections,
+    /// projector shadows, soft shadows, SSR -- settings/
+    /// autotune.rs); with real headroom, give them back one at
+    /// a time. Never the draw distance (.21), never the
+    /// resolution (.19 blur), never her anti-aliasing or grade.
+    /// Steps are seconds apart so a pipeline rebuild for soft
+    /// shadows/SSR is rare, and the old set keeps drawing
+    /// while it compiles (no black frame).
+    fn effects_frame(&mut self, config: &crate::settings::autotune::Config, held_to: f32) {
+        let Some(frame_ms) = self.autotune.tuner.as_ref().and_then(Tuner::frame_ms) else {
+            return;
+        };
+        let target_ms = 1000.0 / effective_target(config, held_to);
+        let now = Instant::now();
+        let shed = self.settings.autotune_hold.as_ref().is_some_and(|h| h.effects_shed());
+        // down: clearly past target; up: clearly inside it
+        let (down, wait) = if frame_ms > target_ms * 1.25 {
+            (true, Duration::from_secs(3))
+        } else if shed && frame_ms < target_ms * 0.75 {
+            (false, Duration::from_secs(5))
+        } else {
+            return;
+        };
+        if self.autotune.last_effects_change.is_some_and(|t| now < t + wait) {
+            return;
+        }
+        let mut hold = match self.settings.autotune_hold.take() {
+            Some(h) => h,
+            None if down => Hold::new(&self.settings),
+            None => return,
+        };
+        let stepped = if down {
+            hold.effects_step_down(&mut self.settings)
+        } else {
+            hold.effects_step_up(&mut self.settings)
+        };
+        self.settings.autotune_hold = Some(hold);
+        if stepped {
+            self.autotune.last_effects_change = Some(now);
+            log::info!(
+                "autotune: effects {} (median {:.1} ms, target {:.1} ms) -> particles {}, mirrors {}, water {}, projectors {}, soft {}, SSR {}",
+                if down { "shed" } else { "back up" },
+                frame_ms,
+                target_ms,
+                self.settings.max_particles,
+                self.settings.mirrors,
+                self.settings.water_reflections,
+                self.settings.projector_shadow_limit,
+                self.settings.soft_shadows,
+                self.settings.ssr
             );
         }
     }
