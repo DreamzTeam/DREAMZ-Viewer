@@ -900,9 +900,13 @@ impl DreamzFilter {
         self.vignette = fix(self.vignette, 0.0, 0.8, d.vignette);
         self.sharpness = fix(self.sharpness, 0.0, 1.0, d.sharpness);
         self.bloom = fix(self.bloom, 0.0, 0.8, d.bloom);
+        // .40: Avatar Enhance never blooms/glosses (Kela: no oil),
+        // even if a saved slider value says otherwise.
+        if self.preset == 5 {
+            self.bloom = 0.0;
+        }
     }
 }
-
 
 /// DREAMZ Physics panel (.32, Preferences > Avatars > Animations): viewer-only
 /// body/hair/jewelry motion for our own avatar. Nothing is sent to the
@@ -926,7 +930,13 @@ pub struct DreamzPhysics {
 }
 impl Default for DreamzPhysics {
     fn default() -> Self {
-        Self { on: false, body: 1.0, hair: 0.6, jewelry: 0.8, presets: Default::default() }
+        Self {
+            on: false,
+            body: 1.0,
+            hair: 0.6,
+            jewelry: 0.8,
+            presets: Default::default(),
+        }
     }
 }
 impl DreamzPhysics {
@@ -961,10 +971,18 @@ pub struct DreamzExtras {
     pub lag_free_photo: bool,
 }
 impl Default for DreamzExtras {
-    fn default() -> Self { Self { auto_outfit: false, auto_outfit_mins: 30, lag_free_photo: false } }
+    fn default() -> Self {
+        Self {
+            auto_outfit: false,
+            auto_outfit_mins: 30,
+            lag_free_photo: false,
+        }
+    }
 }
 impl DreamzExtras {
-    pub fn sanitize(&mut self) { self.auto_outfit_mins = self.auto_outfit_mins.clamp(5, 240); }
+    pub fn sanitize(&mut self) {
+        self.auto_outfit_mins = self.auto_outfit_mins.clamp(5, 240);
+    }
 }
 
 /// DREAMZ Living World (.33, Preferences > Graphics): trees and plants
@@ -991,27 +1009,40 @@ pub struct DreamzLiving {
     #[serde(default = "default_skin_gloss")]
     pub skin_gloss: f32,
 }
-fn default_skin_gloss() -> f32 { 0.0 }
+fn default_skin_gloss() -> f32 {
+    0.0
+}
 impl Default for DreamzLiving {
-    fn default() -> Self { Self { on: true, trees: 1.0, jewelry_shine: 1.0, skin_gloss: default_skin_gloss() } }
+    fn default() -> Self {
+        Self {
+            on: true,
+            trees: 1.0,
+            jewelry_shine: 1.0,
+            skin_gloss: default_skin_gloss(),
+        }
+    }
 }
 impl DreamzLiving {
     pub fn sanitize(&mut self) {
         let fix = |v: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { 1.0 };
         self.trees = fix(self.trees);
         self.jewelry_shine = fix(self.jewelry_shine);
-        self.skin_gloss = if self.skin_gloss.is_finite() {
-            self.skin_gloss.clamp(0.0, 2.0)
-        } else {
-            default_skin_gloss()
-        };
+        // .40: no oil, ever (Kela). Any saved amount is dropped
+        // at load, not merely defaulted away.
+        self.skin_gloss = 0.0;
     }
     /// Sway the renderer gets (0 while off).
-    pub fn tree_sway(&self) -> f32 { if self.on { self.trees } else { 0.0 } }
+    pub fn tree_sway(&self) -> f32 {
+        if self.on { self.trees } else { 0.0 }
+    }
     /// Shine the scene gets (0 while off).
-    pub fn shine(&self) -> f32 { if self.on { self.jewelry_shine } else { 0.0 } }
-    /// Skin gloss the scene gets (0 while off).
-    pub fn skin(&self) -> f32 { if self.on { self.skin_gloss } else { 0.0 } }
+    pub fn shine(&self) -> f32 {
+        if self.on { self.jewelry_shine } else { 0.0 }
+    }
+    /// Skin gloss the scene gets: always 0 (.40, Kela: no oil).
+    pub fn skin(&self) -> f32 {
+        0.0
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -1029,14 +1060,24 @@ pub struct DreamzCinematic {
 }
 impl Default for DreamzCinematic {
     fn default() -> Self {
-        Self { on: false, smooth_follow: 0.6, slow_zoom: true, orbit: false, orbit_speed: 0.08 }
+        Self {
+            on: false,
+            smooth_follow: 0.6,
+            slow_zoom: true,
+            orbit: false,
+            orbit_speed: 0.08,
+        }
     }
 }
 impl DreamzCinematic {
     pub fn sanitize(&mut self) {
-        if !self.smooth_follow.is_finite() { self.smooth_follow = 0.6; }
+        if !self.smooth_follow.is_finite() {
+            self.smooth_follow = 0.6;
+        }
         self.smooth_follow = self.smooth_follow.clamp(0.0, 1.0);
-        if !self.orbit_speed.is_finite() { self.orbit_speed = 0.08; }
+        if !self.orbit_speed.is_finite() {
+            self.orbit_speed = 0.08;
+        }
         self.orbit_speed = self.orbit_speed.clamp(0.01, 0.5);
     }
     /// The camera settings a frame uses while cinematic mode is on: the
@@ -2971,7 +3012,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 80;
+const SETTINGS_VERSION: u32 = 81;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5177,6 +5218,19 @@ impl Settings {
                 toolbar.bottom_style.sizing = Some(crate::ui::toolbar::Sizing::Auto);
                 toolbar.bottom_style.align = Some(crate::ui::toolbar::Align::Start);
             }
+        }
+        if self.settings_version < 81 {
+            // DREAMZ .40 (Kela: avatar looks oily, fix it, no oil
+            // anymore): skin gloss zeroed again and now hard-off in
+            // sanitize/skin(), Avatar Enhance bloom zeroed, and the
+            // enhanced-water wet-avatar look off once so skin does
+            // not shine wet near water. Jewelry shine amount is
+            // kept; .40 only stops it landing on skin/clothing.
+            self.dreamz_living.skin_gloss = 0.0;
+            if self.dreamz_filter.preset == 5 {
+                self.dreamz_filter.bloom = 0.0;
+            }
+            self.water_effects.wet_avatars = false;
         }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13

@@ -15155,11 +15155,17 @@ impl App {
             },
             glow: self.settings.glow,
             bloom: {
-                let base = if self.settings.bloom { self.settings.bloom_strength } else { 0.0 };
-                if self.settings.dreamz_filter.on {
-                    base.max(self.settings.dreamz_filter.bloom)
+                // .40: Avatar Enhance never blooms (Kela: no oil),
+                // not even from the general bloom switch.
+                if self.settings.dreamz_filter.on && self.settings.dreamz_filter.preset == 5 {
+                    0.0
                 } else {
-                    base
+                    let base = if self.settings.bloom { self.settings.bloom_strength } else { 0.0 };
+                    if self.settings.dreamz_filter.on {
+                        base.max(self.settings.dreamz_filter.bloom)
+                    } else {
+                        base
+                    }
                 }
             },
             dreamz_filter: {
