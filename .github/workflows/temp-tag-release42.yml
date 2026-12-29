@@ -1,0 +1,35 @@
+name: temp-tag-release42
+on:
+  push:
+    branches: [temp-tag-release42]
+    paths: [".github/workflows/temp-tag-release42.yml"]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Tag DREAMZ .42
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          case "$(git rev-parse HEAD)" in 0fb10d1*) ;; *) echo "main moved: $(git rev-parse HEAD)"; exit 1;; esac
+          git config user.name "DreamzTeam"
+          git config user.email "DreamzTeam@users.noreply.github.com"
+          if git rev-parse v0.1.0-dreamz.42 >/dev/null 2>&1; then
+            test "$(git rev-list -n 1 v0.1.0-dreamz.42)" = "$(git rev-parse HEAD)"
+          else
+            git tag -a v0.1.0-dreamz.42 -m "DREAMZ .42"
+            git push origin v0.1.0-dreamz.42
+          fi
+  release:
+    needs: tag
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: v0.1.0-dreamz.42
+    secrets: inherit
