@@ -4663,22 +4663,11 @@ impl App {
             }
             return;
         }
-        if let NetEvent::ScriptTeleportRequest { flags, .. } = ev {
-            // llMapDestination asked for the map (BEACON_SHOW_MAP). Its search
-            // takes the keyboard only with BEACON_FOCUS_MAP, which the server
-            // sets by default: process_script_teleport_request sets the
-            // floater's auto-focus from it before openFloater
-            // (indra/newview/llviewermessage.cpp).
-            // An already open map comes to the front either way
-            // (setVisibleAndFrontmost); its search takes the keyboard again
-            // only with the flag (LLFloaterWorldMap::onOpen runs on every show).
-            // Without the flag, a map in its window outside is not raised
-            // either: the system would give it the focus.
-            if flags & aurora_net::beacon::FOCUS_MAP == 0 {
-                ui::widgets::show_floater_quietly(&self.egui_ctx, "worldmap", &mut self.panels.world_map);
-            } else {
-                self.show_world_map();
-            }
+        if let NetEvent::ScriptTeleportRequest { .. } = ev {
+            // DREAMZ .43: llMapDestination never opens the world map by
+            // itself (clicking a scripted floor did); World::apply tracks
+            // the destination, and the map opens only from its button or
+            // Ctrl+M.
             return;
         }
         if let NetEvent::AvatarRenderInfo { handle, visibility } = ev {

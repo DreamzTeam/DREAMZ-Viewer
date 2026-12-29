@@ -4835,15 +4835,14 @@ impl World {
                 flags,
             } => {
                 log::info!("llMapDestination from {object_name:?}: {region} {position:.0?}, flags {flags:#x}");
-                // the app opens the map (LLFloaterWorldMap::openFloater)
-                self.map
-                    .map_destination(&region, position, flags)
-                    .then_some(NetEvent::ScriptTeleportRequest {
-                        object_name,
-                        region,
-                        position,
-                        flags,
-                    })
+                // DREAMZ .43 (Kela: clicking the floor brought up the
+                // world map by itself): a scripted touch only tracks the
+                // destination (beacon / centre when she opens the map
+                // herself); it never opens the floater. The map opens
+                // only from its button or Ctrl+M, unlike
+                // LLFloaterWorldMap::openFloater on BEACON_SHOW_MAP.
+                self.map.map_destination(&region, position, flags);
+                None
             }
             NetEvent::MeanCollisions(list) => {
                 self.on_mean_collisions(list);
@@ -8092,6 +8091,26 @@ mod experience_environment_tests {
         assert_eq!(world.eep.pushing_experiences().len(), 1, "the same region keeps it");
         world.set_main_region(8);
         assert!(world.eep.pushing_experiences().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod map_destination_tests {
+    use super::*;
+
+    /// DREAMZ .43: a scripted floor's llMapDestination tracks the place
+    /// but is not handed on to open the world map by itself.
+    #[test]
+    fn a_scripted_map_destination_tracks_without_opening_the_map() {
+        let mut world = World::new(Arc::new(AvatarLibrary::load()));
+        let handed_on = world.apply(NetEvent::ScriptTeleportRequest {
+            object_name: "floor".into(),
+            region: "Nowhere".into(),
+            position: glam::Vec3::new(128.0, 128.0, 25.0),
+            flags: aurora_net::beacon::SHOW_MAP | aurora_net::beacon::FOCUS_MAP,
+        });
+        assert!(handed_on.is_none(), "nothing reaches the app to open the map");
+        assert!(world.map.focus_track, "the destination is still tracked");
     }
 }
 
