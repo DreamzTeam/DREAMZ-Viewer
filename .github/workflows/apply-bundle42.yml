@@ -1,0 +1,42 @@
+name: Apply bundle42
+on:
+  push:
+    branches: [temp-dreamz42-bundle]
+    paths: ['.github/workflows/apply-bundle42.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: temp-dreamz42-bundle
+      - name: Apply bundle
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib
+          files = [
+           'crates/aurora-viewer/src/settings.rs',
+           'crates/aurora-viewer/src/graphics_presets.rs',
+           'crates/aurora-viewer/src/settings/autotune.rs',
+           'crates/aurora-viewer/src/app/autotune.rs',
+           'crates/aurora-viewer/src/settings/autotune/tests.rs',
+           'crates/aurora-viewer/src/ui/inventory.rs',
+           'crates/aurora-viewer/src/ui/inventory/aurora/rows.rs',
+          ]
+          z = zipfile.ZipFile('dreamz-bundle42.zip')
+          names = set(z.namelist())
+          missing = [f for f in files if f not in names]
+          if missing:
+              raise SystemExit(f'Missing in zip: {missing}; entries: {sorted(names)}')
+          for f in files:
+              p = pathlib.Path(f); p.parent.mkdir(parents=True, exist_ok=True)
+              p.write_bytes(z.read(f))
+          PY
+          rm dreamz-bundle42.zip .github/workflows/apply-bundle42.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'DREAMZ .42'
+          git push origin HEAD:temp-dreamz42-bundle
