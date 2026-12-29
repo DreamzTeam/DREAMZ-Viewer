@@ -3012,7 +3012,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 81;
+const SETTINGS_VERSION: u32 = 82;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3908,7 +3908,7 @@ impl Default for Settings {
             tonemap_mix: TONEMAP_MIX,
             hdr_emissive: true,
             fps_cap: true,
-            fps_limit: 60,
+            fps_limit: 120,
             graphics_saved: Default::default(),
             graphics_saved_active: None,
             background_fps_cap: false,
@@ -5231,6 +5231,15 @@ impl Settings {
                 self.dreamz_filter.bloom = 0.0;
             }
             self.water_effects.wet_avatars = false;
+        }
+        if self.settings_version < 82 {
+            // DREAMZ .41 (Kela: clicks/typing delayed everywhere,
+            // wants it quicker and smooth): the 60 fps cap held
+            // every click and keystroke to its frame; 120 once.
+            // Lowering it back in Preferences afterwards stays.
+            if self.fps_cap && self.fps_limit < 120 {
+                self.fps_limit = 120;
+            }
         }
         if self.settings_version < 59 {
             // DREAMZ .14: no toast popups at all by default. .13
