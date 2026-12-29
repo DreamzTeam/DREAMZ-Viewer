@@ -1,0 +1,33 @@
+name: temp-apply-bundle40
+on:
+  push:
+    branches: [temp-dreamz40-bundle]
+    paths: ['.github/workflows/temp-apply-bundle40.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: temp-dreamz40-bundle
+      - name: Apply bundle40
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/bundle40
+          mkdir -p /tmp/bundle40
+          unzip -q dreamz-bundle40.zip -d /tmp/bundle40
+          unzip -l dreamz-bundle40.zip
+          for f in crates/aurora-viewer/src/settings.rs crates/aurora-viewer/src/scene/mod.rs crates/aurora-viewer/src/app.rs; do
+            test -f "/tmp/bundle40/$f"
+            mkdir -p "$(dirname "$f")"
+            cp "/tmp/bundle40/$f" "$f"
+          done
+          rm dreamz-bundle40.zip .github/workflows/temp-apply-bundle40.yml
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add crates/aurora-viewer/src/settings.rs crates/aurora-viewer/src/scene/mod.rs crates/aurora-viewer/src/app.rs dreamz-bundle40.zip .github/workflows/temp-apply-bundle40.yml
+          git status --short
+          git commit -m "DREAMZ .40"
+          git push origin temp-dreamz40-bundle
