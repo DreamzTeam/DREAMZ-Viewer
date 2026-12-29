@@ -1,0 +1,31 @@
+name: temp-apply-bundle39
+on:
+  push:
+    branches: [temp-dreamz39-bundle]
+    paths: ['.github/workflows/temp-apply-bundle39.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: temp-dreamz39-bundle
+      - name: Apply bundle39 and clean temp files
+        run: |
+          set -eux
+          unzip -o dreamz-bundle39.zip -d /tmp/bundle39
+          for f in crates/aurora-viewer/src/build/ui/compact.rs crates/aurora-viewer/src/build/ui/mod.rs crates/aurora-viewer/src/app.rs crates/aurora-viewer/src/ui/chat/phone.rs crates/aurora-i18n/locales/en.ftl crates/aurora-i18n/locales/fr.ftl crates/aurora-i18n/locales/ja.ftl; do
+            if [ -f "/tmp/bundle39/$f" ]; then src="/tmp/bundle39/$f"; else src=$(find /tmp/bundle39 -path "*/$f" | head -n1); fi
+            if [ -z "$src" ]; then src=$(find /tmp/bundle39 -name "$(basename "$f")" | head -n1); fi
+            test -n "$src"
+            mkdir -p "$(dirname "$f")"
+            cp "$src" "$f"
+          done
+          rm -f dreamz-bundle39.zip .github/workflows/temp-apply-bundle39.yml
+          git config user.name "DreamzTeam"
+          git config user.email "dreamzteam@noreply.local"
+          git add -A
+          git commit -m "DREAMZ .39"
+          git push origin HEAD:temp-dreamz39-bundle
