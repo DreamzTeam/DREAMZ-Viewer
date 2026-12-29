@@ -832,3 +832,46 @@ fn dynamic_resolution_walks_render_scale_without_fsr() {
     hold.restore(&mut s);
     assert_eq!(s.render_scale_percent, 90);
 }
+
+#[test]
+fn effects_lever_sheds_invisible_costs_and_gives_them_back() {
+    // DREAMZ .42: a heavy place sheds particles, mirrors, water,
+    // projectors, soft shadows, SSR -- in that order -- and
+    // headroom gives them back in reverse, never past the user's.
+    let mut s = Settings {
+        max_particles: 8192,
+        mirrors: 2,
+        water_reflections: 2,
+        projector_shadow_limit: 4,
+        soft_shadows: true,
+        ssr: true,
+        ..Settings::default()
+    };
+    let mut hold = Hold::new(&s);
+    assert!(!hold.effects_shed());
+    for _ in 0..6 {
+        assert!(hold.effects_step_down(&mut s));
+    }
+    assert_eq!(
+        (s.max_particles, s.mirrors, s.water_reflections, s.projector_shadow_limit, s.soft_shadows, s.ssr),
+        (2048, 1, 1, 1, false, false)
+    );
+    assert!(!hold.effects_step_down(&mut s), "the floor");
+    // the level shown is still the user's
+    let shown = hold.shown_effects(&s);
+    assert_eq!((shown.max_particles, shown.mirrors, shown.ssr), (8192, 2, true));
+    for _ in 0..6 {
+        assert!(hold.effects_step_up(&mut s));
+    }
+    assert_eq!(
+        (s.max_particles, s.mirrors, s.water_reflections, s.projector_shadow_limit, s.soft_shadows, s.ssr),
+        (8192, 2, 2, 4, true, true)
+    );
+    assert!(!hold.effects_shed());
+    // an effect changed by hand becomes the user's
+    assert!(hold.effects_step_down(&mut s));
+    s.max_particles = 4096;
+    hold.sync(&mut s);
+    hold.restore(&mut s);
+    assert_eq!(s.max_particles, 4096);
+}

@@ -14,7 +14,7 @@
 //! short instead of widening the list. The type icon, the name, its pills
 //! (worn, link) and favourite star, the rights at the end of the name, and
 //! from the medium width the columns (type, rights, date) at the right. A
-//! hovered wearable offers "Add" or "Take off" in place, and the wide
+//! hovered wearable offers "Add", "Detach" or "Take off" in place, and the wide
 //! window a "more actions" button. What a row does (selection, drag and
 //! drop, tooltip, menus) is `item_response` / `folder_response`, shared
 //! with the Legacy Viewer's window.
@@ -268,10 +268,12 @@ fn item_kind(it: &aurora_net::inventory::InvItem) -> String {
 
 /// What a hovered row offers in place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Quick {
+pub(in super::super) enum Quick {
     /// Add without replacing, independently of the double-click preferences.
     Add,
-    /// Wear a non-stackable wearable, or take off a worn item.
+    /// Detach a worn object (attachments detach; clothing is taken off).
+    Detach,
+    /// Wear a non-stackable wearable, or take off worn clothing.
     Wear(bool),
     /// Its "more actions" menu (the wide width).
     More,
@@ -281,7 +283,7 @@ const QUICK_H: f32 = 22.0;
 
 fn quick_width(ui: &egui::Ui, quick: Quick) -> f32 {
     match quick {
-        Quick::Add | Quick::Wear(_) => {
+        Quick::Add | Quick::Detach | Quick::Wear(_) => {
             let label = quick_label(quick);
             ui.painter()
                 .layout_no_wrap(label.to_owned(), egui::FontId::proportional(SMALL), Color32::PLACEHOLDER)
@@ -296,6 +298,7 @@ fn quick_width(ui: &egui::Ui, quick: Quick) -> f32 {
 fn quick_label(quick: Quick) -> &'static str {
     match quick {
         Quick::Add => aurora_i18n::tr!("common-add"),
+        Quick::Detach => aurora_i18n::tr!("common-detach"),
         Quick::Wear(true) => aurora_i18n::tr!("inventory-take-off"),
         Quick::Wear(false) => aurora_i18n::tr!("common-wear"),
         Quick::More => aurora_i18n::tr!("inventory-more-actions"),
@@ -305,7 +308,7 @@ fn quick_label(quick: Quick) -> &'static str {
 /// The buttons a hovered item shows: add or take off a wearable, and
 /// "more actions" at the wide width. Body parts and physics only replace;
 /// a worn body part cannot be taken off.
-pub(super) fn quick_buttons(inv: &Inventory, id: Uuid, facts: &Facts, layout: Layout) -> Vec<Quick> {
+pub(in super::super) fn quick_buttons(inv: &Inventory, id: Uuid, facts: &Facts, layout: Layout) -> Vec<Quick> {
     let mut quick = Vec::new();
     if let Some(original) = rules::original(inv, id).and_then(|id| inv.items.get(&id))
         && matches!(original.asset_type, 5 | 6 | 13)
@@ -314,7 +317,13 @@ pub(super) fn quick_buttons(inv: &Inventory, id: Uuid, facts: &Facts, layout: La
         let worn = facts.worn.contains(&original.id);
         if !(worn && original.asset_type == 13) {
             let add = !worn && (original.asset_type == 6 || (original.asset_type == 5 && original.flags & 0xff != 15));
-            quick.push(if add { Quick::Add } else { Quick::Wear(worn) });
+            quick.push(if worn && original.asset_type == 6 {
+                Quick::Detach
+            } else if add {
+                Quick::Add
+            } else {
+                Quick::Wear(worn)
+            });
         }
     }
     if layout == Layout::Wide {
@@ -325,7 +334,7 @@ pub(super) fn quick_buttons(inv: &Inventory, id: Uuid, facts: &Facts, layout: La
 
 /// Draw the quick buttons ending at `right`, centred on `center_y`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn show_quick(
+pub(in super::super) fn show_quick(
     ui: &mut egui::Ui,
     p: &Palette,
     inv: &Inventory,
@@ -348,7 +357,7 @@ pub(super) fn show_quick(
         x = rect.left() - 4.0;
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt(("inventory_quick", id, n)));
         match q {
-            Quick::Add | Quick::Wear(_) => {
+            Quick::Add | Quick::Detach | Quick::Wear(_) => {
                 let clicked = child
                     .add_enabled_ui(
                         st.pending.is_none() && !facts.appearance_busy && facts.rlva_allows(inv, id, *q == Quick::Add),
@@ -1092,7 +1101,7 @@ pub(super) mod tests {
     fn a_worn_body_part_offers_nothing_to_take_off() {
         use aurora_net::inventory::InvItem;
         let mut inv = Inventory::default();
-        for (n, asset_type) in [(1_u128, 13), (2, 5), (3, 7)] {
+        for (n, asset_type) in [(1_u128, 13), (2, 5), (3, 7), (4, 6)] {
             inv.items.insert(
                 Uuid::from_u128(n),
                 InvItem {
@@ -1105,18 +1114,30 @@ pub(super) mod tests {
         let mut facts = Facts::default();
         facts.worn.insert(Uuid::from_u128(1));
         facts.worn.insert(Uuid::from_u128(2));
+        facts.worn.insert(Uuid::from_u128(4));
         assert!(quick_buttons(&inv, Uuid::from_u128(1), &facts, Layout::Compact).is_empty());
         assert_eq!(
             quick_buttons(&inv, Uuid::from_u128(2), &facts, Layout::Compact),
             [Quick::Wear(true)]
         );
         assert_eq!(quick_buttons(&inv, Uuid::from_u128(3), &facts, Layout::Wide), [Quick::More]);
+        assert_eq!(
+            quick_buttons(&inv, Uuid::from_u128(4), &facts, Layout::Compact),
+            [Quick::Detach],
+            "a worn object detaches"
+        );
+        assert_eq!(quick_label(Quick::Detach), aurora_i18n::tr!("common-detach"));
         facts.worn.clear();
         assert_eq!(
             quick_buttons(&inv, Uuid::from_u128(1), &facts, Layout::Wide),
             [Quick::Wear(false), Quick::More]
         );
         assert_eq!(quick_buttons(&inv, Uuid::from_u128(2), &facts, Layout::Compact), [Quick::Add]);
+        assert_eq!(
+            quick_buttons(&inv, Uuid::from_u128(4), &facts, Layout::Compact),
+            [Quick::Add],
+            "an unworn object adds"
+        );
         assert_eq!(quick_label(Quick::Add), aurora_i18n::tr!("common-add"));
         inv.items.get_mut(&Uuid::from_u128(2)).unwrap().flags = 15;
         assert_eq!(

@@ -306,14 +306,24 @@ impl Preset {
             // reflections) overran video memory. Capped to a
             // load a gaming laptop actually draws -- still past
             // Vivid in detail, native resolution kept.
+            // DREAMZ .42 (Kela: Realistic HD + 8x anti-aliasing
+            // black-screened her Victus and lagged at every
+            // setting): capped to what a gaming laptop actually
+            // draws -- 192 m, 16 avatars in full at a complexity
+            // limit, one mirror, half-resolution water, two
+            // projector shadows. The look stays (native
+            // resolution, SMAA, SSR, traced shadows/indirect);
+            // Autotune sheds the invisible costs first when a
+            // place is heavy and gives them back with headroom
+            // (settings/autotune.rs effects lever).
             Preset::Realistic => Values {
-                draw_distance: 256.0,
+                draw_distance: 192.0,
                 lod_factor: 3.0,
-                max_avatars: 24,
-                max_complexity: 0,
-                projector_shadow_limit: 4,
+                max_avatars: 16,
+                max_complexity: 350_000,
+                projector_shadow_limit: 2,
                 water_reflections: 2,
-                mirrors: 2,
+                mirrors: 1,
                 antialiasing: 6,
                 sharpen: 0.5,
                 ssr: true,
@@ -989,9 +999,16 @@ impl Effects {
     pub const REALISTIC: Effects = Effects {
         // .19: no stronger glow than Vivid (black-screen fix
         // above); natural light, not glow
+        // .42: soft shadows and traced reflections off -- with
+        // SSR, probes and traced shadows/indirect the picture
+        // stays realistic, and a Victus-class card is not asked
+        // for two more full-screen traced passes (the black
+        // screen / lag Kela hit). Vivid keeps its own look.
         bloom_strength: 0.08,
+        soft_shadows: false,
         shadow_softness: 0.3,
         screen_indirect_intensity: 0.6,
+        ray_tracing: crate::settings::RayTracingSettings::DELUXE,
         ..Effects::VIVID
     };
     /// The former Deluxe's, before Deluxe (RT): the contact shadows and
@@ -1202,22 +1219,26 @@ impl Values {
             .autotune_hold
             .as_ref()
             .map_or_else(|| crate::settings::autotune::Tuned::read(s), |h| h.shown(s));
+        // .42: the effects Autotune shed for speed are the user's
+        // here too, so the level shown does not flip to Custom
+        // while a heavy place is being carried
+        let shed = s.autotune_hold.as_ref().map(|h| h.shown_effects(s));
         Values {
             draw_distance: tuned.draw_distance,
             lod_factor: s.lod_factor,
             tree_lod_factor: s.tree_lod_factor,
             max_avatars: tuned.max_avatars,
             max_complexity: s.max_complexity,
-            max_particles: s.max_particles,
+            max_particles: shed.map_or(s.max_particles, |e| e.max_particles),
             shadow_quality: s.shadow_quality,
             projector_shadows: s.projector_shadows,
-            projector_shadow_limit: s.projector_shadow_limit,
+            projector_shadow_limit: shed.map_or(s.projector_shadow_limit, |e| e.projector_shadow_limit),
             ssao: s.ssao,
             ao_method: s.ao_method,
             gtao_quality: s.gtao_quality,
-            water_reflections: s.water_reflections,
-            mirrors: s.mirrors,
-            ssr: s.ssr,
+            water_reflections: shed.map_or(s.water_reflections, |e| e.water_reflections),
+            mirrors: shed.map_or(s.mirrors, |e| e.mirrors),
+            ssr: shed.map_or(s.ssr, |e| e.ssr),
             reflection_probes: s.reflection_probes,
             probe_count: s.probe_count,
             antialiasing: s.antialiasing,
@@ -1233,7 +1254,7 @@ impl Values {
                 bloom: s.bloom,
                 bloom_strength: s.bloom_strength,
                 contact_shadows: s.contact_shadows,
-                soft_shadows: s.soft_shadows,
+                soft_shadows: shed.map_or(s.soft_shadows, |e| e.soft_shadows),
                 shadow_softness: s.shadow_softness,
                 screen_indirect_light: s.screen_indirect_light,
                 screen_indirect_intensity: s.screen_indirect_intensity,
@@ -1433,7 +1454,7 @@ mod tests {
     }
 
     #[test]
-    fn dreamz_realistic_hd_is_everything_maxed_at_native_resolution() {
+    fn dreamz_realistic_hd_is_capped_for_a_gaming_laptop_at_native_resolution() {
         let mut s = Settings {
             glow: false,
             render_scale_percent: 67,
@@ -1442,13 +1463,14 @@ mod tests {
         };
         Preset::Realistic.apply(&mut s);
         assert_eq!(Preset::matching(&s), Some(Preset::Realistic));
-        // .19 black-screen cap: still farther than Vivid, native, drawable
-        assert_eq!((s.draw_distance, s.lod_factor), (256.0, 3.0));
-        assert_eq!((s.max_avatars, s.max_complexity, s.max_particles), (24, 0, 8192));
-        assert_eq!((s.shadow_quality, s.water_reflections, s.mirrors), (4, 2, 2));
+        // .42 Victus cap (black screen + lag at every setting):
+        // native and realistic, at a load the card draws
+        assert_eq!((s.draw_distance, s.lod_factor), (192.0, 3.0));
+        assert_eq!((s.max_avatars, s.max_complexity, s.max_particles), (16, 350_000, 8192));
+        assert_eq!((s.shadow_quality, s.water_reflections, s.mirrors), (4, 2, 1));
         assert_eq!((s.ao_method, s.gtao_quality, s.anisotropy), (1, 3, 16));
-        assert!(s.ray_tracing.enabled && s.ray_tracing.reflections && s.ssr);
-        assert!(s.soft_shadows && s.contact_shadows && s.screen_indirect_light && s.glow);
+        assert!(s.ray_tracing.enabled && s.ray_tracing.indirect && !s.ray_tracing.reflections && s.ssr);
+        assert!(!s.soft_shadows && s.contact_shadows && s.screen_indirect_light && s.glow);
         // native resolution, SMAA not FSR: true 4K/8K detail
         assert_eq!(s.antialiasing, 6);
         assert_eq!((s.render_scale_percent, s.render_scale_auto), (100, false));
