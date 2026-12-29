@@ -198,13 +198,20 @@ impl State {
         if pinned.is_empty() {
             return;
         }
-        self.order
-            .sort_by_key(|id| pinned.iter().position(|pin| pin == id).unwrap_or(usize::MAX));
+        // .41: called every frame; already in pin order costs a
+        // scan, not a sort
+        let key = |id: &Uuid| pinned.iter().position(|pin| pin == id).unwrap_or(usize::MAX);
+        if !self.order.is_sorted_by_key(key) {
+            self.order.sort_by_key(key);
+        }
     }
 
     pub fn sessions(&self, world: &World) -> Vec<(Uuid, usize)> {
-        let unread: HashMap<_, _> = world.social.ims.iter().map(|s| (s.other, s.unread)).collect();
-        self.order.iter().filter_map(|id| unread.get(id).map(|n| (*id, *n))).collect()
+        // .41: no HashMap built every frame for a handful of IMs
+        self.order
+            .iter()
+            .filter_map(|id| world.social.ims.iter().find(|s| s.other == *id).map(|s| (*id, s.unread)))
+            .collect()
     }
 
     /// The drag of an entry starts: where the pointer took it.

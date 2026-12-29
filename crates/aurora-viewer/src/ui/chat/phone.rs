@@ -97,19 +97,22 @@ enum Row {
 /// (case-insensitive).
 fn rows(filter: &str, pinned: &[Uuid], sessions: &[(Uuid, usize)], name_of: impl Fn(&Uuid) -> String) -> Vec<Row> {
     let filter = filter.trim().to_lowercase();
-    let keeps = |name: &str| filter.is_empty() || name.to_lowercase().contains(&filter);
+    // .41: no search typed, no name lookups at all -- this runs
+    // every frame and naming every conversation each time made
+    // clicks and typing in the phone feel delayed
+    let keeps = |id: &Uuid| filter.is_empty() || name_of(id).to_lowercase().contains(&filter);
     let mut out = Vec::new();
     let mut placed: Vec<Uuid> = Vec::new();
     for id in pinned {
         if let Some((_, unread)) = sessions.iter().find(|(other, _)| other == id)
-            && keeps(&name_of(id))
+            && keeps(id)
         {
             out.push(Row::Conversation(*id, *unread));
             placed.push(*id);
         }
     }
     for (id, unread) in sessions {
-        if !placed.contains(id) && keeps(&name_of(id)) {
+        if !placed.contains(id) && keeps(id) {
             out.push(Row::Conversation(*id, *unread));
             placed.push(*id);
         }
@@ -2507,7 +2510,9 @@ fn contacts(
         });
         st.phone_contacts_cache = Some((filter, sig, rows));
     }
-    let rows = st.phone_contacts_cache.as_ref().map(|(_, _, r)| r.clone()).unwrap_or_default();
+    // .41: take the cached rows out for the frame instead of
+    // cloning every name every frame; put back below
+    let rows = st.phone_contacts_cache.take().map(|(_, _, r)| r).unwrap_or_default();
     if rows.is_empty() {
         ui.add_space(10.0);
         ui.label(
@@ -2515,6 +2520,7 @@ fn contacts(
                 .size(13.5)
                 .color(p.muted),
         );
+        st.phone_contacts_cache = Some((st.phone_contact_search.clone(), sig, rows));
         return;
     }
     let height = ui.available_height();
@@ -2540,6 +2546,7 @@ fn contacts(
                 }
             }
         });
+    st.phone_contacts_cache = Some((st.phone_contact_search.clone(), sig, rows));
 }
 
 /// The Calls tab: a ringing invitation to answer, the call in
@@ -2803,7 +2810,9 @@ fn list(
         .into_iter()
         .filter(|(id, _)| !st.popped.contains(Some(*id)))
         .collect();
-    st.reorder.pin_first(&st.pinned.clone());
+    let pinned_take = std::mem::take(&mut st.pinned);
+    st.reorder.pin_first(&pinned_take);
+    st.pinned = pinned_take;
     // .29 pinned people across the top, iMessage-style: big round
     // bubbles, always there (even with no open conversation),
     // unread badge on the bubble, tap opens the conversation,
@@ -2855,10 +2864,8 @@ fn list(
         ui.add_space(4.0);
     }
 
-    let filter = st.phone_search.clone();
-    let pinned_all = st.pinned.clone();
-    let list_rows = rows(&filter, &pinned_all, &sessions, |id| sidebar::tab_title(world, id));
-    let no_current = sessions.is_empty() && filter.trim().is_empty();
+    let list_rows = rows(&st.phone_search, &st.pinned, &sessions, |id| sidebar::tab_title(world, id));
+    let no_current = sessions.is_empty() && st.phone_search.trim().is_empty();
     if no_current {
         ui.add_space(10.0);
         ui.label(
@@ -2873,8 +2880,10 @@ fn list(
         .id_salt("phone_messages")
         .max_height(height)
         .animated(false)
-        .show(ui, |ui| {
-            for Row::Conversation(id, unread) in list_rows {
+        // .41: only the rows on screen are drawn (names, previews
+        // and pictures of the rest cost nothing per frame)
+        .show_rows(ui, ROW_H, list_rows.len(), |ui, range| {
+            for Row::Conversation(id, unread) in list_rows[range].iter().copied() {
                 let name = sidebar::tab_title(world, &id);
                 let kind = sidebar::kind(world, &id);
                 if kind == sidebar::Kind::Private {

@@ -361,6 +361,13 @@ impl Theme {
         // copied (chat and IM messages, notification bodies, profile texts,
         // UUIDs, covenant) opts back in with `Label::selectable(true)`.
         style.interaction.selectable_labels = false;
+        // DREAMZ .41 (Kela: clicks and typing feel delayed, wants
+        // everything quicker but still smooth): egui's 0.2s
+        // transitions (menus, windows, sections, switches) run in
+        // 0.08s, and scroll-to animations land sooner. Every
+        // window, not just the phone.
+        style.animation_time = ANIMATION_TIME;
+        style.scroll_animation = egui::style::ScrollAnimation::new(2400.0, egui::emath::Rangef::new(0.04, 0.14));
         if let Some(h) = style.text_styles.get_mut(&egui::TextStyle::Heading) {
             h.size = 15.0;
         }
@@ -378,12 +385,17 @@ impl Theme {
     }
 }
 
+/// DREAMZ .41: the interface's transition time, quicker than
+/// egui's 0.2s default and still smooth (Kela: stuff should move
+/// quicker, smoothly, everywhere).
+pub const ANIMATION_TIME: f32 = 0.08;
+
 /// "Reduce animations" (Preferences › Accessibility): egui's own
 /// transitions (windows and menus fading in, sections unrolling, switches
-/// sliding) end at once; egui's duration otherwise. Checked every frame,
-/// since `Theme::apply` (a skin reload) restores egui's style.
+/// sliding) end at once; the DREAMZ duration otherwise. Checked every
+/// frame, since `Theme::apply` (a skin reload) restores egui's style.
 pub fn apply_motion(ctx: &egui::Context, reduce: bool) {
-    let wanted = if reduce { 0.0 } else { egui::Style::default().animation_time };
+    let wanted = if reduce { 0.0 } else { ANIMATION_TIME };
     if ctx.global_style().animation_time != wanted {
         ctx.all_styles_mut(|s| s.animation_time = wanted);
     }
@@ -578,7 +590,7 @@ mod tests {
     #[test]
     fn reduced_motion_ends_egui_transitions() {
         let ctx = egui::Context::default();
-        let normal = egui::Style::default().animation_time;
+        let normal = ANIMATION_TIME;
         assert!(normal > 0.0);
         apply_motion(&ctx, true);
         assert_eq!(ctx.global_style().animation_time, 0.0);
