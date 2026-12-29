@@ -2269,7 +2269,6 @@ fn restore_suppressed_sounds(
     }
 }
 
-
 /// .32 voice note: 48 kHz mono 16-bit WAV.
 fn write_wav_48k(path: &std::path::Path, samples: &[f32]) -> std::io::Result<()> {
     use std::io::Write;
@@ -2292,7 +2291,6 @@ fn write_wav_48k(path: &std::path::Path, samples: &[f32]) -> std::io::Result<()>
     }
     std::fs::File::create(path)?.write_all(&out)
 }
-
 
 impl App {
     // Growing editor state must not accumulate large return-value temporaries
@@ -9653,6 +9651,24 @@ impl App {
                 }
             }
             Request::Script { object, item } => self.open_script(aurora_net::scripts::ScriptTarget { object, item }),
+            Request::UploadTexture => {
+                self.imports.import_type(
+                    &self.scene.jobs,
+                    &self.egui_ctx,
+                    self.settings.imports.texture(),
+                    crate::imports::Choice::Texture,
+                );
+                self.egui_ctx.request_repaint();
+            }
+            Request::LocalTexturePreview => {
+                self.imports.import_type(
+                    &self.scene.jobs,
+                    &self.egui_ctx,
+                    self.settings.imports.texture(),
+                    crate::imports::Choice::Local,
+                );
+                self.egui_ctx.request_repaint();
+            }
         }
         self.flush_build();
     }
@@ -10434,11 +10450,15 @@ impl App {
     }
 
     fn dreamz_voice_note_finish(&mut self) {
-        let Some((to, mic, mut samples, started)) = self.dreamz_voice_note.take() else { return };
+        let Some((to, mic, mut samples, started)) = self.dreamz_voice_note.take() else {
+            return;
+        };
         let mut buf = [0.0f32; 8192];
         loop {
             let n = mic.read(&mut buf);
-            if n == 0 { break; }
+            if n == 0 {
+                break;
+            }
             samples.extend_from_slice(&buf[..n]);
         }
         let secs = (samples.len() as f32 / 48_000.0).max(started.elapsed().as_secs_f32().min(60.0));
@@ -10447,7 +10467,9 @@ impl App {
         let name = format!("voice-note-{}.wav", chrono::Local::now().format("%Y%m%d-%H%M%S"));
         let path = dir.join(&name);
         if write_wav_48k(&path, &samples).is_ok() {
-            let msg = format!("🎤 Voice note ({secs:.0}s) — SL IMs can't carry audio, so I saved it as {name} on my computer. Ask me and I'll upload it as a sound for you 💙");
+            let msg = format!(
+                "🎤 Voice note ({secs:.0}s) — SL IMs can't carry audio, so I saved it as {name} on my computer. Ask me and I'll upload it as a sound for you 💙"
+            );
             self.world.own_im(to, &msg);
             self.send(NetCommand::SendIm { to, message: msg });
         }
@@ -10460,7 +10482,9 @@ impl App {
             let mut buf = [0.0f32; 8192];
             loop {
                 let n = mic.read(&mut buf);
-                if n == 0 { break; }
+                if n == 0 {
+                    break;
+                }
                 samples.extend_from_slice(&buf[..n]);
             }
             if started.elapsed() >= Duration::from_secs(60) {
@@ -10477,7 +10501,11 @@ impl App {
         }
         self.dreamz_auto_outfit_at = Some(Instant::now());
         let mut ids: Vec<uuid::Uuid> = self.world.worn_attachment_items().into_iter().collect();
-        ids.extend(crate::world::appearance::worn_clothing(&self.world.inventory).into_iter().map(|(id, _)| id));
+        ids.extend(
+            crate::world::appearance::worn_clothing(&self.world.inventory)
+                .into_iter()
+                .map(|(id, _)| id),
+        );
         ids.sort();
         let fp = ids.iter().fold(0xcbf29ce484222325u64, |h, id| {
             id.as_bytes().iter().fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3))
@@ -15748,7 +15776,15 @@ impl App {
             if let Some(link) = self.pending_watch_party.take() {
                 let slurl = crate::slurl::make(&self.world.region_name(), self.world.agent.position);
                 let msg = format!("🎬 DREAMZ Watch Party! Join me: {link} — I'm at {slurl}");
-                let friends: Vec<uuid::Uuid> = self.world.social.friends.iter().filter(|fr| fr.online).map(|fr| fr.id).take(10).collect();
+                let friends: Vec<uuid::Uuid> = self
+                    .world
+                    .social
+                    .friends
+                    .iter()
+                    .filter(|fr| fr.online)
+                    .map(|fr| fr.id)
+                    .take(10)
+                    .collect();
                 for to in friends {
                     self.world.own_im(to, &msg);
                     self.send(NetCommand::SendIm { to, message: msg.clone() });
@@ -23318,7 +23354,12 @@ impl App {
                                     self.panels.closet = false;
                                     ui::widgets::open_floater(&self.egui_ctx, "inventory", &mut self.panels.inventory);
                                 }
-                                ui::chat::PhoneApp::Clock | ui::chat::PhoneApp::Health | ui::chat::PhoneApp::Wallpaper | ui::chat::PhoneApp::Weather | ui::chat::PhoneApp::WatchParty | ui::chat::PhoneApp::VoiceNotes => {}
+                                ui::chat::PhoneApp::Clock
+                                | ui::chat::PhoneApp::Health
+                                | ui::chat::PhoneApp::Wallpaper
+                                | ui::chat::PhoneApp::Weather
+                                | ui::chat::PhoneApp::WatchParty
+                                | ui::chat::PhoneApp::VoiceNotes => {}
                             }
                         }
                         ui::chat::ConvAction::PhoneWallpaper(wallpaper) => {
@@ -23351,7 +23392,9 @@ impl App {
                         }
                         ui::chat::ConvAction::PhoneClearRlva => {
                             let n = self.world.rlva.owner_clear_all();
-                            self.world.system_message(format!("DREAMZ: cleared RLVa restrictions from {n} object(s). Detach the stuck HUD now — right-click it, Detach."));
+                            self.world.system_message(format!(
+                                "DREAMZ: cleared RLVa restrictions from {n} object(s). Detach the stuck HUD now — right-click it, Detach."
+                            ));
                         }
                         ui::chat::ConvAction::ColumnCollapsed(collapsed) => {
                             // (demo mode: this session only, never the file)

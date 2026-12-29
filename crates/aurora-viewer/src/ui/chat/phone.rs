@@ -161,7 +161,7 @@ pub(super) fn show(
     let screen = phone.shrink(10.0);
     ui.painter().rect_filled(screen, egui::CornerRadius::same(30), p.panel); // theme-guard: content — iPhone screen shape
     // .29: her wallpaper behind the whole phone (home screen and
-    // conversations alike), dimmed so text stays readable
+    // conversations alike); .39: no dimming film over it
     paint_wallpaper(ui.painter(), p, screen, st, images);
     // Dynamic Island
     let island = egui::Rect::from_center_size(egui::pos2(screen.center().x, screen.top() + 16.0), egui::vec2(96.0, 24.0));
@@ -373,17 +373,83 @@ fn paint_wallpaper(painter: &egui::Painter, p: &Palette, rect: egui::Rect, st: &
     {
         st.wanted_images.insert(id);
         if let Some(tex) = images.get(&id) {
-            clip.image(
-                tex.id(),
-                rect,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                egui::Color32::WHITE, // theme-guard: content — her own wallpaper picture
-            );
-            clip.rect_filled(rect, egui::CornerRadius::same(30), p.navy.gamma_multiply(0.45)); // theme-guard: content — iPhone screen shape
+            // DREAMZ .39: cover-fit (crop, never stretch), clipped to
+            // the rounded screen, and NO film/glare overlay — her
+            // picture shows exactly as it is.
+            let tex_size = tex.size_vec2();
+            let cover = cover_uv(rect.size(), tex_size);
+            let mesh = rounded_image_mesh(rect, 30.0, tex.id(), cover);
+            clip.add(egui::Shape::mesh(mesh));
             return;
         }
     }
     paint_preset(&clip, p, rect, &st.phone_wallpaper);
+}
+
+/// UV sub-rect that cover-fits an image of `tex` into `rect`:
+/// the image fills the rect, the overflow is cropped evenly.
+fn cover_uv(rect: egui::Vec2, tex: egui::Vec2) -> egui::Rect {
+    if rect.x <= 0.0 || rect.y <= 0.0 || tex.x <= 0.0 || tex.y <= 0.0 {
+        return egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+    }
+    let rect_aspect = rect.x / rect.y;
+    let tex_aspect = tex.x / tex.y;
+    if tex_aspect > rect_aspect {
+        // image wider: crop left/right
+        let w = rect_aspect / tex_aspect;
+        let x0 = (1.0 - w) * 0.5;
+        egui::Rect::from_min_max(egui::pos2(x0, 0.0), egui::pos2(x0 + w, 1.0))
+    } else {
+        // image taller: crop top/bottom
+        let h = tex_aspect / rect_aspect;
+        let y0 = (1.0 - h) * 0.5;
+        egui::Rect::from_min_max(egui::pos2(0.0, y0), egui::pos2(1.0, y0 + h))
+    }
+}
+
+/// A textured mesh of `rect` with rounded corners (radius `r`),
+/// UVs mapped linearly from `uv` so corners clip cleanly with no
+/// square spill past the phone screen.
+fn rounded_image_mesh(rect: egui::Rect, r: f32, tex: egui::TextureId, uv: egui::Rect) -> egui::epaint::Mesh {
+    let r = r.min(rect.width() * 0.5).min(rect.height() * 0.5).max(0.0);
+    let mut points: Vec<egui::Pos2> = Vec::new();
+    // corners: (center, start angle degrees)
+    for (cx, cy, start) in [
+        (rect.right() - r, rect.top() + r, -90.0f32),
+        (rect.right() - r, rect.bottom() - r, 0.0),
+        (rect.left() + r, rect.bottom() - r, 90.0),
+        (rect.left() + r, rect.top() + r, 180.0),
+    ] {
+        for i in 0..=6 {
+            let a = (start + i as f32 * 15.0).to_radians();
+            points.push(egui::pos2(cx + r * a.cos(), cy + r * a.sin()));
+        }
+    }
+    let mut mesh = egui::epaint::Mesh::with_texture(tex);
+    let center = rect.center();
+    let uv_of = |pos: egui::Pos2| {
+        egui::pos2(
+            uv.left() + (pos.x - rect.left()) / rect.width().max(1.0) * uv.width(),
+            uv.top() + (pos.y - rect.top()) / rect.height().max(1.0) * uv.height(),
+        )
+    };
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: center,
+        uv: uv_of(center),
+        color: egui::Color32::WHITE, // theme-guard: content — her own wallpaper picture
+    });
+    for &pos in &points {
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos,
+            uv: uv_of(pos),
+            color: egui::Color32::WHITE, // theme-guard: content — her own wallpaper picture
+        });
+    }
+    let n = points.len() as u32;
+    for i in 0..n {
+        mesh.indices.extend_from_slice(&[0, 1 + i, 1 + (i + 1) % n]);
+    }
+    mesh
 }
 
 /// One preset wallpaper pattern, deterministic so it never
@@ -395,15 +461,8 @@ fn paint_preset(painter: &egui::Painter, p: &Palette, rect: egui::Rect, preset: 
         "butterflies" => (p.indigo, p.rose),
         _ => (p.navy, p.violet_light), // roses
     };
-    painter.rect_filled(rect, egui::CornerRadius::same(30), base.gamma_multiply(0.85)); // theme-guard: content — iPhone screen shape
-    // soft diagonal bands
-    for i in 0..5 {
-        let y = rect.top() + rect.height() * (i as f32 / 5.0);
-        painter.line_segment(
-            [egui::pos2(rect.left(), y + 60.0), egui::pos2(rect.right(), y - 40.0)],
-            egui::Stroke::new(26.0, accent.gamma_multiply(0.10)),
-        );
-    }
+    painter.rect_filled(rect, egui::CornerRadius::same(30), base); // theme-guard: content — iPhone screen shape
+    // .39: no diagonal glare bands over the wallpaper
     // scattered motifs on a jittered grid
     let cols = 4;
     let rows = 7;
@@ -817,14 +876,30 @@ fn home(
         egui::pos2(area.right() - 8.0, area.top() + 78.0),
     );
     let wresp = ui.interact(widget, egui::Id::unique("phone_weather_widget"), egui::Sense::click());
-    ui.painter().rect_filled(widget, egui::CornerRadius::same(20), p.teal.gamma_multiply(0.35)); // theme-guard: content — weather widget
+    ui.painter()
+        .rect_filled(widget, egui::CornerRadius::same(20), p.teal.gamma_multiply(0.35)); // theme-guard: content — weather widget
     let (cond, tip) = weather_now();
-    ui.painter().text(widget.min + egui::vec2(14.0, 18.0), egui::Align2::LEFT_CENTER,
-        if st.phone_region.is_empty() { aurora_i18n::tr!("ui-chat-phone-weather").to_string() } else { st.phone_region.clone() },
-        egui::FontId::proportional(15.0), p.ink);
-    ui.painter().text(widget.min + egui::vec2(14.0, 42.0), egui::Align2::LEFT_CENTER,
-        format!("{cond} · {tip}"), egui::FontId::proportional(12.5), p.ink);
-    if wresp.clicked() { st.phone_app = Some(PhoneApp::Weather); }
+    ui.painter().text(
+        widget.min + egui::vec2(14.0, 18.0),
+        egui::Align2::LEFT_CENTER,
+        if st.phone_region.is_empty() {
+            aurora_i18n::tr!("ui-chat-phone-weather").to_string()
+        } else {
+            st.phone_region.clone()
+        },
+        egui::FontId::proportional(15.0),
+        p.ink,
+    );
+    ui.painter().text(
+        widget.min + egui::vec2(14.0, 42.0),
+        egui::Align2::LEFT_CENTER,
+        format!("{cond} · {tip}"),
+        egui::FontId::proportional(12.5),
+        p.ink,
+    );
+    if wresp.clicked() {
+        st.phone_app = Some(PhoneApp::Weather);
+    }
     let grid_top = area.top() + 92.0;
     for (i, app) in pages[st.phone_home_page].iter().enumerate() {
         let cell = egui::Rect::from_min_size(
@@ -997,7 +1072,16 @@ fn icon_solid(painter: &egui::Painter, tile: egui::Rect, color: egui::Color32) {
 fn icon_top_band(painter: &egui::Painter, tile: egui::Rect, height: f32, color: egui::Color32) {
     let r = icon_radius(tile).nw;
     let band = egui::Rect::from_min_max(tile.min, icon_at(tile, 56.0, height));
-    painter.rect_filled(band, egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 }, color);
+    painter.rect_filled(
+        band,
+        egui::CornerRadius {
+            nw: r,
+            ne: r,
+            sw: 0,
+            se: 0,
+        },
+        color,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1011,7 +1095,11 @@ fn icon_disc(painter: &egui::Painter, tile: egui::Rect, x: f32, y: f32, r: f32, 
 }
 
 fn icon_ring(painter: &egui::Painter, tile: egui::Rect, x: f32, y: f32, r: f32, width: f32, color: egui::Color32) {
-    painter.circle_stroke(icon_at(tile, x, y), r * icon_u(tile), egui::Stroke::new(width * icon_u(tile), color));
+    painter.circle_stroke(
+        icon_at(tile, x, y),
+        r * icon_u(tile),
+        egui::Stroke::new(width * icon_u(tile), color),
+    );
 }
 
 /// A line with round caps (a disc at each end).
@@ -1085,7 +1173,11 @@ fn icon_heart(painter: &egui::Painter, tile: egui::Rect, cx: f32, cy: f32, size:
     icon_poly(
         painter,
         tile,
-        &[(cx - size * 0.66, cy - size * 0.02), (cx + size * 0.66, cy - size * 0.02), (cx, cy + size * 0.92)],
+        &[
+            (cx - size * 0.66, cy - size * 0.02),
+            (cx + size * 0.66, cy - size * 0.02),
+            (cx, cy + size * 0.92),
+        ],
         color,
     );
 }
@@ -1093,7 +1185,16 @@ fn icon_heart(painter: &egui::Painter, tile: egui::Rect, cx: f32, cy: f32, size:
 fn icon_gear(painter: &egui::Painter, tile: egui::Rect, cx: f32, cy: f32, r: f32, color: egui::Color32, hole: egui::Color32) {
     for i in 0..8 {
         let a = i as f32 * std::f32::consts::TAU / 8.0;
-        icon_rot_box(painter, tile, cx + r * 0.94 * a.cos(), cy + r * 0.94 * a.sin(), r * 0.52, r * 0.4, a, color);
+        icon_rot_box(
+            painter,
+            tile,
+            cx + r * 0.94 * a.cos(),
+            cy + r * 0.94 * a.sin(),
+            r * 0.52,
+            r * 0.4,
+            a,
+            color,
+        );
     }
     icon_disc(painter, tile, cx, cy, r * 0.86, color);
     icon_disc(painter, tile, cx, cy, r * 0.4, hole);
@@ -1135,7 +1236,13 @@ fn paint_app_icon(painter: &egui::Painter, tile: egui::Rect, icon: AppIcon, dim:
             icon_solid(painter, tile, IC_WHITE);
             let (_, _, day, wday, ..) = crate::ui::land::slt_parts(icon_now());
             let weekday = crate::ui::land::weekdays()[wday].to_uppercase();
-            painter.text(icon_at(tile, 28.0, 12.0), egui::Align2::CENTER_CENTER, weekday, egui::FontId::proportional(11.0 * u), IC_RED);
+            painter.text(
+                icon_at(tile, 28.0, 12.0),
+                egui::Align2::CENTER_CENTER,
+                weekday,
+                egui::FontId::proportional(11.0 * u),
+                IC_RED,
+            );
             painter.text(
                 icon_at(tile, 28.0, 35.0),
                 egui::Align2::CENTER_CENTER,
@@ -1306,7 +1413,12 @@ fn paint_app_icon(painter: &egui::Painter, tile: egui::Rect, icon: AppIcon, dim:
             }
             icon_line(painter, tile, 28.0, 9.0, 28.0, 47.0, 1.2, IC_GREEN_D.gamma_multiply(0.55));
             icon_line(painter, tile, 9.0, 28.0, 47.0, 28.0, 1.2, IC_GREEN_D.gamma_multiply(0.55));
-            icon_poly(painter, tile, &[(28.0, 28.0), (44.0, 15.0), (47.0, 28.0)], IC_GREEN_B.gamma_multiply(0.45));
+            icon_poly(
+                painter,
+                tile,
+                &[(28.0, 28.0), (44.0, 15.0), (47.0, 28.0)],
+                IC_GREEN_B.gamma_multiply(0.45),
+            );
             icon_disc(painter, tile, 38.0, 19.0, 2.6, IC_GREEN_T);
             icon_disc(painter, tile, 19.0, 38.0, 2.2, IC_YELLOW);
             icon_disc(painter, tile, 28.0, 28.0, 2.4, IC_GREEN_T);
@@ -1619,13 +1731,28 @@ fn app_screen(
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
-                        if ui.add_sized([ui.available_width() / 3.0 - 6.0, 44.0], egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-mute"))).clicked() {
+                        if ui
+                            .add_sized(
+                                [ui.available_width() / 3.0 - 6.0, 44.0],
+                                egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-mute")),
+                            )
+                            .clicked()
+                        {
                             actions.push(ConvAction::ToggleMic);
                         }
-                        if ui.add_sized([ui.available_width() / 2.0 - 6.0, 44.0], egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-selfie"))).clicked() {
+                        if ui
+                            .add_sized(
+                                [ui.available_width() / 2.0 - 6.0, 44.0],
+                                egui::Button::new(aurora_i18n::tr!("ui-chat-phone-facetime-selfie")),
+                            )
+                            .clicked()
+                        {
                             actions.push(ConvAction::PhoneApp(PhoneApp::FaceTime, None));
                         }
-                        if ui.add_sized([ui.available_width(), 44.0], egui::Button::new(aurora_i18n::tr!("ui-call-hang-up"))).clicked() {
+                        if ui
+                            .add_sized([ui.available_width(), 44.0], egui::Button::new(aurora_i18n::tr!("ui-call-hang-up")))
+                            .clicked()
+                        {
                             actions.push(ConvAction::HangUp);
                         }
                     });
@@ -1644,16 +1771,38 @@ fn app_screen(
                         super::super::widgets::avatar_disc(ui, p, rect, pics.get(&conversation), &name, false);
                         ui.add_space(8.0);
                         ui.label(egui::RichText::new(&name).size(20.0).strong().color(p.ink));
-                        ui.label(egui::RichText::new(aurora_i18n::tr!("ui-call-calls-you", name = name.as_str())).size(13.5).color(p.muted));
+                        ui.label(
+                            egui::RichText::new(aurora_i18n::tr!("ui-call-calls-you", name = name.as_str()))
+                                .size(13.5)
+                                .color(p.muted),
+                        );
                     });
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
-                        if ui.add_sized([ui.available_width() / 2.0 - 6.0, 44.0], egui::Button::new(aurora_i18n::tr!("ui-call-answer"))).clicked() {
-                            actions.push(ConvAction::AnswerCall { session, answer: crate::world::calls::InviteAnswer::Accept });
+                        if ui
+                            .add_sized(
+                                [ui.available_width() / 2.0 - 6.0, 44.0],
+                                egui::Button::new(aurora_i18n::tr!("ui-call-answer")),
+                            )
+                            .clicked()
+                        {
+                            actions.push(ConvAction::AnswerCall {
+                                session,
+                                answer: crate::world::calls::InviteAnswer::Accept,
+                            });
                             actions.push(ConvAction::PhoneApp(PhoneApp::FaceTime, None));
                         }
-                        if ui.add_sized([ui.available_width(), 44.0], egui::Button::new(aurora_i18n::tr!("ui-notifications-decline"))).clicked() {
-                            actions.push(ConvAction::AnswerCall { session, answer: crate::world::calls::InviteAnswer::Decline });
+                        if ui
+                            .add_sized(
+                                [ui.available_width(), 44.0],
+                                egui::Button::new(aurora_i18n::tr!("ui-notifications-decline")),
+                            )
+                            .clicked()
+                        {
+                            actions.push(ConvAction::AnswerCall {
+                                session,
+                                answer: crate::world::calls::InviteAnswer::Decline,
+                            });
                         }
                     });
                 } else {
@@ -1784,7 +1933,11 @@ fn app_screen(
                         st.phone_extras.lag_free_photo = lag;
                         actions.push(ConvAction::PhoneExtras(st.phone_extras));
                     }
-                    ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-lag-free-note")).size(12.0).color(p.muted));
+                    ui.label(
+                        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-lag-free-note"))
+                            .size(12.0)
+                            .color(p.muted),
+                    );
                     ui.add_space(8.0);
                 }
                 if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(title)).clicked() {
@@ -1971,10 +2124,20 @@ fn app_screen(
                     actions.push(ConvAction::PhoneApp(PhoneApp::Settings, None));
                 }
                 ui.add_space(8.0);
-                if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(aurora_i18n::tr!("ui-context-clear-rlva"))).clicked() {
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-context-clear-rlva")),
+                    )
+                    .clicked()
+                {
                     actions.push(ConvAction::PhoneClearRlva);
                 }
-                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-clear-rlva-note")).size(12.0).color(p.muted));
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-clear-rlva-note"))
+                        .size(12.0)
+                        .color(p.muted),
+                );
                 ui.add_space(8.0);
                 if ui
                     .add_sized(
@@ -2017,7 +2180,11 @@ fn app_screen(
                         st.phone_extras.auto_outfit = auto;
                         actions.push(ConvAction::PhoneExtras(st.phone_extras));
                     }
-                    ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-auto-outfit-note")).size(12.0).color(p.muted));
+                    ui.label(
+                        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-auto-outfit-note"))
+                            .size(12.0)
+                            .color(p.muted),
+                    );
                     ui.add_space(8.0);
                 }
                 ui.label(
@@ -2032,37 +2199,85 @@ fn app_screen(
             }
             PhoneApp::Weather => {
                 let (cond, tip) = weather_now();
-                ui.label(egui::RichText::new(if st.phone_region.is_empty() { "Second Life".to_owned() } else { st.phone_region.clone() }).size(20.0).strong().color(p.ink));
+                ui.label(
+                    egui::RichText::new(if st.phone_region.is_empty() {
+                        "Second Life".to_owned()
+                    } else {
+                        st.phone_region.clone()
+                    })
+                    .size(20.0)
+                    .strong()
+                    .color(p.ink),
+                );
                 ui.label(egui::RichText::new(cond).size(16.0).color(p.ink));
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-weather-outfit", tip = tip)).size(14.0).color(p.muted));
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-weather-outfit", tip = tip))
+                        .size(14.0)
+                        .color(p.muted),
+                );
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-weather-note")).size(12.0).color(p.muted));
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-weather-note"))
+                        .size(12.0)
+                        .color(p.muted),
+                );
                 ui.add_space(12.0);
-                if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(aurora_i18n::tr!("ui-chat-phone-closet"))).clicked() {
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-closet")),
+                    )
+                    .clicked()
+                {
                     st.phone_app = Some(PhoneApp::Closet);
                 }
             }
             PhoneApp::WatchParty => {
-                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-watch-note")).size(13.0).color(p.muted));
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-watch-note"))
+                        .size(13.0)
+                        .color(p.muted),
+                );
                 ui.add_space(8.0);
-                ui.add(egui::TextEdit::singleline(&mut st.phone_watch_text).hint_text("https://…").desired_width(ui.available_width()));
+                ui.add(
+                    egui::TextEdit::singleline(&mut st.phone_watch_text)
+                        .hint_text("https://…")
+                        .desired_width(ui.available_width()),
+                );
                 ui.add_space(8.0);
-                if ui.add_sized([ui.available_width(), 42.0], egui::Button::new(aurora_i18n::tr!("ui-chat-phone-watch-invite"))).clicked()
-                    && !st.phone_watch_text.trim().is_empty() {
+                if ui
+                    .add_sized(
+                        [ui.available_width(), 42.0],
+                        egui::Button::new(aurora_i18n::tr!("ui-chat-phone-watch-invite")),
+                    )
+                    .clicked()
+                    && !st.phone_watch_text.trim().is_empty()
+                {
                     actions.push(ConvAction::PhoneWatchParty(st.phone_watch_text.trim().to_owned()));
                 }
             }
             PhoneApp::VoiceNotes => {
-                ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-voice-note")).size(13.0).color(p.muted));
+                ui.label(
+                    egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-voice-note"))
+                        .size(13.0)
+                        .color(p.muted),
+                );
                 ui.add_space(8.0);
-                let mut friends: Vec<(Uuid, String)> = world.social.friends.iter()
+                let mut friends: Vec<(Uuid, String)> = world
+                    .social
+                    .friends
+                    .iter()
                     .filter(|fr| fr.online)
                     .map(|fr| (fr.id, sidebar::tab_title(world, &fr.id)))
                     .collect();
                 friends.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
                 if friends.is_empty() {
-                    ui.label(egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-facetime-none")).size(13.0).color(p.muted));
+                    ui.label(
+                        egui::RichText::new(aurora_i18n::tr!("ui-chat-phone-facetime-none"))
+                            .size(13.0)
+                            .color(p.muted),
+                    );
                 }
                 for (id, name) in friends.into_iter().take(40) {
                     let recording = st.phone_voice_recording == Some(id);
