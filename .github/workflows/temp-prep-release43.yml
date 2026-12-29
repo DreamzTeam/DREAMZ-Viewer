@@ -23,7 +23,7 @@ jobs:
           n = 0
           for i, line in enumerate(lines):
               out.append(line)
-              if line.rstrip() == '        with:' and i > 0 and 'actions/checkout@' in lines[i-1] and i+1 < len(lines) and lines[i+1].strip() == 'persist-credentials: false':
+              if line.strip() == 'fetch-depth: 0':
                   out.append('          ref: $' + '{{ inputs.tag || github.ref_name }}\n')
                   n += 1
           assert n == 3, n
