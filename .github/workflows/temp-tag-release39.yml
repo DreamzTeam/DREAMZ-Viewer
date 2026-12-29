@@ -1,0 +1,34 @@
+name: temp-tag-release39
+on:
+  push:
+    branches: [temp-dreamz39-bundle]
+    paths: ['.github/workflows/temp-tag-release39.yml']
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag main 25c99c2
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          main_sha=$(git rev-parse origin/main)
+          echo "main=$main_sha"
+          test "$(git rev-parse --short origin/main)" = "25c99c2"
+          if git ls-remote --exit-code origin refs/tags/v0.1.0-dreamz.39; then echo 'tag already exists'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a v0.1.0-dreamz.39 "$main_sha" -m 'v0.1.0-dreamz.39'
+          git push origin v0.1.0-dreamz.39
+  release:
+    needs: tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: v0.1.0-dreamz.39
+    secrets: inherit
