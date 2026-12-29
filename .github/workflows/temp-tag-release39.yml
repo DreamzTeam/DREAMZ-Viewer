@@ -32,3 +32,5 @@ jobs:
     with:
       tag: v0.1.0-dreamz.39
     secrets: inherit
+# re-run: release builds now checkout inputs.tag (v0.1.0-dreamz.39 @ 25c99c2), not the caller branch
+
