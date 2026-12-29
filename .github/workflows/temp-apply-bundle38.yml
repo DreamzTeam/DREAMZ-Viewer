@@ -1,0 +1,46 @@
+name: temp-apply-bundle38
+on:
+  push:
+    branches: [temp-dreamz38-bundle]
+    paths: ['.github/workflows/temp-apply-bundle38.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: temp-dreamz38-bundle
+      - name: Apply bundle38
+        run: |
+          set -euo pipefail
+          test -f dreamz-bundle38.zip
+          unzip -l dreamz-bundle38.zip
+          rm -rf /tmp/bundle38 && mkdir -p /tmp/bundle38
+          unzip -o dreamz-bundle38.zip -d /tmp/bundle38
+          cat > /tmp/expected.txt <<'EOF'
+          crates/aurora-i18n/locales/en.ftl
+          crates/aurora-viewer/src/scene/mod.rs
+          crates/aurora-viewer/src/settings.rs
+          crates/aurora-viewer/src/ui/bars.rs
+          crates/aurora-viewer/src/ui/inventory/aurora.rs
+          crates/aurora-viewer/src/ui/loading.rs
+          crates/aurora-viewer/src/ui/login.rs
+          crates/aurora-viewer/src/ui/login/carousel.rs
+          crates/aurora-viewer/src/ui/options/pages/camera.rs
+          crates/aurora-viewer/src/ui/options/pages/controls.rs
+          crates/aurora-viewer/src/ui/toolbar.rs
+          EOF
+          (cd /tmp/bundle38 && find . -type f | sed 's|^\./||' | sort) > /tmp/actual.txt
+          echo '--- actual files ---'; cat /tmp/actual.txt
+          diff -u /tmp/expected.txt /tmp/actual.txt
+          while IFS= read -r f; do mkdir -p "$(dirname "$f")"; cp "/tmp/bundle38/$f" "$f"; done < /tmp/expected.txt
+          rm dreamz-bundle38.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- $(cat /tmp/expected.txt) dreamz-bundle38.zip
+          git status --short
+          echo '--- staged ---'; git diff --cached --name-only
+          git commit -m 'DREAMZ .38 bundle'
+          git push origin HEAD:temp-dreamz38-bundle
