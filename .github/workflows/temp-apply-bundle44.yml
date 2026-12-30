@@ -1,0 +1,43 @@
+name: temp-apply-bundle44
+on:
+  push:
+    branches: [temp-dreamz44-bundle]
+    paths: [.github/workflows/temp-apply-bundle44.yml]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: temp-dreamz44-bundle
+      - name: Apply bundle44
+        run: |
+          set -euo pipefail
+          test -f dreamz-bundle44.zip
+          rm -rf /tmp/bundle44
+          mkdir -p /tmp/bundle44
+          unzip -q dreamz-bundle44.zip -d /tmp/bundle44
+          SRC=$(find /tmp/bundle44 -maxdepth 2 -name crates -type d | head -1)
+          SRC=$(dirname "$SRC")
+          test -n "$SRC"
+          FILES=(
+            crates/aurora-viewer/src/camera/mod.rs
+            crates/aurora-viewer/src/app/autotune.rs
+            crates/aurora-viewer/src/settings.rs
+            crates/aurora-viewer/src/settings/autotune.rs
+            crates/aurora-render/src/renderer.rs
+          )
+          for f in "${FILES[@]}"; do
+            test -f "$SRC/$f"
+            mkdir -p "$(dirname "$f")"
+            cp "$SRC/$f" "$f"
+          done
+          rm -f dreamz-bundle44.zip .github/workflows/temp-apply-bundle44.yml
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git status --short
+          git commit -m "DREAMZ .44"
+          git push origin HEAD:temp-dreamz44-bundle
