@@ -6429,7 +6429,11 @@ impl Backend {
                     .and_then(|v| v.trim().parse().ok())
                     .unwrap_or(4)
             } else {
-                2
+                // DREAMZ .44: one frame queued, not two. Every queued
+                // frame is a frame of delay between her hand (wheel,
+                // keys, typing) and the picture answering; the pacing
+                // wait already keeps the GPU fed.
+                1
             },
             alpha_mode: caps.alpha_modes.first().copied().unwrap_or(wgpu::CompositeAlphaMode::Auto),
             view_formats: vec![],

@@ -208,7 +208,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            target_fps: 30,
+            target_fps: 45, // DREAMZ .44: 45 fps floor (see settings v84)
             continuous: true,
             keep_continuous: true,
             strategy: Strategy::AvatarsAndScene,

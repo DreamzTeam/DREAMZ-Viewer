@@ -273,8 +273,13 @@ impl App {
         let now = Instant::now();
         let shed = self.settings.autotune_hold.as_ref().is_some_and(|h| h.effects_shed());
         // down: clearly past target; up: clearly inside it
-        let (down, wait) = if frame_ms > target_ms * 1.25 {
-            (true, Duration::from_secs(3))
+        // DREAMZ .44 (Kela: still laggy, messaging delayed): shed
+        // sooner and step faster -- just past target (not 25 % past)
+        // and one step a second (not every three), so a heavy place
+        // gives the frame rate back in seconds. Giving back stays
+        // slow (5 s), so it does not bounce.
+        let (down, wait) = if frame_ms > target_ms * 1.1 {
+            (true, Duration::from_secs(1))
         } else if shed && frame_ms < target_ms * 0.75 {
             (false, Duration::from_secs(5))
         } else {
