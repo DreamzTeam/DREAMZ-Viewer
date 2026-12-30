@@ -1,0 +1,33 @@
+name: temp-tag-release44
+on:
+  push:
+    branches: [temp-tag-release44]
+    paths: [.github/workflows/temp-tag-release44.yml]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create tag on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHA=$(gh api repos/${{ github.repository }}/git/ref/heads/main --jq .object.sha)
+          echo "main=$SHA"
+          case "$SHA" in f5e314a*) ;; *) echo "unexpected main $SHA"; exit 1;; esac
+          if gh api repos/${{ github.repository }}/git/ref/tags/v0.1.0-dreamz.44 >/dev/null 2>&1; then
+            echo "tag exists"
+            gh api repos/${{ github.repository }}/git/ref/tags/v0.1.0-dreamz.44
+          else
+            gh api -X POST repos/${{ github.repository }}/git/refs -f ref=refs/tags/v0.1.0-dreamz.44 -f sha="$SHA"
+          fi
+  release:
+    needs: tag
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: v0.1.0-dreamz.44
+    secrets: inherit
