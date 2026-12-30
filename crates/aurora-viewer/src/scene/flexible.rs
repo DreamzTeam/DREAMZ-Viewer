@@ -337,9 +337,20 @@ impl Scene {
             // viewer only, a little uneven from place to place so that flexis
             // side by side do not sway in step; the region's otherwise, as in
             // Firestorm
-            let air = |sample: Vec3| match weather {
-                Some(w) => weather_gusting(w, sample, clock),
-                None => region.map_or(Vec3::ZERO, |r| r.wind.velocity(sample - offset, r.heightmap.size_x as f32)),
+            // .45 (Kela: hair like the wind is blowing crazy):
+            // worn flexies (hair, skirts) take a gentler share of
+            // the wind than flexies standing in the world, so a
+            // gusty region or weather wind cannot whip her hair;
+            // creator wind sensitivity still shapes what remains.
+            let worn_wind = if o.is_attachment() { 0.35 } else { 1.0 };
+            let air = |sample: Vec3| {
+                worn_wind
+                    * match weather {
+                        Some(w) => weather_gusting(w, sample, clock),
+                        None => region.map_or(Vec3::ZERO, |r| {
+                            r.wind.velocity(sample - offset, r.heightmap.size_x as f32)
+                        }),
+                    }
             };
             let water = water_clock
                 .filter(|_| !hud)
