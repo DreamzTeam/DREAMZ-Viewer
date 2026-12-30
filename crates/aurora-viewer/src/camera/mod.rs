@@ -90,15 +90,19 @@ use uuid::Uuid;
 const MIN_ZOOM_FRACTION: f32 = 0.05;
 const MOUSELOOK_ENTER_FRACTION: f32 = 0.25;
 const MAX_ZOOM_FRACTION: f32 = 8.0;
-const CAMERA_ZOOM_HALF_LIFE: f32 = 0.07;
-const FOV_ZOOM_HALF_LIFE: f32 = 0.07;
+// DREAMZ .44 (Kela: zoom in/out still slow): the glide reaches the
+// distance the wheel asked for about twice as fast (90 % in ~0.1 s
+// instead of ~0.23 s), so a wheel spin lands where she spun it
+// instead of trailing behind her hand.
+const CAMERA_ZOOM_HALF_LIFE: f32 = 0.03;
+const FOV_ZOOM_HALF_LIFE: f32 = 0.03;
 /// The distance a camera tool's zoom drag asks is reached through two
 /// smoothing stages of this half life each, on the distance's logarithm
 /// (Aurora): applied at once, as LLToolCamera does, each frame took the
 /// mouse's uneven motion as it came, 1 % a pixel, and the zoom jumped; one
 /// stage still left its speed uneven (the human's reports of 2026-11-24).
 /// The orbit of the same drag stays direct.
-const DRAG_ZOOM_HALF_LIFE: f32 = 0.035;
+const DRAG_ZOOM_HALF_LIFE: f32 = 0.018;
 
 /// A camera drag's zoom on its way to the distance asked
 /// (`DRAG_ZOOM_HALF_LIFE`), as logarithms of the focus distance.
@@ -2061,7 +2065,10 @@ impl Camera {
         if self.anim.is_some() || s.disable_wheel_zoom {
             return false;
         }
-        let root_root_two = 2f32.sqrt().sqrt();
+        // DREAMZ .44: a wheel click moves the camera a cube root of
+        // two (~26 %) instead of a fourth root (~19 %): fewer spins
+        // to get close or back out, the same feel in and out.
+        let root_root_two = 2f32.powf(1.0 / 3.0);
         if self.focus_on_avatar && self.third_person() {
             if (shift || ctrl) && self.rlva.preset_locked {
                 // RlvActions::isCameraPresetLocked: the Legacy Viewer writes
@@ -6761,7 +6768,7 @@ mod tests {
     }
 
     #[test]
-    fn wheel_zooms_out_by_a_fourth_root_of_two_then_into_mouselook() {
+    fn wheel_zooms_out_by_a_cube_root_of_two_then_into_mouselook() {
         let mut s = CameraSettings::default();
         let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
         let mut cam = Camera::default();
@@ -6770,7 +6777,7 @@ mod tests {
         let mut agent = w.agent.clone();
         cam.scroll(1.0, false, false, &mut agent, &mut s);
         settle(&mut cam, &mut w, &s);
-        assert!((cam.target_distance / before - 2f32.sqrt().sqrt()).abs() < 0.01);
+        assert!((cam.target_distance / before - 2f32.powf(1.0 / 3.0)).abs() < 0.01);
         for _ in 0..20 {
             cam.scroll(-1.0, false, false, &mut agent, &mut s);
             cam.update(&mut w, &s, &frame(1.0 / 60.0));

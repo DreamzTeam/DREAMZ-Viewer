@@ -3012,7 +3012,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 83;
+const SETTINGS_VERSION: u32 = 84;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5253,6 +5253,22 @@ impl Settings {
             self.autotune.keep_continuous = true;
             if self.autotune.target_fps < 30 {
                 self.autotune.target_fps = 30;
+            }
+        }
+        if self.settings_version < 84 {
+            // DREAMZ .44 (Kela: still laggy zooming and messaging):
+            // input is only read once a frame, so the frame rate is
+            // the delay she feels in her hands. The autotune floor
+            // rises once from 30 to 45 fps (continuous guard on):
+            // heavy places shed avatars/effects sooner instead of
+            // sitting at 30 with slow clicks and typing. Draw
+            // distance, resolution and anti-aliasing are still
+            // never the lever. Lowering the target afterwards in
+            // the Performance window stays.
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            if self.autotune.target_fps < 45 {
+                self.autotune.target_fps = 45;
             }
         }
         if self.settings_version < 82 {
