@@ -1,0 +1,48 @@
+name: temp-apply-bundle46
+on:
+  push:
+    branches: [temp-dreamz46-bundle]
+    paths: [.github/workflows/temp-apply-bundle46.yml]
+permissions:
+  contents: write
+concurrency:
+  group: temp-apply-bundle46
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: temp-dreamz46-bundle
+          fetch-depth: 0
+      - name: Apply DREAMZ .46 bundle
+        run: |
+          set -euo pipefail
+          test -f dreamz-bundle46.zip
+          unzip -l dreamz-bundle46.zip
+          rm -rf /tmp/bundle46
+          mkdir -p /tmp/bundle46
+          unzip -q dreamz-bundle46.zip -d /tmp/bundle46
+          find /tmp/bundle46 -type f | sort
+          root=/tmp/bundle46
+          if [ -d /tmp/bundle46/files ]; then root=/tmp/bundle46/files; fi
+          echo "root=$root"
+          files="crates/aurora-viewer/src/scene/mod.rs crates/aurora-viewer/src/settings.rs crates/aurora-viewer/src/ui/options/pages/chat.rs crates/aurora-viewer/src/ui/options/pages/aurora.rs crates/aurora-viewer/src/own_motion.rs"
+          for f in $files; do
+            if [ -f "$root/$f" ]; then src="$root/$f";
+            elif [ -f "$root/$(basename "$f")" ]; then src="$root/$(basename "$f")";
+            else found="$(find "$root" -type f -name "$(basename "$f")" | head -n 1)"; test -n "$found"; src="$found"; fi
+            echo "$src -> $f"
+            mkdir -p "$(dirname "$f")"
+            cp "$src" "$f"
+          done
+          rm -f dreamz-bundle46.zip .github/workflows/temp-apply-bundle46.yml
+          git status --short
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --stat
+          git commit -m "Apply DREAMZ .46 bundle"
+          git push origin HEAD:temp-dreamz46-bundle
