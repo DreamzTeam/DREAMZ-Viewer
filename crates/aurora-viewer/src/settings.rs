@@ -933,7 +933,7 @@ impl Default for DreamzPhysics {
         Self {
             on: false,
             body: 1.0,
-            hair: 0.6,
+            hair: 0.0,
             jewelry: 0.8,
             presets: Default::default(),
         }
@@ -943,7 +943,7 @@ impl DreamzPhysics {
     pub fn sanitize(&mut self) {
         let fix = |v: f32, d: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { d };
         self.body = fix(self.body, 1.0);
-        self.hair = fix(self.hair, 0.6);
+        self.hair = fix(self.hair, 0.0);
         self.jewelry = fix(self.jewelry, 0.8);
         self.presets.retain(|_, v| *v <= 2);
     }
@@ -3012,7 +3012,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 84;
+const SETTINGS_VERSION: u32 = 85;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5270,6 +5270,16 @@ impl Settings {
             if self.autotune.target_fps < 45 {
                 self.autotune.target_fps = 45;
             }
+        }
+        if self.settings_version < 85 {
+            // DREAMZ .45 (Kela: hair moving like the wind is
+            // blowing crazy; hair physics opt-in manual only,
+            // not automatic): hair sway goes to 0 once -- off
+            // unless she raises the hair slider herself in
+            // Preferences > Avatars > Animations > DREAMZ
+            // Physics. Raising it afterwards stays; body and
+            // jewelry physics are untouched.
+            self.dreamz_physics.hair = 0.0;
         }
         if self.settings_version < 82 {
             // DREAMZ .41 (Kela: clicks/typing delayed everywhere,

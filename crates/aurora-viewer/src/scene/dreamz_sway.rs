@@ -50,9 +50,7 @@ pub fn kind_of(point_name: &str) -> Option<Kind> {
 pub const JEWELRY_SHINE_MAX_DIM: f32 = 0.45;
 
 pub fn jewelry_shine_size_ok(scale: Vec3) -> bool {
-    scale.is_finite()
-        && scale.min_element() > 0.0
-        && scale.max_element() <= JEWELRY_SHINE_MAX_DIM
+    scale.is_finite() && scale.min_element() > 0.0 && scale.max_element() <= JEWELRY_SHINE_MAX_DIM
 }
 
 pub fn is_jewelry_shine_point(point_name: &str) -> bool {
@@ -111,10 +109,7 @@ impl Sway {
     /// Advance with our avatar's place this frame. Returns the tilt to
     /// apply (pitch, roll); both 0 while standing still for a moment.
     pub fn update(&mut self, pos: Vec3, rot: Quat, now: Instant) -> [f32; 2] {
-        let dt = self
-            .last_at
-            .map(|t| now.saturating_duration_since(t).as_secs_f32())
-            .unwrap_or(0.0);
+        let dt = self.last_at.map(|t| now.saturating_duration_since(t).as_secs_f32()).unwrap_or(0.0);
         let moved = self.last_pos.map(|p| pos - p).unwrap_or(Vec3::ZERO);
         self.last_pos = Some(pos);
         self.last_rot = rot;
@@ -135,18 +130,29 @@ impl Sway {
             return self.tilt;
         }
         // how fast we move in our own frame (x forward, y left, z up):
-        // the sway leans against it, capped so a run stays pretty
+        // the sway leans against it, capped so a run stays pretty.
+        // .45 (Kela: hair moving like the wind is blowing crazy on
+        // login): gentle by default -- a dead zone so standing/idle
+        // position jitter never reads as wind, a much smaller lean,
+        // and a soft, well-damped spring that settles instead of
+        // whipping back and forth.
         let vel = rot.inverse() * (moved / dt);
+        let calm = |v: f32| if v.abs() < 0.2 { 0.0 } else { v - 0.2 * v.signum() };
         let target = [
-            (vel.x * 0.045).clamp(-0.14, 0.14),
-            (-vel.y * 0.045).clamp(-0.14, 0.14),
+            (calm(vel.x) * 0.02).clamp(-0.06, 0.06),
+            (-calm(vel.y) * 0.02).clamp(-0.06, 0.06),
         ];
-        // damped spring toward the target (a pendant's lag and settle)
-        let (stiff, damp) = (26.0, 5.5);
-        for k in 0..2 {
-            let accel = (target[k] - self.tilt[k]) * stiff - self.speed[k] * damp;
-            self.speed[k] += accel * dt;
-            self.tilt[k] = (self.tilt[k] + self.speed[k] * dt).clamp(-0.22, 0.22);
+        // damped spring toward the target (a pendant's lag and settle),
+        // substepped so a slow frame cannot make it oscillate
+        let (stiff, damp) = (14.0, 6.5);
+        let steps = ((dt / (1.0 / 60.0)).ceil() as u32).clamp(1, 12);
+        let h = dt / steps as f32;
+        for _ in 0..steps {
+            for k in 0..2 {
+                let accel = (target[k] - self.tilt[k]) * stiff - self.speed[k] * damp;
+                self.speed[k] += accel * h;
+                self.tilt[k] = (self.tilt[k] + self.speed[k] * h).clamp(-0.09, 0.09);
+            }
         }
         if !self.tilt.iter().chain(&self.speed).all(|v| v.is_finite()) {
             self.tilt = [0.0, 0.0];
@@ -187,7 +193,12 @@ mod tests {
         assert_eq!(kind_of("Left Ear"), Some(Kind::Jewelry));
         assert_eq!(kind_of("Chest"), Some(Kind::Jewelry));
         assert_eq!(kind_of("Left Foot"), None);
-        let cfg = Config { on: true, hair: 0.6, jewelry: 0.8, presets: HashMap::new() };
+        let cfg = Config {
+            on: true,
+            hair: 0.6,
+            jewelry: 0.8,
+            presets: HashMap::new(),
+        };
         assert_eq!(cfg.amount("Skull", None), Some((Kind::Hair, 0.6)));
         assert_eq!(cfg.amount("Skull", Some(2)), Some((Kind::Jewelry, 0.8)));
         assert_eq!(cfg.amount("Skull", Some(0)), None, "preset off stills the point");
@@ -251,7 +262,8 @@ mod tests {
             pos.x += 3.0 / 60.0;
             sway.update(pos, Quat::IDENTITY, start + Duration::from_millis(i * 16));
         }
-        assert!(sway.tilt[0] > 0.05, "leans while walking: {:?}", sway.tilt);
+        assert!(sway.tilt[0] > 0.03, "leans gently while walking: {:?}", sway.tilt);
+        assert!(sway.tilt[0] < 0.09, ".45: never whips: {:?}", sway.tilt);
         // stand still: it settles back to rest
         for i in 61..=240 {
             sway.update(pos, Quat::IDENTITY, start + Duration::from_millis(i * 16));
@@ -265,11 +277,7 @@ mod tests {
         let start = Instant::now();
         let mut sway = Sway::default();
         sway.update(Vec3::ZERO, Quat::IDENTITY, start);
-        let tilt = sway.update(
-            Vec3::new(f32::NAN, 0.0, 0.0),
-            Quat::IDENTITY,
-            start + Duration::from_millis(16),
-        );
+        let tilt = sway.update(Vec3::new(f32::NAN, 0.0, 0.0), Quat::IDENTITY, start + Duration::from_millis(16));
         assert_eq!(tilt, [0.0, 0.0]);
         assert_eq!(Sway::rotation([f32::NAN, 0.0], 1.0), Quat::IDENTITY);
         assert_eq!(Sway::rotation([0.1, 0.0], f32::NAN), Quat::IDENTITY);
