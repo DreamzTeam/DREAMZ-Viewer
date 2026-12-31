@@ -1652,30 +1652,48 @@ fn away_and_replies(cx: &mut Cx) {
     use aurora_i18n::tr;
     // AFKTimeout and QuitAfterSecondsOfAFK both use zero for "never"
     // (indra/newview/skins/default/xui/en/panel_preferences_general.xml).
-    fn timeout(cx: &mut Cx, label: &str, hint: &str, f: &super::super::cx::F<u32>) {
+    fn timeout(cx: &mut Cx, label: &str, hint: &str, f: &super::super::cx::F<u32>, presets: bool) {
         let get = f.get_mut;
         cx.row(label, hint, f, |ui, s| {
-            ui.spacing_mut().slider_width = super::super::SLIDER_W;
-            ui.add(
-                egui::Slider::new(get(s), 0..=60)
-                    .custom_formatter(|v, _| {
-                        if v == 0.0 {
-                            tr!("ui-options-away-disabled").to_owned()
-                        } else {
-                            format!("{v:.0} min")
+            ui.vertical(|ui| {
+                ui.spacing_mut().slider_width = super::super::SLIDER_W;
+                let mut changed = ui
+                    .add(
+                        egui::Slider::new(get(s), 0..=60)
+                            .custom_formatter(|v, _| {
+                                if v == 0.0 {
+                                    tr!("ui-options-away-disabled").to_owned()
+                                } else {
+                                    format!("{v:.0} min")
+                                }
+                            })
+                            .custom_parser(|text| {
+                                let text = text.trim();
+                                if text.eq_ignore_ascii_case(tr!("ui-options-away-disabled")) {
+                                    Some(0.0)
+                                } else {
+                                    aurora_i18n::parse_number(text.trim_end_matches("min").trim())
+                                }
+                            })
+                            .trailing_fill(true),
+                    )
+                    .changed();
+                if presets {
+                    // .46 (Kela: idle time options 5, 10, 15, 20,
+                    // 30 min etc): one-tap presets under the
+                    // slider; the slider still sets any exact
+                    // minute, and the picked preset stays lit
+                    ui.horizontal_wrapped(|ui| {
+                        for minutes in [1u32, 3, 5, 10, 15, 20, 30, 45, 60] {
+                            changed |= ui
+                                .selectable_value(get(s), minutes, format!("{minutes} min"))
+                                .changed();
                         }
-                    })
-                    .custom_parser(|text| {
-                        let text = text.trim();
-                        if text.eq_ignore_ascii_case(tr!("ui-options-away-disabled")) {
-                            Some(0.0)
-                        } else {
-                            aurora_i18n::parse_number(text.trim_end_matches("min").trim())
-                        }
-                    })
-                    .trailing_fill(true),
-            )
-            .changed()
+                    });
+                }
+                changed
+            })
+            .inner
         });
     }
     cx.group(tr!("ui-options-away"), |cx| {
@@ -1684,6 +1702,7 @@ fn away_and_replies(cx: &mut Cx) {
             tr!("ui-options-away-after"),
             tr!("ui-options-become-away-after-this-time-without-keyboard-or-mouse"),
             &field!(autoresponse.away_after_minutes),
+            false,
         );
         cx.toggle(
             tr!("ui-options-afk-idle"),
@@ -1695,6 +1714,7 @@ fn away_and_replies(cx: &mut Cx) {
             tr!("ui-options-afk-idle-after"),
             tr!("ui-options-afk-idle-after-help"),
             &field!(autoresponse.afk_idle_after_minutes),
+            true,
         );
         cx.toggle(
             tr!("ui-options-diamond-dream-afk"),
@@ -1717,7 +1737,10 @@ fn away_and_replies(cx: &mut Cx) {
                     for (group, heading) in [
                         (crate::ui::away_theme::Group::Female, tr!("ui-options-away-theme-group-female")),
                         (crate::ui::away_theme::Group::Male, tr!("ui-options-away-theme-group-male")),
-                        (crate::ui::away_theme::Group::Everybody, tr!("ui-options-away-theme-group-everybody")),
+                        (
+                            crate::ui::away_theme::Group::Everybody,
+                            tr!("ui-options-away-theme-group-everybody"),
+                        ),
                     ] {
                         ui.label(RichText::new(heading).size(12.5).strong());
                         ui.horizontal_wrapped(|ui| {
