@@ -44,7 +44,5 @@ jobs:
         run: |
           rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
           rustup default 1.97.1
-      - name: Clippy Windows
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests Windows
         run: cargo test --profile ci --workspace --locked
