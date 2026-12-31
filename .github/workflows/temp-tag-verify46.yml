@@ -1,0 +1,48 @@
+name: temp-tag-verify46
+on:
+  push:
+    branches: [temp-tag-verify46]
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag main as v0.1.0-dreamz.46
+        run: |
+          set -euo pipefail
+          git fetch origin main --tags
+          main_sha="$(git rev-parse origin/main)"
+          echo "main=$main_sha"
+          if git rev-parse -q --verify "refs/tags/v0.1.0-dreamz.46" >/dev/null; then
+            tag_sha="$(git rev-list -n 1 v0.1.0-dreamz.46)"
+            echo "existing tag=$tag_sha"
+            test "$tag_sha" = "$main_sha"
+          else
+            git tag v0.1.0-dreamz.46 "$main_sha"
+            git push origin v0.1.0-dreamz.46
+          fi
+  verify-windows:
+    needs: tag
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v0.1.0-dreamz.46
+      - name: Show checked out tag
+        shell: pwsh
+        run: |
+          git describe --tags --exact-match
+          git rev-parse HEAD
+      - name: Install Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          rustup default 1.97.1
+      - name: Check Windows
+        run: cargo check --workspace --locked
