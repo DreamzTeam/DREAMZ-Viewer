@@ -710,7 +710,7 @@ mod tests {
         assert!(!s.classic_rez_effect && !fresh.classic_rez_effect, "the rez effect is the default");
         assert!(!s.classic_hover_tips && !fresh.classic_hover_tips, "Aurora's tips are the default");
         assert!(!s.predict_own_motion, "the experimental movement is never a bulk choice");
-        assert!(!fresh.predict_own_motion, "the Legacy movement until tried on the grid");
+        assert!(fresh.predict_own_motion, ".46: instant movement is the default (walking delay)");
         s.predict_own_motion = true;
         set_all(&mut s, Look::Aurora);
         assert!(s.predict_own_motion, "a movement chosen on its own row stays");

@@ -2164,10 +2164,11 @@ pub struct Settings {
     /// The Legacy Viewer's plain text hover tips with their "i" button
     /// instead of Aurora's bubble, card or readout (`ui/hover_tips.rs`).
     pub classic_hover_tips: bool,
-    /// Aurora's movement of our avatar (Preferences › Aurora › Movement,
+    /// Instant movement of our avatar (Preferences › DREAMZ › Movement,
     /// `own_motion.rs`): it moves as soon as a key is pressed and corrections
-    /// fade slowly. Off, the default until it has been tried on the grid:
-    /// Firestorm's, the avatar moves when the simulator's update comes back.
+    /// fade slowly. On by default (.46, Kela: walking/movement delay);
+    /// off is Firestorm's, the avatar moves when the simulator's
+    /// update comes back.
     pub predict_own_motion: bool,
     /// Preferences › Aurora › Animations: follow the first known signal's
     /// elapsed time, including late loading and edit release. Off by default:
@@ -3012,7 +3013,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 85;
+const SETTINGS_VERSION: u32 = 86;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -3767,7 +3768,7 @@ impl Default for Settings {
             classic_rez_effect: false,
             hover_tips: HoverTips::default(),
             classic_hover_tips: false,
-            predict_own_motion: false,
+            predict_own_motion: true,
             synchronize_animations: false,
             use_bridge: true,
             sort_received_items: false,
@@ -5281,6 +5282,29 @@ impl Settings {
             // jewelry physics are untouched.
             self.dreamz_physics.hair = 0.0;
         }
+        if self.settings_version < 86 {
+            // DREAMZ .46 (Kela: still glossiness in the private
+            // part area, no gloss/shine anywhere): skin gloss
+            // zeroed again, Avatar Enhance bloom zeroed, and the
+            // wet-avatar look off once. The matte itself is in
+            // the scene (every worn non-jewelry face zeroed);
+            // wet avatars are also hard-off in render() below,
+            // so no toggle can bring wet shine back. Hair
+            // physics opt-in (.45) is untouched.
+            self.dreamz_living.skin_gloss = 0.0;
+            if self.dreamz_filter.preset == 5 {
+                self.dreamz_filter.bloom = 0.0;
+            }
+            self.water_effects.wet_avatars = false;
+            self.water_effects.wet_shine = 0.0;
+            // .46 (Kela: slight lag/delay when walking/moving):
+            // instant movement on once -- the avatar answers
+            // the key at once instead of waiting for the
+            // simulator's update to come back (the old
+            // Firestorm default). Turning it back to Server in
+            // Preferences > DREAMZ > Movement afterwards stays.
+            self.predict_own_motion = true;
+        }
         if self.settings_version < 82 {
             // DREAMZ .41 (Kela: clicks/typing delayed everywhere,
             // wants it quicker and smooth): the 60 fps cap held
@@ -6271,17 +6295,16 @@ impl WaterEffectsSettings {
             caustics: self.caustics,
             splashes: self.splashes,
             bubbles: self.bubbles,
-            wet_avatars: self.wet_avatars,
+            // .46: no wet shine on avatars, ever (Kela: no
+            // gloss/shine anywhere) -- hard-off at render, like
+            // skin gloss, whatever the saved toggle says
+            wet_avatars: false,
             wet_darken: if self.wet_darken.is_finite() {
                 self.wet_darken.clamp(0.0, 1.5)
             } else {
                 1.0
             },
-            wet_shine: if self.wet_shine.is_finite() {
-                self.wet_shine.clamp(0.0, 2.0)
-            } else {
-                1.0
-            },
+            wet_shine: 0.0,
             wet_beads: self.wet_beads,
             wet_line: self.wet_line,
             wet_drips: self.wet_drips,
@@ -7840,23 +7863,24 @@ mod tests {
         assert!(!chosen.sanitized().chat_keep_focus);
     }
 
-    /// The Instant movement goes back to the simulator's once, on every
-    /// earlier file; chosen again afterwards, it stays.
+    /// .46: instant movement is on once for every earlier file
+    /// (Kela: walking delay); turning it off afterwards stays.
     #[test]
-    fn instant_movement_goes_back_to_legacy_once() {
-        for version in [9, 41] {
-            let file = serde_json::json!({ "settings_version": version, "predict_own_motion": true });
+    fn instant_movement_on_once() {
+        for version in [9, 41, 85] {
+            let file = serde_json::json!({ "settings_version": version, "predict_own_motion": false });
             let migrated = serde_json::from_value::<Settings>(file).expect("load settings").sanitized();
-            assert!(!migrated.predict_own_motion, "version {version}");
+            assert!(migrated.predict_own_motion, "version {version}");
             assert_eq!(migrated.settings_version, SETTINGS_VERSION);
         }
+        assert!(Settings::default().predict_own_motion, "on by default");
         let chosen = Settings {
-            predict_own_motion: true,
+            predict_own_motion: false,
             ..Settings::default()
         };
         let json = serde_json::to_string(&chosen).expect("save settings");
         let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
-        assert!(reloaded.predict_own_motion, "a choice made after the update stays");
+        assert!(!reloaded.predict_own_motion, "a choice made after the update stays");
     }
 
     /// Aurora's water and the colored sky ambient are turned off once on

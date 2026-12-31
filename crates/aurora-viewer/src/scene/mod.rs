@@ -2010,32 +2010,43 @@ fn dreamz_jewelry_shine_face(rec: &mut DrawRecord, amount: f32) {
     }
 }
 
-/// DREAMZ matte skin (.40, Kela: avatar looks oily, no oil
-/// anymore): bake-slot skin faces (head/upper/lower/leftarm/
-/// leftleg -- the caller checks the slot, tattoos live on these
-/// bakes) are forced matte, whatever gloss the creator material
-/// carries. No gloss is added; creator gloss/environment/specular
-/// are capped hard so skin and ink never look wet or plastic.
-/// PBR: roughness floored, metallic zeroed (skin is not metal).
-/// Legacy: glossiness capped, environment reflection damped to a
-/// whisper, specular capped neutral-low. Clothing worn as its own
-/// mesh keeps its material; only the skin bake is matted.
+/// DREAMZ matte skin (.40, widened .46 -- Kela: still glossiness
+/// in the private part area, no gloss or shine anywhere): every
+/// worn face that is not a jewelry prim is forced fully matte,
+/// whatever gloss the creator material carries. .40 matted only
+/// the skin bake slots and only capped the gloss, so a non-bake
+/// mesh body part (its own texture, an aux bake, a rigged or
+/// unrigged attachment) kept its creator shine, and even bake
+/// skin kept a whisper of gloss/environment/specular. Now the
+/// gloss is zeroed, not capped: legacy glossiness, environment
+/// and specular colour all 0 (the specular map is multiplied by
+/// them in the shader, so it cannot shine through); PBR metallic
+/// 0 and roughness factor 1, with the metallic-roughness map
+/// slot reset to white by the caller, because the shader
+/// multiplies the factors by that map and a dark map would
+/// otherwise bring the shine back. Jewelry prims are the one
+/// exception (the caller checks); HUDs are not worn on the body
+/// and keep their material.
 fn dreamz_matte_skin_face(rec: &mut DrawRecord) {
     if rec.flags[0] & flags::PBR != 0 {
         rec.params[1] = 0.0;
-        rec.params[2] = rec.params[2].max(0.60);
+        rec.params[2] = 1.0;
         return;
     }
-    rec.legacy[2] = rec.legacy[2].min(0.15);
-    rec.legacy[3] *= 0.15;
+    rec.params[2] = 1.0;
+    rec.legacy[2] = 0.0;
+    rec.legacy[3] = 0.0;
     for c in &mut rec.spec_color[..3] {
-        *c = c.min(0.04);
+        *c = 0.0;
     }
 }
 
-/// Whether a bake slot is skin (not eyes/hair/skirt/aux).
-fn dreamz_skin_bake_slot(name: &str) -> bool {
-    matches!(name, "head" | "upper" | "lower" | "leftarm" | "leftleg")
+/// Whether a face is matted (.46): worn on an avatar (the avatar
+/// itself counts), not a HUD, and not a jewelry prim. Bake or
+/// non-bake, rigged or not, body part or clothing -- no shine
+/// anywhere on the avatar; jewelry only.
+fn dreamz_matte_worn(wearer: bool, hud: bool, jewelry: bool) -> bool {
+    wearer && !hud && !jewelry
 }
 
 #[cfg(test)]
@@ -2107,30 +2118,33 @@ mod dreamz_shine_tests {
     }
 
     #[test]
-    fn matte_skin_kills_oil_and_slots_are_skin_only() {
-        for name in ["head", "upper", "lower", "leftarm", "leftleg"] {
-            assert!(dreamz_skin_bake_slot(name), "{name}");
-        }
-        for name in ["eyes", "hair", "skirt", "aux1", "aux2", "aux3"] {
-            assert!(!dreamz_skin_bake_slot(name), "{name}");
-        }
-        // a glossy creator legacy material on skin: capped hard
+    fn matte_skin_kills_oil_everywhere_but_jewelry() {
+        // .46: every worn non-jewelry face is matted, HUDs and
+        // jewelry are not, and nothing unworn is touched
+        assert!(dreamz_matte_worn(true, false, false), "worn body part");
+        assert!(!dreamz_matte_worn(true, false, true), "jewelry keeps its shine");
+        assert!(!dreamz_matte_worn(true, true, false), "HUD keeps its material");
+        assert!(!dreamz_matte_worn(false, false, false), "in-world object untouched");
+        // a glossy creator legacy material: zeroed, not capped
         let mut rec = DrawRecord {
             flags: [flags::LEGACY_MAT, 0, 0, 0],
+            params: [0.0, 0.0, 0.15, 0.33],
             legacy: [0.0, 0.0, 0.9, 0.8],
             spec_color: [0.6, 0.5, 0.4, 1.0],
             ..Default::default()
         };
         dreamz_matte_skin_face(&mut rec);
-        assert_eq!(rec.legacy[2], 0.15, "gloss capped");
-        assert!(rec.legacy[3] <= 0.12, "env damped: {}", rec.legacy[3]);
-        assert!(rec.spec_color[..3].iter().all(|c| *c <= 0.04), "spec capped");
+        assert_eq!(rec.legacy[2], 0.0, "gloss zeroed");
+        assert_eq!(rec.legacy[3], 0.0, "environment zeroed");
+        assert!(rec.spec_color[..3].iter().all(|c| *c == 0.0), "spec zeroed");
+        assert_eq!(rec.params[2], 1.0, "roughness fully matte");
         // a plain face gains nothing: no gloss is ever added
         let mut plain = DrawRecord::default();
         dreamz_matte_skin_face(&mut plain);
         assert_eq!(plain.legacy[2], 0.0);
         assert_eq!(plain.legacy[3], 0.0);
-        // PBR skin: roughness floored, metallic zeroed
+        // PBR skin: metallic zeroed, roughness factor 1 (the
+        // caller also whites the metallic-roughness map slot)
         let mut pbr = DrawRecord {
             flags: [flags::PBR, 0, 0, 0],
             params: [0.0, 0.4, 0.15, 0.5],
@@ -2138,7 +2152,7 @@ mod dreamz_shine_tests {
         };
         dreamz_matte_skin_face(&mut pbr);
         assert_eq!(pbr.params[1], 0.0, "skin is not metal");
-        assert_eq!(pbr.params[2], 0.60, "roughness floored");
+        assert_eq!(pbr.params[2], 1.0, "roughness fully matte");
     }
 
     #[test]
@@ -5289,7 +5303,7 @@ impl Scene {
         // jewelry point (or detached) since then rebuilds, though its
         // own material never changed. At amount 0 the walk is skipped
         // and only a shine already baked in counts as stale.
-        let jewelry = wearer.is_some() && dreamz_shine_amount(self.dreamz_jewelry_shine) > 0.0 && self.worn_jewelry_shine(idx);
+        let jewelry = wearer.is_some() && self.worn_jewelry_shine(idx);
         let why = still_check::RebuildWhy {
             material: o.material_dirty
                 || jewelry != self.gpu[idx].dreamz_jewelry_shine
@@ -5470,7 +5484,10 @@ impl Scene {
         // (its root attachment point), applied to each face's record
         // below; amount 0 leaves every record as it was
         let jewelry_shine = dreamz_shine_amount(self.dreamz_jewelry_shine);
-        let jewelry = wearer.is_some() && jewelry_shine > 0.0 && self.worn_jewelry_shine(idx);
+        // .46: jewelry classification stands even at shine amount
+        // 0, so creator jewelry shine is never matted away; the
+        // boost itself is a no-op at amount 0
+        let jewelry = wearer.is_some() && self.worn_jewelry_shine(idx);
         g.dreamz_jewelry_shine = jewelry;
         let skin_gloss = dreamz_shine_amount(self.dreamz_skin_gloss);
         g.dreamz_skin_gloss_built = skin_gloss;
@@ -5683,7 +5700,6 @@ impl Scene {
             // texture (with bake-on-mesh redirection); without a bake wearer
             // the placeholder stays, an ordinary texture asset
             let skin_face = avatar::bake_slot_for(&base_tex).is_some();
-            let gloss_face = avatar::bake_slot_for(&base_tex).is_some_and(|(_, name)| dreamz_skin_bake_slot(name));
             let (texture, mut source) = self.face_texture(renderer, world, base_tex, bake_wearer);
             base_tex = texture;
             // media replaces the diffuse texture (LLViewerMediaTexture::switchTexture)
@@ -5780,9 +5796,20 @@ impl Scene {
                 // (skin, tattoos or baked clothing), only on the
                 // jewelry prims themselves.
                 dreamz_jewelry_shine_face(&mut rec, jewelry_shine);
-            } else if gloss_face && wearer.is_some() {
-                // .40: skin/tattoo bake forced matte, no oil.
+            } else if dreamz_matte_worn(wearer.is_some(), g.hud, jewelry && !skin_face) {
+                // .46: no gloss/shine anywhere on the avatar --
+                // bake skin, aux bakes, non-bake mesh body parts
+                // and worn clothing alike, zeroed not capped.
+                // A bake face on a jewelry linkset is skin, so
+                // it is matted too; only the jewelry prims shine.
                 dreamz_matte_skin_face(&mut rec);
+                if rec.flags[0] & flags::PBR != 0 {
+                    // the shader multiplies metallic/roughness
+                    // factors by this map; white it so a dark
+                    // metallic-roughness map cannot re-shine
+                    rec.tex[2] = aurora_render::textures::WHITE;
+                }
+                legacy_glare = false;
             }
             rec.set_hud_zoom(hud_zoom);
             rec.set_ignore_object_pick(ignored);
@@ -6020,9 +6047,8 @@ impl Scene {
     /// to be jewelry contributes nothing, exactly as before.
     fn refresh_dreamz_jewelry_prims(&mut self, world: &World) {
         self.dreamz_jewelry_prims.clear();
-        if dreamz_shine_amount(self.dreamz_jewelry_shine) <= 0.0 {
-            return;
-        }
+        // .46: built even at shine amount 0 -- the set is also
+        // the matte exemption, so jewelry keeps its creator shine
         let mut prims: Vec<usize> = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
         for (root, object) in world.objects.slots.iter().enumerate() {

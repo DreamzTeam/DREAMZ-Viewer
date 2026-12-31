@@ -753,9 +753,10 @@ impl Prediction {
 }
 
 /// Smoothing time of the drawn avatar's glide to where the prediction puts
-/// it: about Firestorm's drawable damping (0.06 s half-life), so a stop
-/// eases out over a quarter of a second like Firestorm's.
-pub const GLIDE_TIME: f32 = 0.08;
+/// it: .46 snappier than Firestorm's drawable damping (Kela: walking
+/// delay), so starts and stops answer the key sooner; the GTA glide
+/// below stays the slow, game-like option.
+pub const GLIDE_TIME: f32 = 0.05;
 
 /// One frame of the glide from `current` (moving at `velocity`) to
 /// `target`: a critically damped follow (the "SmoothDamp" of Game
