@@ -3013,7 +3013,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 86;
+const SETTINGS_VERSION: u32 = 87;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5304,6 +5304,27 @@ impl Settings {
             // Firestorm default). Turning it back to Server in
             // Preferences > DREAMZ > Movement afterwards stays.
             self.predict_own_motion = true;
+        }
+        if self.settings_version < 87 {
+            // DREAMZ .48 (Kela: graphics card not responding for
+            // six seconds on .47; and she keeps switching to
+            // Firestorm because its setup is easier to click --
+            // bottom toolbar, inventory, outfits -- while liking
+            // the DREAMZ look and speed, square and elegant):
+            // GPU recovery and the continuous autotune guard on
+            // once (a stall now recovers with safe graphics by
+            // itself, gpu_stall.rs), and the familiar setup once:
+            // full-width classic bars, classic one-window
+            // inventory, classic controls and labelled toolbar
+            // buttons, in the DREAMZ colours. Changing any of
+            // them back in Preferences afterwards stays.
+            self.gpu_recovery = true;
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            self.classic_bars = true;
+            self.classic_inventory = true;
+            self.classic_controls = true;
+            self.toolbar_labels = true;
         }
         if self.settings_version < 82 {
             // DREAMZ .41 (Kela: clicks/typing delayed everywhere,
