@@ -60,6 +60,11 @@ impl Default for Layout {
                 // DREAMZ .18 (Kela: "a open for radar"): Radar opens
                 // People on its Nearby tab, right beside People.
                 tb("radar", "radar", aurora_i18n::tr!("toolbar-command-radar")),
+                // DREAMZ .49 (Kela: a Show Friends Only button she can
+                // click in public to help with lag): right after Radar
+                // on the bottom bar, labelled, lights while on; one
+                // click hides non-friend avatars, click again restores.
+                tb("user-check", "RFO", aurora_i18n::tr!("toolbar-command-friends-only")),
                 // The texture library stays in the catalogue (Customize) but is
                 // not on the default bar: skins/default/toolbars.xml of the
                 // Legacy Viewer has no such button.

@@ -3013,7 +3013,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 87;
+const SETTINGS_VERSION: u32 = 88;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5326,6 +5326,22 @@ impl Settings {
             self.classic_controls = true;
             self.toolbar_labels = true;
         }
+        if self.settings_version < 88 {
+            // DREAMZ .49 (Kela: Show Friends Only button for lag in
+            // public; lots of people / crowds): the button itself
+            // arrives by toolbar migration (migrate_friends_only_button)
+            // and the crowd shedding now starts sooner (autotune
+            // SEVERE/EMERGENCY). Here once: continuous autotune guard
+            // on, and avatars past 48 m (was 64) drawn as impostors
+            // while it runs, so a packed place sheds its far crowd
+            // before the frame rate collapses. Changing either back
+            // in the Performance window afterwards stays.
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            if self.autotune.impostor_distance > 48.0 {
+                self.autotune.impostor_distance = 48.0;
+            }
+        }
         if self.settings_version < 82 {
             // DREAMZ .41 (Kela: clicks/typing delayed everywhere,
             // wants it quicker and smooth): the 60 fps cap held
@@ -5651,6 +5667,7 @@ impl Settings {
             changed |= toolbar.migrate_radar_button();
             changed |= toolbar.migrate_huds_button();
             changed |= toolbar.migrate_refresh_textures_button();
+            changed |= toolbar.migrate_friends_only_button();
             changed |= toolbar.migrate_build_icons();
         }
         if !self.legacy_toolbars.is_empty() {

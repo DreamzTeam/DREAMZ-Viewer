@@ -154,14 +154,14 @@ pub const AVATAR_FLOOR: u32 = 6;
 /// (the share of avatars the frame time can carry), so a crowd sheds
 /// to near the floor in one or two steps; ordinary slowness (the
 /// Legacy Viewer's one at a time) is untouched.
-pub const SEVERE: f32 = 2.0;
+pub const SEVERE: f32 = 1.5; // DREAMZ .49: crowds shed sooner (was 2.0)
 /// Frames enough for the emergency reading, taken even inside the
 /// resume wait after a teleport: landing in a crowd is when the load
 /// and the crash arrive, and the 5 s wait plus 30 frames left every
 /// avatar in full through exactly that window. The median of ten
 /// frames past this multiple cannot be a lone spike.
 pub const EMERGENCY_FRAMES: usize = 10;
-pub const EMERGENCY: f32 = 2.5;
+pub const EMERGENCY: f32 = 2.0; // DREAMZ .49: landing in a crowd sheds sooner (was 2.5)
 /// Bounds of the settings (the Legacy Viewer's spinner and sliders).
 pub const TARGET_FPS_MIN: u32 = 1;
 pub const TARGET_FPS_MAX: u32 = 300;
@@ -235,7 +235,11 @@ impl Config {
 }
 
 fn finite_clamp(v: f32, min: f32, max: f32, fallback: f32) -> f32 {
-    if v.is_finite() { v.clamp(min, max) } else { fallback }
+    if v.is_finite() {
+        v.clamp(min, max)
+    } else {
+        fallback
+    }
 }
 
 /// The values Autotune changes.
@@ -412,12 +416,36 @@ impl Hold {
     pub fn shown_effects(&self, s: &Settings) -> Effects {
         let now = Effects::read(s);
         Effects {
-            max_particles: if now.max_particles == self.applied_effects.max_particles { self.user_effects.max_particles } else { now.max_particles },
-            mirrors: if now.mirrors == self.applied_effects.mirrors { self.user_effects.mirrors } else { now.mirrors },
-            water_reflections: if now.water_reflections == self.applied_effects.water_reflections { self.user_effects.water_reflections } else { now.water_reflections },
-            projector_shadow_limit: if now.projector_shadow_limit == self.applied_effects.projector_shadow_limit { self.user_effects.projector_shadow_limit } else { now.projector_shadow_limit },
-            soft_shadows: if now.soft_shadows == self.applied_effects.soft_shadows { self.user_effects.soft_shadows } else { now.soft_shadows },
-            ssr: if now.ssr == self.applied_effects.ssr { self.user_effects.ssr } else { now.ssr },
+            max_particles: if now.max_particles == self.applied_effects.max_particles {
+                self.user_effects.max_particles
+            } else {
+                now.max_particles
+            },
+            mirrors: if now.mirrors == self.applied_effects.mirrors {
+                self.user_effects.mirrors
+            } else {
+                now.mirrors
+            },
+            water_reflections: if now.water_reflections == self.applied_effects.water_reflections {
+                self.user_effects.water_reflections
+            } else {
+                now.water_reflections
+            },
+            projector_shadow_limit: if now.projector_shadow_limit == self.applied_effects.projector_shadow_limit {
+                self.user_effects.projector_shadow_limit
+            } else {
+                now.projector_shadow_limit
+            },
+            soft_shadows: if now.soft_shadows == self.applied_effects.soft_shadows {
+                self.user_effects.soft_shadows
+            } else {
+                now.soft_shadows
+            },
+            ssr: if now.ssr == self.applied_effects.ssr {
+                self.user_effects.ssr
+            } else {
+                now.ssr
+            },
         }
     }
 
@@ -440,7 +468,9 @@ impl Hold {
         if Self::others_hold(s) {
             return false;
         }
-        let Some(next) = Effects::read(s).restore_step(self.user_effects) else { return false };
+        let Some(next) = Effects::read(s).restore_step(self.user_effects) else {
+            return false;
+        };
         next.write(s);
         self.applied_effects = next;
         true
@@ -790,7 +820,11 @@ fn median(frames: &VecDeque<f32>) -> f32 {
 /// min(refresh rate, target)).
 pub fn effective_target(config: &Config, cap_fps: f32) -> f32 {
     let target = config.target_fps.clamp(TARGET_FPS_MIN, TARGET_FPS_MAX) as f32;
-    if cap_fps >= 1.0 { target.min(cap_fps) } else { target }
+    if cap_fps >= 1.0 {
+        target.min(cap_fps)
+    } else {
+        target
+    }
 }
 
 impl Tuner {
