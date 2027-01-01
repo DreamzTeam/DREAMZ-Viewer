@@ -2010,7 +2010,7 @@ fn dreamz_jewelry_shine_face(rec: &mut DrawRecord, amount: f32) {
     }
 }
 
-/// DREAMZ matte skin (.40, widened .46 -- Kela: still glossiness
+/// DREAMZ matte skin (.40, widened .46, rescoped .47 -- Kela: still glossiness
 /// in the private part area, no gloss or shine anywhere): every
 /// worn face that is not a jewelry prim is forced fully matte,
 /// whatever gloss the creator material carries. .40 matted only
@@ -2041,12 +2041,22 @@ fn dreamz_matte_skin_face(rec: &mut DrawRecord) {
     }
 }
 
-/// Whether a face is matted (.46): worn on an avatar (the avatar
-/// itself counts), not a HUD, and not a jewelry prim. Bake or
-/// non-bake, rigged or not, body part or clothing -- no shine
-/// anywhere on the avatar; jewelry only.
-fn dreamz_matte_worn(wearer: bool, hud: bool, jewelry: bool) -> bool {
-    wearer && !hud && !jewelry
+/// Whether a face is matted (.46, rescoped .47): worn on an avatar
+/// (the avatar itself counts), not a HUD, and not a jewelry prim,
+/// AND it is skin/body, not creator clothing. .46 matted every
+/// worn face, which whited the metallic-roughness map and zeroed
+/// metallic on PBR clothing -- a diamond dress rendered plain,
+/// its PBR sparkle gone (Kela, .46 test). .47: a bake face (skin,
+/// tattoos, aux bakes -- the body, incl. the private part area)
+/// is always matted, PBR or not; a non-bake legacy/no-material
+/// worn face (mesh body parts with their own texture, the .46
+/// gloss source) is matted too; but a non-bake face carrying a
+/// creator glTF/PBR material is clothing as its creator made it
+/// and keeps its base/normal/metallic-roughness/emissive maps
+/// and factors untouched, diamond sparkle included. Jewelry
+/// keeps creator shine plus auto-shine as before.
+fn dreamz_matte_worn(wearer: bool, hud: bool, jewelry: bool, skin_face: bool, pbr: bool) -> bool {
+    wearer && !hud && !jewelry && (skin_face || !pbr)
 }
 
 #[cfg(test)]
@@ -2119,12 +2129,15 @@ mod dreamz_shine_tests {
 
     #[test]
     fn matte_skin_kills_oil_everywhere_but_jewelry() {
-        // .46: every worn non-jewelry face is matted, HUDs and
-        // jewelry are not, and nothing unworn is touched
-        assert!(dreamz_matte_worn(true, false, false), "worn body part");
-        assert!(!dreamz_matte_worn(true, false, true), "jewelry keeps its shine");
-        assert!(!dreamz_matte_worn(true, true, false), "HUD keeps its material");
-        assert!(!dreamz_matte_worn(false, false, false), "in-world object untouched");
+        // .47: skin/body matted, creator PBR clothing untouched,
+        // HUDs and jewelry are not, and nothing unworn is touched
+        assert!(dreamz_matte_worn(true, false, false, true, false), "bake skin");
+        assert!(dreamz_matte_worn(true, false, false, true, true), "bake skin, PBR or not");
+        assert!(dreamz_matte_worn(true, false, false, false, false), "non-bake legacy body part");
+        assert!(!dreamz_matte_worn(true, false, false, false, true), "PBR dress keeps creator material");
+        assert!(!dreamz_matte_worn(true, false, true, false, true), "jewelry keeps its shine");
+        assert!(!dreamz_matte_worn(true, true, false, true, false), "HUD keeps its material");
+        assert!(!dreamz_matte_worn(false, false, false, false, true), "in-world object untouched");
         // a glossy creator legacy material: zeroed, not capped
         let mut rec = DrawRecord {
             flags: [flags::LEGACY_MAT, 0, 0, 0],
@@ -5796,12 +5809,14 @@ impl Scene {
                 // (skin, tattoos or baked clothing), only on the
                 // jewelry prims themselves.
                 dreamz_jewelry_shine_face(&mut rec, jewelry_shine);
-            } else if dreamz_matte_worn(wearer.is_some(), g.hud, jewelry && !skin_face) {
-                // .46: no gloss/shine anywhere on the avatar --
-                // bake skin, aux bakes, non-bake mesh body parts
-                // and worn clothing alike, zeroed not capped.
-                // A bake face on a jewelry linkset is skin, so
-                // it is matted too; only the jewelry prims shine.
+            } else if dreamz_matte_worn(wearer.is_some(), g.hud, jewelry && !skin_face, skin_face, pbr) {
+                // .46/.47: no gloss/shine on skin/body -- bake
+                // skin, aux bakes and non-bake legacy mesh body
+                // parts zeroed, not capped. A bake face on a
+                // jewelry linkset is skin, so it is matted too.
+                // Non-bake creator PBR clothing is NOT matted
+                // (.47): its metallic-roughness map and factors
+                // stay, so a diamond dress sparkles as made.
                 dreamz_matte_skin_face(&mut rec);
                 if rec.flags[0] & flags::PBR != 0 {
                     // the shader multiplies metallic/roughness
