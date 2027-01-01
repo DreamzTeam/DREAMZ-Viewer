@@ -1,0 +1,35 @@
+name: temp-tag-release48
+on:
+  push:
+    branches: [temp-tag-release48]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+  actions: read
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Tag DREAMZ .48
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --short=7 HEAD)" = "758ae3c"
+          if git ls-remote --exit-code --tags origin refs/tags/v0.1.0-dreamz.48; then
+            echo "tag already exists"
+            git fetch origin tag v0.1.0-dreamz.48 --no-tags
+            test "$(git rev-parse v0.1.0-dreamz.48^{commit})" = "$(git rev-parse HEAD)"
+          else
+            git tag v0.1.0-dreamz.48
+            git push origin v0.1.0-dreamz.48
+          fi
+  release:
+    needs: tag
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: v0.1.0-dreamz.48
+    secrets: inherit
