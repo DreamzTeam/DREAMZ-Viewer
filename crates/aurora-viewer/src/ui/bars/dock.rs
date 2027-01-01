@@ -38,7 +38,7 @@ use egui::{Id, Pos2, Rect, RichText, Sense, Vec2};
 /// Room between an island's edge and its buttons, above and below.
 const V_PAD: f32 = 4.0;
 /// Icons of the dock's buttons (smaller in the reduced buttons).
-pub(crate) const BUTTON_ICON: f32 = 18.0;
+pub(crate) const BUTTON_ICON: f32 = 20.0;
 /// The reduced buttons, when the others do not fit in the screen's width.
 pub(super) const MIN_BUTTON: f32 = 24.0;
 /// Room between the chat island and the dock, at the least.
@@ -51,7 +51,7 @@ const EMOJI_ICON: f32 = 15.0;
 
 /// The dock's buttons, smaller on a narrow screen (a floating block's too).
 pub(crate) fn button_size(screen: Rect) -> f32 {
-    if narrow(screen) { 32.0 } else { 34.0 }
+    if narrow(screen) { 36.0 } else { 40.0 }
 }
 
 /// A screen under 1408 px wide (the mockup's 1280) takes the narrower

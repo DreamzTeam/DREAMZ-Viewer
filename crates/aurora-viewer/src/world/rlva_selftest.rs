@@ -6,7 +6,7 @@
 //! What it may touch is narrow, and enforced here rather than left to the
 //! cases:
 //! - it starts from `request` (the tool) then `confirm` (the dialog) only;
-//! - in the inventory: one folder, `#RLV/~AuroraSelfTest`, and what it
+//! - in the inventory: one folder, `#RLV/~DREAMZSelfTest`, and what it
 //!   creates inside; nothing is ever renamed, moved, trashed or deleted, and
 //!   a later run reuses what it finds there (exact name, place and owner);
 //! - every command of a case goes through `guard`, which only lets through
@@ -45,10 +45,10 @@ mod tests;
 use report::{Line, Report, Verdict};
 
 /// The test's folder, under the avatar's `#RLV`.
-pub const FOLDER: &str = "~AuroraSelfTest";
+pub const FOLDER: &str = "~DREAMZSelfTest";
 /// The name of the prims phase 2 rezzes.
-pub const SEAT_NAME: &str = "~AuroraSelfTest seat";
-pub const RELAY_NAME: &str = "~AuroraSelfTest relay";
+pub const SEAT_NAME: &str = "~DREAMZSelfTest seat";
+pub const RELAY_NAME: &str = "~DREAMZSelfTest relay";
 pub const RELAY_SOURCE: &str = include_str!("bridge/selftest_relay.lsl");
 /// The handshake of a relay; anything a test object says that starts with
 /// it is kept out of the chat.
@@ -109,12 +109,12 @@ impl It {
 
     pub(crate) fn name(self) -> &'static str {
         match self {
-            It::Controller => "~AuroraSelfTest controller",
-            It::A => "~AuroraSelfTest a",
-            It::B => "~AuroraSelfTest b",
-            It::Tagged => "~AuroraSelfTest tagged (tail tip)",
-            It::Probe => "~AuroraSelfTest probe",
-            It::Plain => "~AuroraSelfTest plain",
+            It::Controller => "~DREAMZSelfTest controller",
+            It::A => "~DREAMZSelfTest a",
+            It::B => "~DREAMZSelfTest b",
+            It::Tagged => "~DREAMZSelfTest tagged (tail tip)",
+            It::Probe => "~DREAMZSelfTest probe",
+            It::Plain => "~DREAMZSelfTest plain",
         }
     }
 

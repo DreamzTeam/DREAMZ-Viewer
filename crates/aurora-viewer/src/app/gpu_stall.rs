@@ -43,6 +43,19 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 const NOTICE_AFTER: Duration = Duration::from_secs(6);
 /// Kept waiting from the notice: shown again after this long if still stuck.
 const NOTICE_AGAIN: Duration = Duration::from_secs(60);
+/// DREAMZ .48 (Kela: "the graphics card is not responding... has not
+/// finished an image for six seconds" on .47): a stall this long
+/// outside setup is not a slow frame any more, so instead of only
+/// asking wait-or-close the viewer recovers by itself on a new
+/// window and device with the safe graphics level (the device-loss
+/// machinery), keeping the session, world and chat. Choosing
+/// "keep waiting" in the box still wins for [`NOTICE_AGAIN`].
+const RECOVER_AFTER: Duration = Duration::from_secs(15);
+
+/// Whether a stall recovers by itself now (.48).
+fn recover_due(stalled: Duration, recovers: bool, waited_at: Option<Instant>, now: Instant) -> bool {
+    recovers && stalled >= RECOVER_AFTER && waited_at.is_none_or(|at| now.duration_since(at) >= NOTICE_AGAIN)
+}
 
 /// What the user answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,6 +207,17 @@ impl App {
                         if notice { "notice shown" } else { "recorded, no notice in setup" }
                     );
                     crate::crash::gpu_stalled(held.as_secs(), setup_note(renderer).as_deref(), renderer.info.software.is_some());
+                }
+                if recover_due(stalled, recovers, stall.waited_at, now) {
+                    log::error!(
+                        "the graphics card has not finished a frame for {} s: recovering on a new window and device with the safe graphics",
+                        stalled.as_secs()
+                    );
+                    if let Some(notice) = stall.notice.take() {
+                        withdraw(&notice);
+                    }
+                    stall.recover = Some(true);
+                    return;
                 }
                 if box_due {
                     let (title, body) = text(held.as_secs(), self.options_ui.gpu_software.as_ref());
@@ -596,6 +620,16 @@ mod tests {
         // kept waiting a moment ago: not again at once, but later
         assert!(!notice_due(Duration::from_secs(30), false, Some(now), now));
         assert!(notice_due(Duration::from_secs(90), false, Some(now), now + NOTICE_AGAIN));
+    }
+
+    #[test]
+    fn a_long_stall_recovers_safe_by_itself_unless_told_to_wait() {
+        let now = Instant::now();
+        assert!(!recover_due(Duration::from_secs(6), true, None, now), "notice first");
+        assert!(recover_due(RECOVER_AFTER, true, None, now));
+        assert!(!recover_due(Duration::from_secs(60), false, None, now), "recovery off / VR");
+        assert!(!recover_due(Duration::from_secs(60), true, Some(now), now), "keep waiting wins");
+        assert!(recover_due(Duration::from_secs(60), true, Some(now), now + NOTICE_AGAIN));
     }
 
     #[test]

@@ -1875,7 +1875,7 @@ notecard-markdown-help-code = Use a ```lsl block for the script editor’s color
 notecard-markdown-help-intro = Buttons edit the source and the preview follows your changes. Click again to remove a style, heading, list or quote. Ctrl+Z undoes, Ctrl+Y redoes.
 notecard-markdown-help-extra = Headings: # through ######. Separate paragraphs with a blank line. For tables, separate columns with | and add a header row such as | --- | --- |. Images show their alt text; HTML stays text. Attachments are preserved when saving (Ctrl+S).
 notecard-markdown-demo =
-    # Welcome to Aurora
+    # Welcome to DREAMZ
     A notecard with **bold**, *italic*, ~~strikethrough~~ and `code`.
 
     ## Your notes
@@ -4492,7 +4492,7 @@ dev-toolbox-no-target = Nothing to inspect for this target
 rlva-selftest-title = RLVa self-test
 rlva-selftest-confirm-title = Run the RLVa self-test?
 rlva-selftest-confirm-intro = This development tool checks RLVa with your avatar, on the grid you are logged in to. A test avatar is recommended.
-rlva-selftest-confirm-inventory = It creates the folder #RLV/~AuroraSelfTest (and #RLV if you have none), with six copies of a Library object and one link in it. It renames, moves and deletes nothing in your inventory.
+rlva-selftest-confirm-inventory = It creates the folder #RLV/~DREAMZSelfTest (and #RLV if you have none), with six copies of a Library object and one link in it. It renames, moves and deletes nothing in your inventory.
 rlva-selftest-confirm-wear = It wears its objects on Right Hind Foot, Left Hind Foot and Tail Tip, and writes a small relay script in two of them. What you wear on these three points may be taken off.
 rlva-selftest-confirm-rules = It issues RLVa commands through these objects only, on a private channel, and tries the restricted actions. Unless you tick the box below, it does not move the avatar, sit, teleport, rez or edit anything in-world. It never chats, sends a message or pays.
 rlva-selftest-confirm-end = At the end, also after a failure or Stop, it releases every restriction and takes its objects off. The folder stays for the next run.

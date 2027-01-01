@@ -77,8 +77,8 @@ impl Default for Theme {
             indigo_light: "#4DA3FF".into(),
             on_accent: "#FFFFFF".into(),
             panel_alpha: 230,
-            button_radius: 5,
-            window_radius: 3,
+            button_radius: 2,
+            window_radius: 2,
             font_scale: 1.0,
         }
     }
