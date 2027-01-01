@@ -11,7 +11,7 @@
 // See NOTICE.md.
 
 use super::*;
-use crate::ui::{Panels, bars, chat::ChatUi, icons::Icons};
+use crate::ui::{bars, chat::ChatUi, icons::Icons, Panels};
 use egui::Vec2;
 
 mod item_buttons;
@@ -952,12 +952,10 @@ fn toolbar_persistence_preserves_custom_icons_empty_layout_and_skin_fallback() {
     assert!(state.commit(&layout, &mut settings));
     layout.toolbar.push(button("home"));
     assert_eq!(settings.buttons(&layout).len(), 4, "defaults follow skin hot reload");
-    assert!(
-        serde_json::from_str::<ToolbarSettings>("{}")
-            .expect("old settings")
-            .buttons
-            .is_none()
-    );
+    assert!(serde_json::from_str::<ToolbarSettings>("{}")
+        .expect("old settings")
+        .buttons
+        .is_none());
 }
 
 #[test]
@@ -1959,10 +1957,9 @@ fn toolbar_catalogue_holds_firestorm_commands_and_runs_the_ready_ones() {
     let all = catalogue(&skin);
     // every command but bar_account and bar_system, which stay out of the catalogue
     assert_eq!(all.len(), 129);
-    assert!(
-        !all.iter()
-            .any(|button| matches!(button.command.as_str(), "bar_account" | "bar_system"))
-    );
+    assert!(!all
+        .iter()
+        .any(|button| matches!(button.command.as_str(), "bar_account" | "bar_system")));
     assert_eq!(COMMANDS.len(), 131);
     let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
     ids.sort_unstable();
@@ -2146,14 +2143,12 @@ fn vr_toolbar_migration_preserves_customization_and_manual_removal() {
         .expect("custom toolbar")
         .retain(|b| b.command != "vr_view");
     assert!(!settings.migrate_vr_button());
-    assert!(
-        !settings
-            .buttons
-            .as_ref()
-            .expect("custom toolbar")
-            .iter()
-            .any(|b| b.command == "vr_view")
-    );
+    assert!(!settings
+        .buttons
+        .as_ref()
+        .expect("custom toolbar")
+        .iter()
+        .any(|b| b.command == "vr_view"));
     let mut empty = ToolbarSettings {
         buttons: Some(vec![]),
         ..Default::default()
@@ -2468,6 +2463,50 @@ fn radar_button_is_added_next_to_people_once() {
 }
 
 #[test]
+fn friends_only_button_is_added_next_to_radar_once() {
+    let commands = |bar: &[ToolButton]| bar.iter().map(|b| b.command.clone()).collect::<Vec<_>>();
+    // the default bar already has it, right after Radar
+    let default = commands(&Layout::default().toolbar);
+    let radar = default.iter().position(|c| c == "radar").expect("radar button");
+    assert_eq!(default[radar + 1], "RFO");
+    // a bar that follows the skin is left as it is
+    let mut skin = ToolbarSettings::default();
+    assert!(skin.migrate_friends_only_button());
+    assert!(skin.buttons.is_none());
+    // an arranged bottom bar: after Radar, once; removal stays
+    let mut settings = ToolbarSettings {
+        buttons: Some(vec![button("people"), button("radar"), button("inventory")]),
+        ..Default::default()
+    };
+    assert!(settings.migrate_friends_only_button());
+    let bottom = settings.buttons.as_mut().expect("custom toolbar");
+    assert_eq!(commands(bottom), ["people", "radar", "RFO", "inventory"]);
+    bottom.retain(|b| b.command != "RFO");
+    assert!(!settings.migrate_friends_only_button(), "a removed Show Friends Only stays removed");
+    // no Radar/People button: at the end of the bottom bar
+    let mut none = ToolbarSettings {
+        buttons: Some(vec![button("inventory")]),
+        ..Default::default()
+    };
+    none.migrate_friends_only_button();
+    assert_eq!(commands(none.buttons.as_ref().expect("custom toolbar")), ["inventory", "RFO"]);
+    // an emptied bottom bar and an already placed button are left alone
+    let mut empty = ToolbarSettings {
+        buttons: Some(vec![]),
+        ..Default::default()
+    };
+    empty.migrate_friends_only_button();
+    assert!(empty.buttons.expect("explicit empty toolbar").is_empty());
+    let mut placed = ToolbarSettings {
+        buttons: Some(vec![button("radar")]),
+        left: vec![button("RFO")],
+        ..Default::default()
+    };
+    placed.migrate_friends_only_button();
+    assert_eq!(commands(placed.buttons.as_ref().expect("custom toolbar")), ["radar"]);
+}
+
+#[test]
 fn huds_button_is_added_next_to_appearance_once() {
     let commands = |bar: &[ToolButton]| bar.iter().map(|b| b.command.clone()).collect::<Vec<_>>();
     // the default (bottom) bar already has it, right after Appearance
@@ -2619,12 +2658,10 @@ fn floating_blocks_keep_one_place_per_command_and_only_the_users_are_deleted() {
     state.pending = Some(Edit::Insert(Bar::Bottom, button("import_mesh"), 0));
     assert!(state.commit(&layout(), &mut settings));
     assert_eq!(settings.location("import_mesh", &layout()), Some(Bar::Bottom));
-    assert!(
-        !settings.drawers[drawers::IMPORT_BAR]
-            .buttons
-            .iter()
-            .any(|b| b.command == "import_mesh")
-    );
+    assert!(!settings.drawers[drawers::IMPORT_BAR]
+        .buttons
+        .iter()
+        .any(|b| b.command == "import_mesh"));
 
     // emptied, it goes as any block (human request, 2026-11-26)
     state.pending = Some(Edit::Remove("inventory".into()));
@@ -2785,11 +2822,9 @@ fn the_interfaces_block_lists_the_presets_then_the_personal_interfaces() {
     assert!(drawers::show_interface(&mut settings, &mine.to_string(), false));
     assert!(!drawers::show_interface(&mut settings, "legacy", false), "already hidden");
     let kept = commands(&settings);
-    assert!(
-        !kept
-            .iter()
-            .any(|(command, _)| command == "interface:legacy" || *command == format!("interface:{mine}"))
-    );
+    assert!(!kept
+        .iter()
+        .any(|(command, _)| command == "interface:legacy" || *command == format!("interface:{mine}")));
     assert!(kept.iter().any(|(command, _)| *command == format!("interface:{other}")));
     settings.locked = true;
     assert!(!drawers::show_interface(&mut settings, "legacy", true), "locked bars");
@@ -3037,12 +3072,10 @@ fn the_import_bar_takes_its_buttons_once() {
     assert!(settings.ensure_import_bar(&layout()));
     assert!(!settings.drawers.contains_key("drawer:imports"), "emptied, it goes with its button");
     assert_eq!(commands(&settings.top), ["people"]);
-    assert!(
-        settings.drawers[drawers::IMPORT_BAR]
-            .buttons
-            .iter()
-            .any(|b| b.command == "import_texture")
-    );
+    assert!(settings.drawers[drawers::IMPORT_BAR]
+        .buttons
+        .iter()
+        .any(|b| b.command == "import_texture"));
 
     // made a fixed block or deleted, it is not made again (human request,
     // 2026-11-25: a preset that has it brings it back)

@@ -241,6 +241,9 @@ pub struct ToolbarSettings {
     /// The same for Refresh textures (DREAMZ .19), placed next to
     /// Appearance/HUDs on the bottom bar.
     pub refresh_textures_button_migrated: bool,
+    /// The same for Show Friends Only (DREAMZ .49), placed next to
+    /// Radar/People on the bottom bar.
+    pub friends_only_button_migrated: bool,
     /// The quick import bar's block got its buttons, once (`drawers::ensure_import_bar`).
     pub import_bar_filled: bool,
     /// The same for its Ctrl+U.
@@ -679,6 +682,54 @@ impl ToolbarSettings {
         let bar = [bottom, &mut self.left, &mut self.right].into_iter().find_map(|bar| {
             bar.iter()
                 .position(|b| b.command == "huds" || b.command == "appearance" || b.command == "inventory")
+                .map(|i| (bar, i + 1))
+        });
+        match bar {
+            Some((bar, at)) => bar.insert(at, button),
+            None => self.buttons.get_or_insert_default().push(button),
+        }
+        true
+    }
+
+    /// One-time discovery of Show Friends Only (DREAMZ .49, Kela:
+    /// "a show friends only, people can click that button and it
+    /// helps with the lag when out in public"): a bar the user
+    /// arranged gets its button right after Radar (or People), else
+    /// at the end of the bottom bar. A bar that follows the skin
+    /// already has it (`Layout::default`); an emptied bottom bar, a
+    /// button already placed or removed later are left alone. The
+    /// button toggles the existing FSRenderFriendsOnly: non-friend
+    /// avatars (and what they wear) stop drawing, so a crowd costs
+    /// far less; clicking again brings everyone back.
+    pub fn migrate_friends_only_button(&mut self) -> bool {
+        if self.friends_only_button_migrated {
+            return false;
+        }
+        self.friends_only_button_migrated = true;
+        if self.drawer_of("RFO").is_some() {
+            return true;
+        }
+        let Some(bottom) = &mut self.buttons else {
+            return true;
+        };
+        if bottom.is_empty()
+            || bottom
+                .iter()
+                .chain(&self.left)
+                .chain(&self.right)
+                .chain(&self.top)
+                .any(|b| b.command == "RFO")
+        {
+            return true;
+        }
+        let button = ToolButton {
+            command: "RFO".into(),
+            icon: "user-check".into(),
+            tooltip: aurora_i18n::tr!("toolbar-command-friends-only").into(),
+        };
+        let bar = [bottom, &mut self.left, &mut self.right].into_iter().find_map(|bar| {
+            bar.iter()
+                .position(|b| b.command == "radar" || b.command == "people" || b.command == "friends")
                 .map(|i| (bar, i + 1))
         });
         match bar {
