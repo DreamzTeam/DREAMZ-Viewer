@@ -1,0 +1,44 @@
+name: temp-tag-release47
+on:
+  push:
+    branches: [temp-tag-release47]
+    paths: ['.github/workflows/temp-tag-release47.yml']
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Create and verify tag
+        env:
+          TAG: v0.1.0-dreamz.47
+        run: |
+          set -euo pipefail
+          git fetch --tags origin main
+          target="$(git rev-parse origin/main)"
+          echo "main=$target"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            existing="$(git rev-parse "$TAG^{commit}")"
+            echo "existing $TAG=$existing"
+            test "$existing" = "$target"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "DREAMZ .47" "$target"
+            git push origin "refs/tags/$TAG"
+          fi
+          git ls-remote --tags origin "refs/tags/$TAG"
+  release:
+    needs: tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: v0.1.0-dreamz.47
+    secrets: inherit
