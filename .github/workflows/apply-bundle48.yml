@@ -18,22 +18,21 @@ jobs:
           set -euo pipefail
           unzip -l dreamz-bundle48.zip
           unzip -o dreamz-bundle48.zip
-          test -f bundle48-files.txt
-          mapfile -t files < <(sed -e 's/\r$//' -e 's|^\./||' -e '/^[[:space:]]*$/d' bundle48-files.txt)
-          printf 'listed: %s\n' "${files[@]}"
+          files=(
+            crates/aurora-viewer/src/app/gpu_stall.rs
+            crates/aurora-viewer/src/settings.rs
+            crates/aurora-viewer/src/theme.rs
+            crates/aurora-viewer/src/ui/bars/dock.rs
+            crates/aurora-viewer/src/world/rlva_selftest.rs
+            crates/aurora-i18n/locales/en.ftl
+          )
           test "${#files[@]}" -eq 6
-          keep_list=0
-          for f in "${files[@]}"; do
-            case "$f" in /*|*../*|../*|*/..) echo "unsafe path: $f"; exit 1;; esac
-            test -f "$f"
-            if [ "$f" = "bundle48-files.txt" ]; then keep_list=1; fi
-          done
+          for f in "${files[@]}"; do test -f "$f"; done
           rm -f dreamz-bundle48.zip .github/workflows/apply-bundle48.yml
-          if [ "$keep_list" -eq 0 ]; then rm -f bundle48-files.txt; fi
           git add -- "${files[@]}"
           git add -A -- dreamz-bundle48.zip .github/workflows/apply-bundle48.yml
           git status --short
-          allowed="$(printf '%s\n' "${files[@]}" dreamz-bundle48.zip .github/workflows/apply-bundle48.yml bundle48-files.txt)"
+          allowed="$(printf '%s\n' "${files[@]}" dreamz-bundle48.zip .github/workflows/apply-bundle48.yml)"
           while IFS= read -r p; do
             [ -n "$p" ] || continue
             grep -qxF "$p" <<<"$allowed" || { echo "unexpected change: $p"; exit 1; }
