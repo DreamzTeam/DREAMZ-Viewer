@@ -463,7 +463,7 @@ fn tabs_have_their_own_colour() {
         assert!(contrast(p.ink, p.panel) >= TEXT - 0.05, "{} text reads", theme.name);
     }
     let groups: Vec<&str> = DREAMZ_THEMES.iter().map(|t| t.group).collect();
-    for group in ["Signature", "For Her", "For Him", "Firestorm Style", "MySpace"] {
+    for group in ["Signature", "For Her", "For Him", "Everybody", "Firestorm Style", "MySpace"] {
         assert!(groups.contains(&group), "skin group {group} is offered");
     }
 }

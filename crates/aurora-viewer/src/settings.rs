@@ -146,6 +146,24 @@ fn dreamz_phone_wallpaper_default() -> String {
     "roses".to_owned()
 }
 
+/// How avatar name plates look (Preferences › Avatars › Name tags):
+/// DREAMZ (glossy black, electric-blue border, the default) or one of the
+/// other selectable styles; Soft Glass is the plain plate from before.
+/// Contact-set and friend colours still win over the style's border.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum NameTagStyle {
+    #[default]
+    Dreamz,
+    SoftGlass,
+    DiamondIce,
+    RoyalGold,
+    PinkGlam,
+    NeonNights,
+    Emerald,
+    Crimson,
+    Lavender,
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ConversationsMode {
     Tab,
@@ -2064,6 +2082,8 @@ pub struct Settings {
     /// Avatar name tags drawn as before the name plates (`ui::nameplate`):
     /// lines of text on a flat tag, in the tag colors of the preferences.
     pub classic_name_tags: bool,
+    /// The selectable look of the avatar name plates (DREAMZ by default).
+    pub name_tag_style: NameTagStyle,
     /// Complete name plates for friends only: the others stop at the
     /// compact pill (off by default).
     pub plates_friends_only_full: bool,
@@ -3744,6 +3764,7 @@ impl Default for Settings {
             contact_marker_anchor: MarkerAnchor::AboveName,
             name_tag_show_seconds: 10.0,
             classic_name_tags: false,
+            name_tag_style: NameTagStyle::Dreamz,
             classic_profiles: false,
             profile_rights: true,
             classic_pay_window: false,

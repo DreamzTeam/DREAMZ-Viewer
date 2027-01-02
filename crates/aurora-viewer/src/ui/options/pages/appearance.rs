@@ -235,12 +235,12 @@ fn dreamz_themes(cx: &mut Cx) {
     let p = cx.p;
     cx.link_as("appearance.dreamz_themes").row(
         "DREAMZ skins & themes",
-        "All the skins in one place — Signature, For Her, For Him, Firestorm Style and MySpace. Tap one, it applies right away; then modify any colour below, tabs included, to make it your own",
+        "All the skins in one place — Signature, For Her, For Him, Everybody, Firestorm Style and MySpace. Tap one, it applies right away; then modify any colour below, tabs included, to make it your own",
         &Nothing,
         |ui, s| {
             let mut changed = false;
             ui.vertical(|ui| {
-                for group in ["Signature", "For Her", "For Him", "Firestorm Style", "MySpace"] {
+                for group in ["Signature", "For Her", "For Him", "Everybody", "Firestorm Style", "MySpace"] {
                     ui.label(egui::RichText::new(group).size(12.5).strong().color(p.muted));
                     ui.horizontal_wrapped(|ui| {
                         for theme in crate::interface_colors::DREAMZ_THEMES.iter().filter(|t| t.group == group) {
@@ -365,28 +365,36 @@ fn font(cx: &mut Cx) {
                 }
                 false
             });
-        // DREAMZ cute fonts: six faces only in DREAMZ (script, cursive,
-        // rounded, bubble, bold, handwritten) for messages and the whole
-        // interface; short labels so the track fits
-        cx.wide().keywords(&fonts::DREAMZ_FONTS.join(" ")).row_with(
-            tr!("ui-options-dreamz-cute-fonts"),
-            tr!("ui-options-dreamz-cute-fonts-hint"),
-            &field!(font),
-            |ui, s, _, r| {
-                let labels = ["Script", "Cursive", "Rounded", "Bubble", "Bold", "Handwritten"];
+        // DREAMZ cute fonts: twelve faces only in DREAMZ for messages and
+        // the whole interface, in two rows of six; short labels so each
+        // track fits
+        for (row, labels) in [
+            ["Script", "Cursive", "Rounded", "Bubble", "Bold", "Handwritten"],
+            ["Soft", "Chunky", "Cozy", "Glam", "Notebook", "Marker"],
+        ]
+        .iter()
+        .enumerate()
+        {
+            let faces = &fonts::DREAMZ_FONTS[row * 6..row * 6 + 6];
+            let (label, hint) = if row == 0 {
+                (tr!("ui-options-dreamz-cute-fonts"), tr!("ui-options-dreamz-cute-fonts-hint"))
+            } else {
+                ("", "")
+            };
+            cx.wide().keywords(&faces.join(" ")).row_with(label, hint, &field!(font), |ui, s, _, r| {
                 let options: Vec<(&str, bool)> = labels.iter().map(|l| (*l, true)).collect();
-                let current = fonts::DREAMZ_FONTS.iter().position(|b| s.font == *b).unwrap_or(usize::MAX);
+                let current = faces.iter().position(|b| s.font == *b).unwrap_or(usize::MAX);
                 let mut i = current;
                 if crate::ui::widgets::segmented(ui, &p, &mut i, &options)
-                    && let Some(b) = fonts::DREAMZ_FONTS.get(i)
+                    && let Some(b) = faces.get(i)
                 {
                     s.font = (*b).to_owned();
                     r.font_changed = true;
                     return true;
                 }
                 false
-            },
-        );
+            });
+        }
         cx.link_as("appearance.system_fonts").row_with(
             tr!("ui-options-system-fonts"),
             tr!("ui-options-system-font-help"),

@@ -348,6 +348,104 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             tab: rgba(0xFF, 0x85, 0x95),
         },
     },
+    // Everybody: more skins for anyone (2027-01-01), each with its
+    // own tab colour.
+    DreamzTheme {
+        id: "lavender-dream",
+        name: "Lavender Dream",
+        group: "Everybody",
+        blurb: "Soft lavender glow on deep plum",
+        colors: InterfaceColors {
+            accent: rgba(0xA8, 0x5C, 0xFF),
+            surface: rgba(0x18, 0x10, 0x2E),
+            text: rgba(0xF3, 0xEC, 0xFF),
+            tab: rgba(0xC9, 0x9E, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "cotton-candy",
+        name: "Cotton Candy",
+        group: "Everybody",
+        blurb: "Pink and sky cotton candy",
+        colors: InterfaceColors {
+            accent: rgba(0xFF, 0x6E, 0xC7),
+            surface: rgba(0x1E, 0x12, 0x2A),
+            text: rgba(0xFF, 0xF0, 0xF8),
+            tab: rgba(0x7F, 0xD4, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "peach-sorbet",
+        name: "Peach Sorbet",
+        group: "Everybody",
+        blurb: "Warm peach on soft plum black",
+        colors: InterfaceColors {
+            accent: rgba(0xFF, 0x9E, 0x6E),
+            surface: rgba(0x22, 0x12, 0x18),
+            text: rgba(0xFF, 0xF1, 0xE6),
+            tab: rgba(0xFF, 0xC4, 0x9E),
+        },
+    },
+    DreamzTheme {
+        id: "emerald-city",
+        name: "Emerald City",
+        group: "Everybody",
+        blurb: "Emerald green city lights",
+        colors: InterfaceColors {
+            accent: rgba(0x2D, 0xDC, 0x8B),
+            surface: rgba(0x06, 0x1F, 0x16),
+            text: rgba(0xE6, 0xFB, 0xF0),
+            tab: rgba(0x7A, 0xED, 0xB8),
+        },
+    },
+    DreamzTheme {
+        id: "ruby-luxe",
+        name: "Ruby Luxe",
+        group: "Everybody",
+        blurb: "Ruby red luxe on black cherry",
+        colors: InterfaceColors {
+            accent: rgba(0xE8, 0x1E, 0x4D),
+            surface: rgba(0x1E, 0x06, 0x10),
+            text: rgba(0xFF, 0xEB, 0xF0),
+            tab: rgba(0xFF, 0x7A, 0x95),
+        },
+    },
+    DreamzTheme {
+        id: "sapphire-night",
+        name: "Sapphire Night",
+        group: "Everybody",
+        blurb: "Sapphire blue night shine",
+        colors: InterfaceColors {
+            accent: rgba(0x2E, 0x6E, 0xFF),
+            surface: rgba(0x06, 0x0E, 0x2A),
+            text: rgba(0xE8, 0xF0, 0xFF),
+            tab: rgba(0x7F, 0xB0, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "rose-gold",
+        name: "Rose Gold",
+        group: "Everybody",
+        blurb: "Rose gold glam on warm black",
+        colors: InterfaceColors {
+            accent: rgba(0xE8, 0x9E, 0x8A),
+            surface: rgba(0x1F, 0x12, 0x10),
+            text: rgba(0xFF, 0xF0, 0xE8),
+            tab: rgba(0xF2, 0xC4, 0xB0),
+        },
+    },
+    DreamzTheme {
+        id: "mint-dream",
+        name: "Mint Dream",
+        group: "Everybody",
+        blurb: "Fresh mint on deep teal black",
+        colors: InterfaceColors {
+            accent: rgba(0x3D, 0xE0, 0xC8),
+            surface: rgba(0x06, 0x20, 0x1E),
+            text: rgba(0xE6, 0xFB, 0xF7),
+            tab: rgba(0x8A, 0xF0, 0xDE),
+        },
+    },
 ];
 
 /// The DREAMZ theme `colors` exactly matches, if any (else custom colours).
