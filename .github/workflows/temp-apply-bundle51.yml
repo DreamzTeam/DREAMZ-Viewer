@@ -1,0 +1,55 @@
+name: temp-apply-bundle51
+
+on:
+  push:
+    branches: ["temp/bundle51"]
+    paths: [".github/workflows/temp-apply-bundle51.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: temp-apply-bundle51
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: temp/bundle51
+          fetch-depth: 0
+      - name: Apply bundle51
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f dreamz-bundle51.zip
+          mapfile -t entries < <(unzip -Z1 dreamz-bundle51.zip)
+          files=()
+          for entry in "${entries[@]}"; do
+            [[ "$entry" == */ ]] || files+=("$entry")
+          done
+          printf 'bundle51 files (%s):\n' "${#files[@]}"
+          printf '  %s\n' "${files[@]}"
+          test "${#files[@]}" -eq 27
+          for file in "${files[@]}"; do
+            case "$file" in
+              /*|../*|*/../*|*/..|*\\*)
+                echo "unsafe bundle path: $file" >&2
+                exit 1
+                ;;
+            esac
+          done
+          unzip -o dreamz-bundle51.zip
+          for file in "${files[@]}"; do
+            test -f "$file"
+          done
+          rm dreamz-bundle51.zip .github/workflows/temp-apply-bundle51.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f -A -- "${files[@]}" dreamz-bundle51.zip .github/workflows/temp-apply-bundle51.yml
+          git status --short
+          git diff --cached --stat
+          git commit -m "temp: apply bundle51"
+          git push origin HEAD:temp/bundle51
