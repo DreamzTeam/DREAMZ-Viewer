@@ -919,6 +919,8 @@ pub struct Plates {
     /// Preferences › Avatars › "Tint friends’ plates": the friends' color
     /// of Preferences › Colors, read each frame so a new color shows at once.
     pub friend_tint: bool,
+    /// Preferences › Avatars › Name tags: the selectable plate style.
+    pub style: crate::settings::NameTagStyle,
     /// Preferences › Aurora › "Expand a plate on hover".
     pub expand_on_hover: bool,
     /// The avatar whose plate is under the pointer this frame (set by the
@@ -978,6 +980,8 @@ impl Plates {
     ) {
         let mut env = paint::Env::new(painter, p, icons, now);
         env.friend = self.friend_tint.then(|| crate::ui::colors::c(crate::ui::colors::get().tag_friend));
+        env.style = self.style;
+        env.tint = paint::style_tint(p, self.style);
         // nearest first (`tags` ends with them): the level of each plate,
         // the complete ones limited in number, and the blur for the first ones
         let mut glass_left = if p.panel_alpha < 255 { MAX_GLASS } else { 0 };

@@ -34,10 +34,12 @@ pub const INTER: &str = "Inter";
 pub const NOTO: &str = "Noto Sans";
 pub const ROBOTO: &str = "Roboto";
 pub const OPEN_DYSLEXIC: &str = "OpenDyslexic";
-// DREAMZ-exclusive cute fonts (owner's request, 2026-12-17): six faces
-// bundled only in DREAMZ, under DREAMZ names in Preferences. The faces
-// themselves are SIL OFL (see assets/fonts/LICENSE-*.txt): Dancing Script,
-// Great Vibes, Quicksand, Baloo 2, Poppins and Caveat. Latin display
+// DREAMZ-exclusive cute fonts (owner's request, 2026-12-17; six more
+// 2027-01-01): twelve faces bundled only in DREAMZ, under DREAMZ names in
+// Preferences. The faces themselves are SIL OFL (see
+// assets/fonts/LICENSE-*.txt): Dancing Script, Great Vibes, Quicksand,
+// Baloo 2, Poppins, Caveat, Comfortaa, Fredoka, Nunito, Pacifico, Gochi
+// Hand and Patrick Hand. Latin display
 // designs; the embedded Noto fallback behind every chosen face draws the
 // scripts they lack, so messages never turn into squares.
 pub const DREAMZ_SCRIPT: &str = "DREAMZ Script";
@@ -46,14 +48,26 @@ pub const DREAMZ_ROUNDED: &str = "DREAMZ Rounded";
 pub const DREAMZ_BUBBLE: &str = "DREAMZ Bubble";
 pub const DREAMZ_BOLD: &str = "DREAMZ Bold";
 pub const DREAMZ_HANDWRITTEN: &str = "DREAMZ Handwritten";
-/// The six DREAMZ cute fonts, in Preferences order.
-pub const DREAMZ_FONTS: [&str; 6] = [
+pub const DREAMZ_SOFT: &str = "DREAMZ Soft";
+pub const DREAMZ_CHUNKY: &str = "DREAMZ Chunky";
+pub const DREAMZ_COZY: &str = "DREAMZ Cozy";
+pub const DREAMZ_GLAM: &str = "DREAMZ Glam";
+pub const DREAMZ_NOTEBOOK: &str = "DREAMZ Notebook";
+pub const DREAMZ_MARKER: &str = "DREAMZ Marker";
+/// The twelve DREAMZ cute fonts, in Preferences order (two rows of six).
+pub const DREAMZ_FONTS: [&str; 12] = [
     DREAMZ_SCRIPT,
     DREAMZ_CURSIVE,
     DREAMZ_ROUNDED,
     DREAMZ_BUBBLE,
     DREAMZ_BOLD,
     DREAMZ_HANDWRITTEN,
+    DREAMZ_SOFT,
+    DREAMZ_CHUNKY,
+    DREAMZ_COZY,
+    DREAMZ_GLAM,
+    DREAMZ_NOTEBOOK,
+    DREAMZ_MARKER,
 ];
 
 /// The interface font of a new profile, and of a choice that cannot be
@@ -98,6 +112,19 @@ static POPPINS_TTF: &[u8] = include_bytes!("../../assets/fonts/Poppins-Regular.t
 static POPPINS_SEMIBOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Poppins-SemiBold.ttf");
 static CAVEAT_TTF: &[u8] = include_bytes!("../../assets/fonts/Caveat-Regular.ttf");
 static CAVEAT_BOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Caveat-Bold.ttf");
+// the six cute fonts added 2027-01-01 (SIL OFL, LICENSE-Comfortaa/Fredoka/
+// Nunito/Pacifico/GochiHand/PatrickHand.txt); Comfortaa, Fredoka and Nunito
+// are static instances of their variable fonts. Glam, Notebook and Marker
+// have one weight only.
+static COMFORTAA_TTF: &[u8] = include_bytes!("../../assets/fonts/Comfortaa-Regular.ttf");
+static COMFORTAA_BOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Comfortaa-Bold.ttf");
+static FREDOKA_TTF: &[u8] = include_bytes!("../../assets/fonts/Fredoka-Regular.ttf");
+static FREDOKA_SEMIBOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Fredoka-SemiBold.ttf");
+static NUNITO_TTF: &[u8] = include_bytes!("../../assets/fonts/Nunito-Regular.ttf");
+static NUNITO_BOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Nunito-Bold.ttf");
+static PACIFICO_TTF: &[u8] = include_bytes!("../../assets/fonts/Pacifico-Regular.ttf");
+static GOCHI_HAND_TTF: &[u8] = include_bytes!("../../assets/fonts/GochiHand-Regular.ttf");
+static PATRICK_HAND_TTF: &[u8] = include_bytes!("../../assets/fonts/PatrickHand-Regular.ttf");
 
 // The embedded faces, read through these accessors only: a static read
 // from several modules (or through the BUILTINS const) was emitted twice
@@ -135,6 +162,15 @@ face_accessor!(poppins, POPPINS_TTF);
 face_accessor!(poppins_semibold, POPPINS_SEMIBOLD_TTF);
 face_accessor!(caveat, CAVEAT_TTF);
 face_accessor!(caveat_bold, CAVEAT_BOLD_TTF);
+face_accessor!(comfortaa, COMFORTAA_TTF);
+face_accessor!(comfortaa_bold, COMFORTAA_BOLD_TTF);
+face_accessor!(fredoka, FREDOKA_TTF);
+face_accessor!(fredoka_semibold, FREDOKA_SEMIBOLD_TTF);
+face_accessor!(nunito, NUNITO_TTF);
+face_accessor!(nunito_bold, NUNITO_BOLD_TTF);
+face_accessor!(pacifico, PACIFICO_TTF);
+face_accessor!(gochi_hand, GOCHI_HAND_TTF);
+face_accessor!(patrick_hand, PATRICK_HAND_TTF);
 
 /// An embedded interface font: its regular face and the face of its
 /// semi-bold texts.
@@ -147,7 +183,7 @@ pub struct Builtin {
 /// The embedded fonts, in the order of the Preferences. A static, not a
 /// const: the const was inlined at every reader, each time with the
 /// faces it points at.
-pub static BUILTINS: [Builtin; 10] = [
+pub static BUILTINS: [Builtin; 16] = [
     Builtin {
         name: INTER,
         regular: inter_regular(),
@@ -198,6 +234,37 @@ pub static BUILTINS: [Builtin; 10] = [
         name: DREAMZ_HANDWRITTEN,
         regular: caveat(),
         semibold: caveat_bold(),
+    },
+    Builtin {
+        name: DREAMZ_SOFT,
+        regular: comfortaa(),
+        semibold: comfortaa_bold(),
+    },
+    Builtin {
+        name: DREAMZ_CHUNKY,
+        regular: fredoka(),
+        semibold: fredoka_semibold(),
+    },
+    Builtin {
+        name: DREAMZ_COZY,
+        regular: nunito(),
+        semibold: nunito_bold(),
+    },
+    // one weight only, like Cursive
+    Builtin {
+        name: DREAMZ_GLAM,
+        regular: pacifico(),
+        semibold: pacifico(),
+    },
+    Builtin {
+        name: DREAMZ_NOTEBOOK,
+        regular: gochi_hand(),
+        semibold: gochi_hand(),
+    },
+    Builtin {
+        name: DREAMZ_MARKER,
+        regular: patrick_hand(),
+        semibold: patrick_hand(),
     },
 ];
 
@@ -1569,7 +1636,8 @@ mod tests {
             assert_eq!(weight(b.regular), 400, "{}", b.name);
             if DREAMZ_FONTS.contains(&b.name) {
                 // branded DREAMZ names over OFL faces; emphasis is the
-                // family's bold (700), or its only weight (Cursive, 400)
+                // family's bold (700), or its only weight (Cursive, Glam,
+                // Notebook and Marker, 400)
                 assert!((400..=700).contains(&weight(b.semibold)), "{}", b.name);
                 assert!(!family(b.regular).is_empty() && !family(b.semibold).is_empty(), "{}", b.name);
                 continue;
@@ -1579,7 +1647,7 @@ mod tests {
             assert_eq!(family(b.regular), b.name);
             assert_eq!(family(b.semibold), b.name);
         }
-        // the six cute fonts are all there, under their DREAMZ names
+        // the twelve cute fonts are all there, under their DREAMZ names
         for name in DREAMZ_FONTS {
             assert!(builtin(name).is_some(), "{name}");
         }

@@ -29,11 +29,46 @@ const TINT_GLASS: (f32, f32) = (0.52, 0.42);
 /// The same without the blur behind: denser, so the text stays readable
 /// over a busy scene.
 const TINT_PLAIN: (f32, f32) = (0.74, 0.62);
-/// Opacity of the light border, and of the far pill's.
+/// Opacity of the Soft Glass border, and of the far pill's.
 const BORDER: (f32, f32) = (0.14, 0.10);
-/// The light border of a plate, shared with the contact-set markers.
+/// The border of a plate in the DREAMZ style, shared with the
+/// contact-set markers: electric blue, not the old faint ink line.
 pub(crate) fn plain_border(p: &Palette) -> Color32 {
-    p.ink.gamma_multiply(BORDER.0)
+    p.violet.gamma_multiply(0.85)
+}
+
+/// The surface and border colours of a selectable name tag style
+/// (Preferences › Avatars › Name tags). DREAMZ is glossy black with an
+/// electric-blue border; Soft Glass is the plain plate from before.
+pub(super) fn style_tint(p: &Palette, style: crate::settings::NameTagStyle) -> Color32 {
+    use crate::settings::NameTagStyle as S;
+    match style {
+        S::Dreamz => base_tint(p).lerp_to_gamma(crate::theme::hex("#000000"), 0.45),
+        S::SoftGlass => base_tint(p),
+        S::DiamondIce => crate::theme::hex("#232E3D"),
+        S::RoyalGold => crate::theme::hex("#171208"),
+        S::PinkGlam => crate::theme::hex("#1E0A16"),
+        S::NeonNights => crate::theme::hex("#0A0618"),
+        S::Emerald => crate::theme::hex("#071A12"),
+        S::Crimson => crate::theme::hex("#1A070C"),
+        S::Lavender => crate::theme::hex("#150E2A"),
+    }
+}
+
+fn style_border(p: &Palette, style: crate::settings::NameTagStyle, far: f32, hover: f32) -> Color32 {
+    use crate::settings::NameTagStyle as S;
+    let (color, opacity) = match style {
+        S::Dreamz => (p.violet, 0.85),
+        S::SoftGlass => (p.ink, lerp(BORDER, far)),
+        S::DiamondIce => (crate::theme::hex("#D9E6F2"), 0.9),
+        S::RoyalGold => (crate::theme::hex("#D4AF37"), 0.9),
+        S::PinkGlam => (crate::theme::hex("#FF4DA6"), 0.9),
+        S::NeonNights => (crate::theme::hex("#FF2EDE"), 0.9),
+        S::Emerald => (crate::theme::hex("#2DDC8B"), 0.85),
+        S::Crimson => (crate::theme::hex("#FF3355"), 0.9),
+        S::Lavender => (crate::theme::hex("#A85CFF"), 0.9),
+    };
+    color.gamma_multiply((opacity - 0.2 * far + HOVER_BORDER * hover).clamp(0.0, 1.0))
 }
 
 /// Under the pointer (#473): how far the surface goes toward the ink, and
@@ -72,6 +107,8 @@ pub(super) struct Env<'a> {
     /// The friends' color of Preferences › Colors, when their plates take
     /// a tint of it (Preferences › Avatars, on by default).
     pub friend: Option<Color32>,
+    /// The selectable plate style (DREAMZ unless chosen otherwise).
+    pub style: crate::settings::NameTagStyle,
     /// Changes with the skin's colors: what was built with others is rebuilt.
     skin: u64,
 }
@@ -85,8 +122,9 @@ impl<'a> Env<'a> {
             now,
             pixels_per_point: painter.pixels_per_point(),
             semibold: crate::ui::fonts::semibold(painter.ctx()),
-            tint: base_tint(p),
+            tint: style_tint(p, crate::settings::NameTagStyle::Dreamz),
             friend: None,
+            style: crate::settings::NameTagStyle::Dreamz,
             skin: {
                 use std::hash::{Hash, Hasher};
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -160,6 +198,7 @@ impl<K: PartialEq> Built<K> {
 /// What the surface, its border and its lights are built from.
 #[derive(Clone, Copy, PartialEq)]
 struct SurfaceKey {
+    style: crate::settings::NameTagStyle,
     tint: Color32,
     border: Option<Color32>,
     size: Vec2,
@@ -483,6 +522,7 @@ fn background(env: &Env<'_>, rect: Rect, st: &State, alpha: f32, far: f32, c: &C
         ));
     }
     let key = SurfaceKey {
+        style: env.style,
         tint: surface_tint(env, c).unwrap_or(env.tint),
         border: surface_border(env, c),
         size: rect.size(),
@@ -499,12 +539,12 @@ fn background(env: &Env<'_>, rect: Rect, st: &State, alpha: f32, far: f32, c: &C
             offset: Vec2::new(0.0, 6.0 * s),
             blur: 18.0 * s,
             spread: 0.0,
-            color: p.navy.gamma_multiply(0.35),
+            // the style's border colour glows under the plate (DREAMZ:
+            // electric blue on glossy black)
+            color: style_border(p, env.style, 0.0, 0.0).gamma_multiply(0.4),
         };
         let opacity = (lerp((lerp(TINT_PLAIN, far), lerp(TINT_GLASS, far)), st.glass) * key.opacity).min(1.0);
-        let plain = key
-            .border
-            .unwrap_or_else(|| p.ink.gamma_multiply(lerp(BORDER, far) + HOVER_BORDER * key.hover));
+        let plain = key.border.unwrap_or_else(|| style_border(p, env.style, far, key.hover));
         let voice = key.halo.map(|halo| voice_light(p, halo, plain, key.size.y));
         let mut plate = Mesh::default();
         let at_origin = Rect::from_min_size(Pos2::ZERO, rect.size());

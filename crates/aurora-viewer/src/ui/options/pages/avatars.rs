@@ -82,6 +82,25 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     0.0..=128.0,
                     " m",
                 );
+                {
+                    use crate::settings::NameTagStyle as S;
+                    cx.combo(
+                        tr!("ui-options-name-tag-style"),
+                        tr!("ui-options-name-tag-style-help"),
+                        &field!(name_tag_style),
+                        &[
+                            (S::Dreamz, tr!("ui-options-name-tag-style-dreamz")),
+                            (S::SoftGlass, tr!("ui-options-name-tag-style-soft-glass")),
+                            (S::DiamondIce, tr!("ui-options-name-tag-style-diamond-ice")),
+                            (S::RoyalGold, tr!("ui-options-name-tag-style-royal-gold")),
+                            (S::PinkGlam, tr!("ui-options-name-tag-style-pink-glam")),
+                            (S::NeonNights, tr!("ui-options-name-tag-style-neon-nights")),
+                            (S::Emerald, tr!("ui-options-name-tag-style-emerald")),
+                            (S::Crimson, tr!("ui-options-name-tag-style-crimson")),
+                            (S::Lavender, tr!("ui-options-name-tag-style-lavender")),
+                        ],
+                    );
+                }
                 cx.toggle(
                     tr!("ui-options-contact-markers"),
                     tr!("ui-options-contact-markers-help"),
@@ -414,12 +433,11 @@ pub fn page(cx: &mut Cx, tab: usize) {
             // DREAMZ Physics panel (.32): body / hair / jewelry sliders
             // for our own avatar, viewer-only (settings.rs DreamzPhysics)
             cx.group(tr!("ui-options-dreamz-physics"), |cx| {
-                cx.keywords("physics body hair jewelry sway bounce jiggle dreamz")
-                    .toggle(
-                        tr!("ui-options-dreamz-physics-on"),
-                        tr!("ui-options-dreamz-physics-on-help"),
-                        &field!(dreamz_physics.on),
-                    );
+                cx.keywords("physics body hair jewelry sway bounce jiggle dreamz").toggle(
+                    tr!("ui-options-dreamz-physics-on"),
+                    tr!("ui-options-dreamz-physics-on-help"),
+                    &field!(dreamz_physics.on),
+                );
                 let off = !cx.s.dreamz_physics.on;
                 cx.subs(off, |cx| {
                     cx.slider_step(
