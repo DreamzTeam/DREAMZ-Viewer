@@ -144,7 +144,8 @@ pub fn drawn_shadows(settings: &crate::settings::Settings, light: &PhotoLight, o
 pub fn render_settings(settings: &crate::settings::Settings, light: &PhotoLight, open: bool) -> aurora_render::RenderSettings {
     let (shadow_quality, ssao) = drawn_levels(settings, light, open);
     let mut out = settings.render_settings();
-    out.shadow_resolution = crate::settings::Settings::shadow_params_of(shadow_quality).0;
+    // .50: the photo's ultra shadows obey the same safe cap
+    out.shadow_resolution = settings.capped_shadow_resolution(crate::settings::Settings::shadow_params_of(shadow_quality).0);
     out.ssao = ssao;
     out
 }

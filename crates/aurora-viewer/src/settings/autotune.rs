@@ -324,20 +324,22 @@ impl Effects {
         s.ssr = self.ssr;
     }
 
-    /// One step cheaper, or None at the floor.
+    /// One step cheaper, or None at the floor. DREAMZ .50
+    /// (Kela: changing graphics freezes and gets extra laggy):
+    /// the cheap invisible costs go together in one step, and
+    /// soft shadows + SSR together in the last, instead of one
+    /// small step a second for six seconds while it lags.
+    /// Giving back is still one at a time (`restore_step`).
     fn shed(self) -> Option<Self> {
         let mut e = self;
-        if e.max_particles > 2048 {
-            e.max_particles = 2048;
-        } else if e.mirrors > 1 {
-            e.mirrors = 1;
-        } else if e.water_reflections > 1 {
-            e.water_reflections = 1;
+        if e.max_particles > 2048 || e.mirrors > 1 || e.water_reflections > 1 {
+            e.max_particles = e.max_particles.min(2048);
+            e.mirrors = e.mirrors.min(1);
+            e.water_reflections = e.water_reflections.min(1);
         } else if e.projector_shadow_limit > 1 {
             e.projector_shadow_limit = 1;
-        } else if e.soft_shadows {
+        } else if e.soft_shadows || e.ssr {
             e.soft_shadows = false;
-        } else if e.ssr {
             e.ssr = false;
         } else {
             return None;
