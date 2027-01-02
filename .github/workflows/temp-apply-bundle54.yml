@@ -1,0 +1,36 @@
+name: temp-apply-bundle54
+on:
+  push:
+    branches: [temp/bundle54]
+    paths: ['.github/workflows/temp-apply-bundle54.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: temp/bundle54
+      - name: Extract and verify bundle54
+        run: |
+          set -euo pipefail
+          test -f dreamz-bundle54.zip
+          rm -rf /tmp/bundle54 && mkdir -p /tmp/bundle54
+          unzip -q dreamz-bundle54.zip -d /tmp/bundle54
+          find /tmp/bundle54 -type f | sort
+          count=$(find /tmp/bundle54 -type f | wc -l)
+          test "$count" -eq 3
+          for f in crates/aurora-viewer/src/settings.rs crates/aurora-viewer/src/ui/context/pie.rs crates/aurora-viewer/src/ui/surface_opacity.rs; do test -f "/tmp/bundle54/$f"; done
+          cp -a /tmp/bundle54/. .
+          rm -f dreamz-bundle54.zip .github/workflows/temp-apply-bundle54.yml
+          git status --short
+      - name: Commit bundle54
+        run: |
+          set -euo pipefail
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git diff --cached --stat
+          git commit -m "DREAMZ .54"
+          git push origin HEAD:temp/bundle54
