@@ -278,7 +278,11 @@ impl App {
         // and one step a second (not every three), so a heavy place
         // gives the frame rate back in seconds. Giving back stays
         // slow (5 s), so it does not bounce.
-        let (down, wait) = if frame_ms > target_ms * 1.1 {
+        // .50: severe lag (just after a graphics change) sheds
+        // every 250 ms, ordinary slowness every second
+        let (down, wait) = if frame_ms > target_ms * 1.5 {
+            (true, Duration::from_millis(250))
+        } else if frame_ms > target_ms * 1.1 {
             (true, Duration::from_secs(1))
         } else if shed && frame_ms < target_ms * 0.75 {
             (false, Duration::from_secs(5))

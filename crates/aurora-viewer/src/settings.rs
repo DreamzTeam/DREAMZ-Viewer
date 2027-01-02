@@ -3013,7 +3013,7 @@ fn default_login_theme() -> String {
     "classic".to_owned()
 }
 
-const SETTINGS_VERSION: u32 = 88;
+const SETTINGS_VERSION: u32 = 89;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -5342,6 +5342,28 @@ impl Settings {
                 self.autotune.impostor_distance = 48.0;
             }
         }
+        if self.settings_version < 89 {
+            // DREAMZ .50 (Kela: changing graphics turns the screen
+            // black, freezes, and gets extra laggy): the unsafe
+            // saved stack is eased once -- MSAA 8x on any heavy
+            // pass stack (not only traced/soft/SSR) moves to SMAA,
+            // 256 reflection probes to 128, and ultra (4096 px)
+            // shadows stacked on SSR/traced/soft passes to 2048 px.
+            // Picking them again afterwards is capped in
+            // `render_settings` instead of black-screening, and
+            // autotune sheds effects in bigger steps (autotune.rs).
+            if self.antialiasing == 4 && self.heavy_graphics_stack() {
+                self.antialiasing = 6;
+            }
+            if self.probe_count > 128 {
+                self.probe_count = 128;
+            }
+            if self.shadow_quality > 3 && (self.ssr || self.soft_shadows || self.ray_tracing.enabled) {
+                self.shadow_quality = 3;
+            }
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+        }
         if self.settings_version < 82 {
             // DREAMZ .41 (Kela: clicks/typing delayed everywhere,
             // wants it quicker and smooth): the 60 fps cap held
@@ -5959,6 +5981,33 @@ impl Settings {
         self.normal_precision().high(true, traced)
     }
 
+    /// DREAMZ .50: a stack of full-screen passes heavy enough
+    /// that MSAA 8x / a 4096 px shadow atlas on top of it can
+    /// overrun a gaming laptop's video memory (black world,
+    /// freeze while targets rebuild, lag after).
+    pub fn heavy_graphics_stack(&self) -> bool {
+        self.ray_tracing.reflections
+            || self.soft_shadows
+            || self.ssr
+            || self.screen_indirect_light
+            || self.shadow_quality >= 3
+            || self.mirrors > 0
+            || self.water_reflections >= 2
+    }
+
+    /// DREAMZ .50 safe cap: shadow atlas resolution drawn, at
+    /// most 2048 px while SSR / traced / soft passes also draw
+    /// (4096 px is a 8192x4096 atlas: the rebuild freeze and
+    /// the video-memory refusal that draws black). The saved
+    /// quality is untouched; raising it alone still draws 4096.
+    pub fn capped_shadow_resolution(&self, resolution: u32) -> u32 {
+        if self.ssr || self.soft_shadows || self.ray_tracing.enabled {
+            resolution.min(2048)
+        } else {
+            resolution
+        }
+    }
+
     pub fn render_settings(&self) -> aurora_render::RenderSettings {
         use aurora_render::{AntiAliasing, AoMethod, FsrQuality, Tonemapper};
         let mut water_effects = self.water_effects.render();
@@ -5973,17 +6022,20 @@ impl Settings {
             render_scale_percent: self.render_scale_percent.clamp(50, 100),
             water_effects,
             tree_sway: self.dreamz_living.tree_sway(),
-            // DREAMZ .42 safe cap: MSAA 8x never stacks on the
-            // traced/soft/SSR passes -- that combination refused
-            // its render targets on a Victus and drew black.
-            // Drawn at 4x there (still smooth, a quarter of the
-            // target memory); 8x alone on lighter settings stays.
+            // DREAMZ .42/.50 safe cap: MSAA 8x never stacks on a
+            // heavy pass stack (`heavy_graphics_stack`) -- that
+            // combination refused its render targets on a Victus
+            // and drew black, froze rebuilding them, and lagged
+            // after. Drawn at 4x there (still smooth, a quarter
+            // of the target memory); 8x alone on lighter
+            // settings stays. No relog: the old pipelines keep
+            // drawing while the new set compiles.
             aa: match self.antialiasing {
                 0 => AntiAliasing::None,
                 1 => AntiAliasing::Fxaa,
                 2 => AntiAliasing::Msaa(2),
                 3 => AntiAliasing::Msaa(4),
-                4 if self.ray_tracing.reflections || self.soft_shadows || self.ssr => {
+                4 if self.heavy_graphics_stack() => {
                     AntiAliasing::Msaa(4)
                 }
                 4 => AntiAliasing::Msaa(8),
@@ -6023,7 +6075,7 @@ impl Settings {
                 Tonemapper::KhronosNeutral
             },
             hdr: self.hdr_emissive,
-            shadow_resolution: self.shadow_params().0,
+            shadow_resolution: self.capped_shadow_resolution(self.shadow_params().0),
             // (with the weather on: off, nothing of the snow is drawn, and
             // the shadows' atlas, kept for the shelter map alone, was 16
             // times its size for nothing)
@@ -6048,7 +6100,10 @@ impl Settings {
             specular_aa: self.specular_aa,
             water_reflection_scale: Self::reflection_scale(self.water_reflections),
             mirror_scale: Self::reflection_scale(self.mirrors),
-            probe_slots: self.probe_count.clamp(8, 256),
+            // .50: 256 probes recreate a whole-scene probe set
+            // on every graphics change (freeze + memory); 128
+            // drawn at most, the saved count untouched
+            probe_slots: self.probe_count.clamp(8, 128),
             ssr: self.ssr,
             normal_precision: self.normal_precision(),
             ray_tracing: self.ray_tracing.render(),
@@ -8613,6 +8668,26 @@ mod tests {
         assert_eq!(fresh.sanitized().render_settings().aa, AntiAliasing::Smaa);
         let saved: Settings = serde_json::from_str(r#"{"antialiasing":3}"#).expect("synthetic saved settings");
         assert_eq!(saved.sanitized().render_settings().aa, AntiAliasing::Msaa(4));
+    }
+
+
+    #[test]
+    fn dreamz_50_heavy_stack_is_capped_drawn_not_black() {
+        use aurora_render::AntiAliasing;
+        // MSAA 8x + ultra shadows alone now counts as heavy (.42
+        // only caught traced/soft/SSR): drawn 4x, saved stays 8x
+        let mut s = Settings { antialiasing: 4, shadow_quality: 4, ssr: true, probe_count: 256, ..Settings::default() };
+        let r = s.render_settings();
+        assert_eq!(r.aa, AntiAliasing::Msaa(4));
+        assert_eq!(r.shadow_resolution, 2048, "4096 atlas capped beside SSR");
+        assert_eq!(r.probe_slots, 128);
+        assert_eq!((s.antialiasing, s.shadow_quality, s.probe_count), (4, 4, 256), "saved untouched");
+        // 8x on a light stack still draws 8x; ultra shadows alone 4096
+        s.shadow_quality = 2; s.ssr = false; s.mirrors = 0; s.water_reflections = 0;
+        s.soft_shadows = false; s.screen_indirect_light = false; s.ray_tracing.reflections = false;
+        assert_eq!(s.render_settings().aa, AntiAliasing::Msaa(8));
+        s.shadow_quality = 4; s.ray_tracing.enabled = false;
+        assert_eq!(s.render_settings().shadow_resolution, 4096);
     }
 
     #[test]

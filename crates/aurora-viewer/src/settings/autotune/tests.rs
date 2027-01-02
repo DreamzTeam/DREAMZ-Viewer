@@ -109,21 +109,17 @@ fn it_is_on_continuously_by_default_for_crowded_regions() {
     assert_eq!(c.impostor_distance, 64.0, "AutoTuneImpostorFarAwayDistance");
     assert_eq!(c.min_draw_distance, 32.0, "AutoTuneRenderFarClipMin");
     assert!(c.runs_at_login());
-    assert!(
-        Config {
-            continuous: true,
-            ..c.clone()
-        }
-        .runs_at_login()
-    );
-    assert!(
-        !Config {
-            continuous: true,
-            keep_continuous: false,
-            ..c
-        }
-        .runs_at_login()
-    );
+    assert!(Config {
+        continuous: true,
+        ..c.clone()
+    }
+    .runs_at_login());
+    assert!(!Config {
+        continuous: true,
+        keep_continuous: false,
+        ..c
+    }
+    .runs_at_login());
     assert!(Settings::default().autotune_hold.is_none());
 }
 
@@ -664,7 +660,11 @@ fn the_settings_file_holds_the_users_values_while_it_runs() {
 
 /// A scene right at the edge: slow with 12 avatars in full or more.
 fn edge(r: &Run, slow: f32, fast: f32) -> f32 {
-    if r.live().max_avatars >= 12 { slow } else { fast }
+    if r.live().max_avatars >= 12 {
+        slow
+    } else {
+        fast
+    }
 }
 
 /// The times of the step ups of a run.
@@ -835,9 +835,10 @@ fn dynamic_resolution_walks_render_scale_without_fsr() {
 
 #[test]
 fn effects_lever_sheds_invisible_costs_and_gives_them_back() {
-    // DREAMZ .42: a heavy place sheds particles, mirrors, water,
-    // projectors, soft shadows, SSR -- in that order -- and
-    // headroom gives them back in reverse, never past the user's.
+    // DREAMZ .42/.50: a heavy place sheds particles+mirrors+water
+    // together, then projectors, then soft shadows+SSR together
+    // (three steps, was six); headroom gives them back one at a
+    // time in reverse, never past the user's.
     let mut s = Settings {
         max_particles: 8192,
         mirrors: 2,
@@ -849,11 +850,18 @@ fn effects_lever_sheds_invisible_costs_and_gives_them_back() {
     };
     let mut hold = Hold::new(&s);
     assert!(!hold.effects_shed());
-    for _ in 0..6 {
+    for _ in 0..3 {
         assert!(hold.effects_step_down(&mut s));
     }
     assert_eq!(
-        (s.max_particles, s.mirrors, s.water_reflections, s.projector_shadow_limit, s.soft_shadows, s.ssr),
+        (
+            s.max_particles,
+            s.mirrors,
+            s.water_reflections,
+            s.projector_shadow_limit,
+            s.soft_shadows,
+            s.ssr
+        ),
         (2048, 1, 1, 1, false, false)
     );
     assert!(!hold.effects_step_down(&mut s), "the floor");
@@ -864,7 +872,14 @@ fn effects_lever_sheds_invisible_costs_and_gives_them_back() {
         assert!(hold.effects_step_up(&mut s));
     }
     assert_eq!(
-        (s.max_particles, s.mirrors, s.water_reflections, s.projector_shadow_limit, s.soft_shadows, s.ssr),
+        (
+            s.max_particles,
+            s.mirrors,
+            s.water_reflections,
+            s.projector_shadow_limit,
+            s.soft_shadows,
+            s.ssr
+        ),
         (8192, 2, 2, 4, true, true)
     );
     assert!(!hold.effects_shed());

@@ -289,6 +289,11 @@ impl Preset {
             // on top; FSR (7) instead of SMAA keeps it fast, and the
             // grade itself is in `apply`
             Preset::Vivid => Values {
+                // .50: 2048 px shadows / 128 probes (was 4096/256
+                // via deluxe_v45): changing to this level rebuilt
+                // an 8192x4096 atlas + 256 probes and froze/blacked
+                shadow_quality: 3,
+                probe_count: 128,
                 antialiasing: 7,
                 sharpen: 0.75,
                 ssr: true,
@@ -317,6 +322,10 @@ impl Preset {
             // place is heavy and gives them back with headroom
             // (settings/autotune.rs effects lever).
             Preset::Realistic => Values {
+                // .50: as Vivid -- 2048 px shadows, 128 probes;
+                // the look stays, the change stops freezing
+                shadow_quality: 3,
+                probe_count: 128,
                 draw_distance: 192.0,
                 lod_factor: 3.0,
                 max_avatars: 16,
@@ -1467,7 +1476,8 @@ mod tests {
         // native and realistic, at a load the card draws
         assert_eq!((s.draw_distance, s.lod_factor), (192.0, 3.0));
         assert_eq!((s.max_avatars, s.max_complexity, s.max_particles), (16, 350_000, 8192));
-        assert_eq!((s.shadow_quality, s.water_reflections, s.mirrors), (4, 2, 1));
+        assert_eq!((s.shadow_quality, s.water_reflections, s.mirrors), (3, 2, 1)); // .50 cap
+        assert_eq!(s.probe_count, 128);
         assert_eq!((s.ao_method, s.gtao_quality, s.anisotropy), (1, 3, 16));
         assert!(s.ray_tracing.enabled && s.ray_tracing.indirect && !s.ray_tracing.reflections && s.ssr);
         assert!(!s.soft_shadows && s.contact_shadows && s.screen_indirect_light && s.glow);
