@@ -1,0 +1,37 @@
+name: temp-publish51
+
+on:
+  push:
+    branches: ["temp-tag-release51"]
+    paths: [".github/workflows/temp-publish51.yml"]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          run-id: 53297716317
+          github-token: ${{ github.token }}
+          path: artifact
+      - name: Publish Windows asset to .51 release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.1.0-dreamz.51
+        run: |
+          set -euo pipefail
+          find artifact -type f -print
+          asset="artifact/DREAMZ-Viewer-$TAG-windows-x64.zip"
+          test -f "$asset"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --title "Dreamz Viewer $TAG" --notes "DREAMZ .51"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
