@@ -60,10 +60,14 @@ const FOCUS_FADE: f32 = 0.15;
 pub const CONSOLE: f32 = 0.75;
 pub const NAME_TAGS: f32 = 0.5;
 pub const MINIMAP: f32 = 0.66;
-/// The pie menu's opacity by default: see-through, so the world (and the
-/// avatar right-clicked) stays visible behind it; its labels carry a dark
-/// outline instead (`ui::context::pie`). Firestorm's PieMenuOpacity
-/// default is 0.85, which hid what was behind the pie.
+/// The pie menu's opacity by default (DREAMZ .54, Kela: right-clicking
+/// herself showed the pie in solid colour and she could not see what she
+/// was doing behind it): see-through, so the world (and the avatar
+/// right-clicked) stays visible behind it; its labels carry a dark
+/// outline instead (`ui::context::pie`), so the text stays readable.
+/// Firestorm's PieMenuOpacity default is 0.85, which hid what was behind
+/// the pie. High contrast and Disable glass still keep it opaque
+/// (`current` above), and the slider can raise it back.
 pub const PIE: f32 = 0.30;
 
 /// The sliders, each 0 (only the text and pictures) to 1 (the skin's).
