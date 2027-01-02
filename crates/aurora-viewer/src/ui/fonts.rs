@@ -54,8 +54,17 @@ pub const DREAMZ_COZY: &str = "DREAMZ Cozy";
 pub const DREAMZ_GLAM: &str = "DREAMZ Glam";
 pub const DREAMZ_NOTEBOOK: &str = "DREAMZ Notebook";
 pub const DREAMZ_MARKER: &str = "DREAMZ Marker";
-/// The twelve DREAMZ cute fonts, in Preferences order (two rows of six).
-pub const DREAMZ_FONTS: [&str; 12] = [
+// DREAMZ for-him fonts (owner's request 2027-01-01: male options too,
+// not only cute ones): bold display faces under DREAMZ names.
+pub const DREAMZ_KING: &str = "DREAMZ King";
+pub const DREAMZ_TALL: &str = "DREAMZ Tall";
+pub const DREAMZ_RACER: &str = "DREAMZ Racer";
+pub const DREAMZ_HEAVY: &str = "DREAMZ Heavy";
+pub const DREAMZ_SHARP: &str = "DREAMZ Sharp";
+pub const DREAMZ_STREET: &str = "DREAMZ Street";
+/// The DREAMZ fonts, in Preferences order: twelve cute (two rows of
+/// six), then six for-him bold faces (a third row).
+pub const DREAMZ_FONTS: [&str; 18] = [
     DREAMZ_SCRIPT,
     DREAMZ_CURSIVE,
     DREAMZ_ROUNDED,
@@ -68,6 +77,12 @@ pub const DREAMZ_FONTS: [&str; 12] = [
     DREAMZ_GLAM,
     DREAMZ_NOTEBOOK,
     DREAMZ_MARKER,
+    DREAMZ_KING,
+    DREAMZ_TALL,
+    DREAMZ_RACER,
+    DREAMZ_HEAVY,
+    DREAMZ_SHARP,
+    DREAMZ_STREET,
 ];
 
 /// The interface font of a new profile, and of a choice that cannot be
@@ -125,6 +140,18 @@ static NUNITO_BOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Nunito-Bold.t
 static PACIFICO_TTF: &[u8] = include_bytes!("../../assets/fonts/Pacifico-Regular.ttf");
 static GOCHI_HAND_TTF: &[u8] = include_bytes!("../../assets/fonts/GochiHand-Regular.ttf");
 static PATRICK_HAND_TTF: &[u8] = include_bytes!("../../assets/fonts/PatrickHand-Regular.ttf");
+// the six for-him fonts added 2027-01-01 (SIL OFL, LICENSE-Anton/
+// BebasNeue/RussoOne/ArchivoBlack/Oswald/Teko.txt): Anton, Bebas Neue,
+// Russo One and Archivo Black have one weight only; Oswald and Teko are
+// static instances of their variable fonts.
+static ANTON_TTF: &[u8] = include_bytes!("../../assets/fonts/Anton-Regular.ttf");
+static BEBAS_NEUE_TTF: &[u8] = include_bytes!("../../assets/fonts/BebasNeue-Regular.ttf");
+static RUSSO_ONE_TTF: &[u8] = include_bytes!("../../assets/fonts/RussoOne-Regular.ttf");
+static ARCHIVO_BLACK_TTF: &[u8] = include_bytes!("../../assets/fonts/ArchivoBlack-Regular.ttf");
+static OSWALD_TTF: &[u8] = include_bytes!("../../assets/fonts/Oswald-Regular.ttf");
+static OSWALD_SEMIBOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Oswald-SemiBold.ttf");
+static TEKO_TTF: &[u8] = include_bytes!("../../assets/fonts/Teko-Regular.ttf");
+static TEKO_SEMIBOLD_TTF: &[u8] = include_bytes!("../../assets/fonts/Teko-SemiBold.ttf");
 
 // The embedded faces, read through these accessors only: a static read
 // from several modules (or through the BUILTINS const) was emitted twice
@@ -171,6 +198,14 @@ face_accessor!(nunito_bold, NUNITO_BOLD_TTF);
 face_accessor!(pacifico, PACIFICO_TTF);
 face_accessor!(gochi_hand, GOCHI_HAND_TTF);
 face_accessor!(patrick_hand, PATRICK_HAND_TTF);
+face_accessor!(anton, ANTON_TTF);
+face_accessor!(bebas_neue, BEBAS_NEUE_TTF);
+face_accessor!(russo_one, RUSSO_ONE_TTF);
+face_accessor!(archivo_black, ARCHIVO_BLACK_TTF);
+face_accessor!(oswald, OSWALD_TTF);
+face_accessor!(oswald_semibold, OSWALD_SEMIBOLD_TTF);
+face_accessor!(teko, TEKO_TTF);
+face_accessor!(teko_semibold, TEKO_SEMIBOLD_TTF);
 
 /// An embedded interface font: its regular face and the face of its
 /// semi-bold texts.
@@ -183,7 +218,7 @@ pub struct Builtin {
 /// The embedded fonts, in the order of the Preferences. A static, not a
 /// const: the const was inlined at every reader, each time with the
 /// faces it points at.
-pub static BUILTINS: [Builtin; 16] = [
+pub static BUILTINS: [Builtin; 22] = [
     Builtin {
         name: INTER,
         regular: inter_regular(),
@@ -265,6 +300,38 @@ pub static BUILTINS: [Builtin; 16] = [
         name: DREAMZ_MARKER,
         regular: patrick_hand(),
         semibold: patrick_hand(),
+    },
+    // the DREAMZ for-him fonts; King, Tall, Racer and Heavy have one
+    // weight only, like Cursive
+    Builtin {
+        name: DREAMZ_KING,
+        regular: anton(),
+        semibold: anton(),
+    },
+    Builtin {
+        name: DREAMZ_TALL,
+        regular: bebas_neue(),
+        semibold: bebas_neue(),
+    },
+    Builtin {
+        name: DREAMZ_RACER,
+        regular: russo_one(),
+        semibold: russo_one(),
+    },
+    Builtin {
+        name: DREAMZ_HEAVY,
+        regular: archivo_black(),
+        semibold: archivo_black(),
+    },
+    Builtin {
+        name: DREAMZ_SHARP,
+        regular: oswald(),
+        semibold: oswald_semibold(),
+    },
+    Builtin {
+        name: DREAMZ_STREET,
+        regular: teko(),
+        semibold: teko_semibold(),
     },
 ];
 
@@ -1647,7 +1714,7 @@ mod tests {
             assert_eq!(family(b.regular), b.name);
             assert_eq!(family(b.semibold), b.name);
         }
-        // the twelve cute fonts are all there, under their DREAMZ names
+        // the eighteen DREAMZ fonts are all there, under their DREAMZ names
         for name in DREAMZ_FONTS {
             assert!(builtin(name).is_some(), "{name}");
         }

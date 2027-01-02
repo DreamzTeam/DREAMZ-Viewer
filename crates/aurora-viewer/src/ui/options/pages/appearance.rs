@@ -365,35 +365,38 @@ fn font(cx: &mut Cx) {
                 }
                 false
             });
-        // DREAMZ cute fonts: twelve faces only in DREAMZ for messages and
-        // the whole interface, in two rows of six; short labels so each
-        // track fits
+        // DREAMZ fonts: twelve cute faces only in DREAMZ for messages and
+        // the whole interface, in two rows of six, then six bold for-him
+        // faces in a third row; short labels so each track fits
         for (row, labels) in [
             ["Script", "Cursive", "Rounded", "Bubble", "Bold", "Handwritten"],
             ["Soft", "Chunky", "Cozy", "Glam", "Notebook", "Marker"],
+            ["King", "Tall", "Racer", "Heavy", "Sharp", "Street"],
         ]
         .iter()
         .enumerate()
         {
             let faces = &fonts::DREAMZ_FONTS[row * 6..row * 6 + 6];
-            let (label, hint) = if row == 0 {
-                (tr!("ui-options-dreamz-cute-fonts"), tr!("ui-options-dreamz-cute-fonts-hint"))
-            } else {
-                ("", "")
+            let (label, hint) = match row {
+                0 => (tr!("ui-options-dreamz-cute-fonts"), tr!("ui-options-dreamz-cute-fonts-hint")),
+                2 => (tr!("ui-options-dreamz-for-him-fonts"), tr!("ui-options-dreamz-for-him-fonts-hint")),
+                _ => ("", ""),
             };
-            cx.wide().keywords(&faces.join(" ")).row_with(label, hint, &field!(font), |ui, s, _, r| {
-                let options: Vec<(&str, bool)> = labels.iter().map(|l| (*l, true)).collect();
-                let current = faces.iter().position(|b| s.font == *b).unwrap_or(usize::MAX);
-                let mut i = current;
-                if crate::ui::widgets::segmented(ui, &p, &mut i, &options)
-                    && let Some(b) = faces.get(i)
-                {
-                    s.font = (*b).to_owned();
-                    r.font_changed = true;
-                    return true;
-                }
-                false
-            });
+            cx.wide()
+                .keywords(&faces.join(" "))
+                .row_with(label, hint, &field!(font), |ui, s, _, r| {
+                    let options: Vec<(&str, bool)> = labels.iter().map(|l| (*l, true)).collect();
+                    let current = faces.iter().position(|b| s.font == *b).unwrap_or(usize::MAX);
+                    let mut i = current;
+                    if crate::ui::widgets::segmented(ui, &p, &mut i, &options)
+                        && let Some(b) = faces.get(i)
+                    {
+                        s.font = (*b).to_owned();
+                        r.font_changed = true;
+                        return true;
+                    }
+                    false
+                });
         }
         cx.link_as("appearance.system_fonts").row_with(
             tr!("ui-options-system-fonts"),

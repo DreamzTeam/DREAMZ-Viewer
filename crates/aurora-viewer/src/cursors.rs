@@ -33,6 +33,16 @@ pub enum PointerLook {
     #[default]
     #[serde(alias = "Bow", alias = "Heart", alias = "Sparkle")]
     System,
+    // DREAMZ cursor looks (2027-01-01): the theme arrow with a badge at
+    // its lower right -- for her, then for him.
+    Diamond,
+    Crown,
+    Butterfly,
+    HeartBadge,
+    Bolt,
+    Shield,
+    StarBadge,
+    Sparkles,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -200,6 +210,39 @@ impl Cursors {
     }
 }
 
+/// `draw_icon` with the drawing in `ink` instead of the skin's ink.
+fn draw_icon_ink(
+    pixmap: &mut resvg::tiny_skia::Pixmap,
+    svg: &[u8],
+    palette: &crate::theme::Palette,
+    scale: f32,
+    offset: f32,
+    ink: egui::Color32,
+) -> Option<()> {
+    let svg = std::str::from_utf8(svg).ok()?;
+    let options = resvg::usvg::Options::default();
+    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(offset, offset);
+    for (color, width) in [(palette.bar, 4), (ink, 2)] {
+        let source = if svg.contains("icons-tabler-filled") {
+            svg.replace(
+                "fill=\"currentColor\"",
+                &format!(
+                    "fill=\"{}\" stroke=\"{}\" stroke-width=\"{}\" stroke-linejoin=\"round\"",
+                    hex(color),
+                    hex(color),
+                    width - 2
+                ),
+            )
+        } else {
+            svg.replace("currentColor", &hex(color))
+                .replace("stroke-width=\"2\"", &format!("stroke-width=\"{width}\""))
+        };
+        let tree = resvg::usvg::Tree::from_data(source.as_bytes(), &options).ok()?;
+        resvg::render(&tree, transform, &mut pixmap.as_mut());
+    }
+    Some(())
+}
+
 fn hex(color: egui::Color32) -> String {
     format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b())
 }
@@ -309,6 +352,49 @@ fn pointer_image(palette: &crate::theme::Palette, preferences: &Preferences) -> 
         }
         PointerLook::Original => draw_arrow(&mut pixmap, palette, scale * THEME_ARROW_SCALE)?,
         PointerLook::System => return None,
+        // DREAMZ looks: arrow plus a coloured badge at its lower right
+        look @ (PointerLook::Diamond
+        | PointerLook::Crown
+        | PointerLook::Butterfly
+        | PointerLook::HeartBadge
+        | PointerLook::Bolt
+        | PointerLook::Shield
+        | PointerLook::StarBadge
+        | PointerLook::Sparkles) => {
+            let (icon, ink): (&[u8], egui::Color32) = match look {
+                PointerLook::Diamond => (
+                    include_bytes!("../assets/icons/tabler/filled/diamond.svg"),
+                    crate::theme::hex("#7FD4FF"),
+                ),
+                PointerLook::Crown => (
+                    include_bytes!("../assets/icons/tabler/filled/crown.svg"),
+                    crate::theme::hex("#D4AF37"),
+                ),
+                PointerLook::Butterfly => (
+                    include_bytes!("../assets/icons/tabler/filled/butterfly.svg"),
+                    crate::theme::hex("#FF4DA6"),
+                ),
+                PointerLook::HeartBadge => (
+                    include_bytes!("../assets/icons/tabler/filled/heart.svg"),
+                    crate::theme::hex("#FF3355"),
+                ),
+                PointerLook::Bolt => (
+                    include_bytes!("../assets/icons/tabler/filled/bolt.svg"),
+                    crate::theme::hex("#FFC92E"),
+                ),
+                PointerLook::Shield => (
+                    include_bytes!("../assets/icons/tabler/filled/shield.svg"),
+                    crate::theme::hex("#5B8DB8"),
+                ),
+                PointerLook::StarBadge => (
+                    include_bytes!("../assets/icons/tabler/filled/star.svg"),
+                    crate::theme::hex("#C0C6CE"),
+                ),
+                _ => (include_bytes!("../assets/icons/tabler/filled/sparkles.svg"), palette.violet),
+            };
+            draw_icon_ink(&mut pixmap, icon, palette, scale * 0.62, size as f32 * 0.42, ink)?;
+            draw_arrow(&mut pixmap, palette, scale * THEME_ARROW_SCALE)?
+        }
     };
     Some(finish(&pixmap, hotspot))
 }
@@ -568,7 +654,20 @@ mod tests {
     fn pointer_preferences_resize_the_pointer_and_keep_each_look_hotspot_visible() {
         let palette = crate::theme::Theme::default().palette();
         for size in [16, 32, 48, 64] {
-            for look in [PointerLook::Arrow, PointerLook::Crosshair, PointerLook::Ring, PointerLook::Original] {
+            for look in [
+                PointerLook::Arrow,
+                PointerLook::Crosshair,
+                PointerLook::Ring,
+                PointerLook::Original,
+                PointerLook::Diamond,
+                PointerLook::Crown,
+                PointerLook::Butterfly,
+                PointerLook::HeartBadge,
+                PointerLook::Bolt,
+                PointerLook::Shield,
+                PointerLook::StarBadge,
+                PointerLook::Sparkles,
+            ] {
                 let image = pointer_image(
                     &palette,
                     &Preferences {

@@ -52,6 +52,12 @@ pub(super) fn style_tint(p: &Palette, style: crate::settings::NameTagStyle) -> C
         S::Emerald => crate::theme::hex("#071A12"),
         S::Crimson => crate::theme::hex("#1A070C"),
         S::Lavender => crate::theme::hex("#150E2A"),
+        S::KingCarbon => crate::theme::hex("#0B0B0D"),
+        S::MidnightSteel => crate::theme::hex("#0A1420"),
+        S::Flame => crate::theme::hex("#180A04"),
+        S::Army => crate::theme::hex("#101408"),
+        S::IceKing => crate::theme::hex("#0A1A26"),
+        S::Gunmetal => crate::theme::hex("#12161A"),
     }
 }
 
@@ -67,6 +73,12 @@ fn style_border(p: &Palette, style: crate::settings::NameTagStyle, far: f32, hov
         S::Emerald => (crate::theme::hex("#2DDC8B"), 0.85),
         S::Crimson => (crate::theme::hex("#FF3355"), 0.9),
         S::Lavender => (crate::theme::hex("#A85CFF"), 0.9),
+        S::KingCarbon => (crate::theme::hex("#C0C6CE"), 0.9),
+        S::MidnightSteel => (crate::theme::hex("#5B8DB8"), 0.9),
+        S::Flame => (crate::theme::hex("#FF7A1A"), 0.9),
+        S::Army => (crate::theme::hex("#A3B86B"), 0.85),
+        S::IceKing => (crate::theme::hex("#7FD4FF"), 0.9),
+        S::Gunmetal => (crate::theme::hex("#8A97A5"), 0.9),
     };
     color.gamma_multiply((opacity - 0.2 * far + HOVER_BORDER * hover).clamp(0.0, 1.0))
 }
@@ -558,6 +570,34 @@ fn background(env: &Env<'_>, rect: Rect, st: &State, alpha: f32, far: f32, c: &C
         plate
     });
     surface.emit(env.painter, rect.min.to_vec2(), alpha);
+    // DREAMZ talking animation (2027-01-01): five equalizer bars dance
+    // under the plate while the avatar talks on voice, taller with the
+    // voice level, in the style's border colour; typing in chat gets
+    // the same bars gentler and slower. Still under Reduce animations.
+    let talk = match (st.halo, c.typing) {
+        (Some(halo), _) if halo.gate > 0.01 => Some((halo.level, halo.gate, 9.0)),
+        (_, true) => Some((0.35, 0.8, 4.0)),
+        _ => None,
+    };
+    if let Some((level, gate, speed)) = talk {
+        let color = style_border(p, env.style, 0.0, 0.0).gamma_multiply(alpha * gate);
+        let mut bars = Mesh::default();
+        for i in 0..5 {
+            let phase = if st.still {
+                0.5
+            } else {
+                (env.now * speed + i as f64 * 1.7).sin() as f32 * 0.5 + 0.5
+            };
+            let h = (2.0 + 9.0 * level.clamp(0.0, 1.0) * phase) * s;
+            let x = rect.center().x + (i as f32 - 2.0) * 5.0 * s;
+            let bar = Rect::from_min_max(
+                Pos2::new(x - 1.4 * s, rect.max.y + 3.0 * s),
+                Pos2::new(x + 1.4 * s, rect.max.y + 3.0 * s + h),
+            );
+            bars.add_colored_rect(bar, color);
+        }
+        env.painter.add(Shape::mesh(bars));
+    }
 }
 
 /// What the voice adds to a plate, in points: a ring around it over a glow,
