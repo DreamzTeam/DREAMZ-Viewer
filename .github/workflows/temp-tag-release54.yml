@@ -1,0 +1,35 @@
+name: temp-tag-release54
+on:
+  push:
+    branches: [temp-tag-release54]
+    paths: ['.github/workflows/temp-tag-release54.yml']
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 44883027b66e9c34f75d0dcb983a5ca886f5ebbe
+          fetch-depth: 0
+      - name: Tag DREAMZ .54
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "44883027b66e9c34f75d0dcb983a5ca886f5ebbe"
+          if git rev-parse v0.1.0-dreamz.54 >/dev/null 2>&1; then
+            test "$(git rev-list -n 1 v0.1.0-dreamz.54)" = "44883027b66e9c34f75d0dcb983a5ca886f5ebbe"
+          else
+            git config user.name github-actions[bot]
+            git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+            git tag -a v0.1.0-dreamz.54 -m "DREAMZ .54"
+            git push origin v0.1.0-dreamz.54
+          fi
+  release:
+    needs: tag
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: v0.1.0-dreamz.54
+    secrets: inherit
