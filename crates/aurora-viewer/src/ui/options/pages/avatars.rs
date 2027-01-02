@@ -98,6 +98,12 @@ pub fn page(cx: &mut Cx, tab: usize) {
                             (S::Emerald, tr!("ui-options-name-tag-style-emerald")),
                             (S::Crimson, tr!("ui-options-name-tag-style-crimson")),
                             (S::Lavender, tr!("ui-options-name-tag-style-lavender")),
+                            (S::KingCarbon, tr!("ui-options-name-tag-style-king-carbon")),
+                            (S::MidnightSteel, tr!("ui-options-name-tag-style-midnight-steel")),
+                            (S::Flame, tr!("ui-options-name-tag-style-flame")),
+                            (S::Army, tr!("ui-options-name-tag-style-army")),
+                            (S::IceKing, tr!("ui-options-name-tag-style-ice-king")),
+                            (S::Gunmetal, tr!("ui-options-name-tag-style-gunmetal")),
                         ],
                     );
                 }

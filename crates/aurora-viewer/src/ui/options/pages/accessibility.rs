@@ -123,6 +123,14 @@ pub fn page(cx: &mut Cx) {
                 (crate::cursors::PointerLook::Crosshair, tr!("ui-options-pointer-crosshair")),
                 (crate::cursors::PointerLook::Ring, tr!("ui-options-pointer-ring")),
                 (crate::cursors::PointerLook::System, tr!("ui-options-pointer-system")),
+                (crate::cursors::PointerLook::Diamond, tr!("ui-options-pointer-diamond")),
+                (crate::cursors::PointerLook::Crown, tr!("ui-options-pointer-crown")),
+                (crate::cursors::PointerLook::Butterfly, tr!("ui-options-pointer-butterfly")),
+                (crate::cursors::PointerLook::HeartBadge, tr!("ui-options-pointer-heart")),
+                (crate::cursors::PointerLook::Bolt, tr!("ui-options-pointer-bolt")),
+                (crate::cursors::PointerLook::Shield, tr!("ui-options-pointer-shield")),
+                (crate::cursors::PointerLook::StarBadge, tr!("ui-options-pointer-star")),
+                (crate::cursors::PointerLook::Sparkles, tr!("ui-options-pointer-sparkles")),
             ],
         );
     });

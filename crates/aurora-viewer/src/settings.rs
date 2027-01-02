@@ -162,6 +162,13 @@ pub enum NameTagStyle {
     Emerald,
     Crimson,
     Lavender,
+    // for-him styles (2027-01-01): male options beside the glam ones
+    KingCarbon,
+    MidnightSteel,
+    Flame,
+    Army,
+    IceKing,
+    Gunmetal,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -5266,9 +5273,7 @@ impl Settings {
             // `render_settings` instead of black-screening.
             // Autotune also keeps its continuous guard on once,
             // so a heavy place sheds invisible costs by itself.
-            if self.antialiasing == 4
-                && (self.ray_tracing.reflections || self.soft_shadows || self.ssr)
-            {
+            if self.antialiasing == 4 && (self.ray_tracing.reflections || self.soft_shadows || self.ssr) {
                 self.antialiasing = 6;
             }
             self.autotune.continuous = true;
@@ -6056,9 +6061,7 @@ impl Settings {
                 1 => AntiAliasing::Fxaa,
                 2 => AntiAliasing::Msaa(2),
                 3 => AntiAliasing::Msaa(4),
-                4 if self.heavy_graphics_stack() => {
-                    AntiAliasing::Msaa(4)
-                }
+                4 if self.heavy_graphics_stack() => AntiAliasing::Msaa(4),
                 4 => AntiAliasing::Msaa(8),
                 5 => AntiAliasing::Taa,
                 7 => AntiAliasing::Fsr(match self.fsr_quality {
@@ -8691,23 +8694,34 @@ mod tests {
         assert_eq!(saved.sanitized().render_settings().aa, AntiAliasing::Msaa(4));
     }
 
-
     #[test]
     fn dreamz_50_heavy_stack_is_capped_drawn_not_black() {
         use aurora_render::AntiAliasing;
         // MSAA 8x + ultra shadows alone now counts as heavy (.42
         // only caught traced/soft/SSR): drawn 4x, saved stays 8x
-        let mut s = Settings { antialiasing: 4, shadow_quality: 4, ssr: true, probe_count: 256, ..Settings::default() };
+        let mut s = Settings {
+            antialiasing: 4,
+            shadow_quality: 4,
+            ssr: true,
+            probe_count: 256,
+            ..Settings::default()
+        };
         let r = s.render_settings();
         assert_eq!(r.aa, AntiAliasing::Msaa(4));
         assert_eq!(r.shadow_resolution, 2048, "4096 atlas capped beside SSR");
         assert_eq!(r.probe_slots, 128);
         assert_eq!((s.antialiasing, s.shadow_quality, s.probe_count), (4, 4, 256), "saved untouched");
         // 8x on a light stack still draws 8x; ultra shadows alone 4096
-        s.shadow_quality = 2; s.ssr = false; s.mirrors = 0; s.water_reflections = 0;
-        s.soft_shadows = false; s.screen_indirect_light = false; s.ray_tracing.reflections = false;
+        s.shadow_quality = 2;
+        s.ssr = false;
+        s.mirrors = 0;
+        s.water_reflections = 0;
+        s.soft_shadows = false;
+        s.screen_indirect_light = false;
+        s.ray_tracing.reflections = false;
         assert_eq!(s.render_settings().aa, AntiAliasing::Msaa(8));
-        s.shadow_quality = 4; s.ray_tracing.enabled = false;
+        s.shadow_quality = 4;
+        s.ray_tracing.enabled = false;
         assert_eq!(s.render_settings().shadow_resolution, 4096);
     }
 

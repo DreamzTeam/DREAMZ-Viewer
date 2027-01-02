@@ -209,6 +209,80 @@ pub const DREAMZ_THEMES: &[DreamzTheme] = &[
             tab: rgba(0xFF, 0x7A, 0x95),
         },
     },
+    // More for-him skins (2027-01-01): male options beside the glam
+    // ones, each with its own tab colour.
+    DreamzTheme {
+        id: "flame-black",
+        name: "Flame Black",
+        group: "For Him",
+        blurb: "Matte black with flame orange",
+        colors: InterfaceColors {
+            accent: rgba(0xFF, 0x7A, 0x1A),
+            surface: rgba(0x0C, 0x08, 0x06),
+            text: rgba(0xF7, 0xED, 0xE2),
+            tab: rgba(0xFF, 0xB0, 0x3D),
+        },
+    },
+    DreamzTheme {
+        id: "ice-king",
+        name: "Ice King",
+        group: "For Him",
+        blurb: "Deep ice navy with frozen blue shine",
+        colors: InterfaceColors {
+            accent: rgba(0x7F, 0xD4, 0xFF),
+            surface: rgba(0x06, 0x14, 0x22),
+            text: rgba(0xE6, 0xF4, 0xFF),
+            tab: rgba(0xB8, 0xE6, 0xFF),
+        },
+    },
+    DreamzTheme {
+        id: "gunmetal",
+        name: "Gunmetal",
+        group: "For Him",
+        blurb: "Dark gunmetal grey, silver tabs",
+        colors: InterfaceColors {
+            accent: rgba(0x8A, 0x97, 0xA5),
+            surface: rgba(0x12, 0x16, 0x1A),
+            text: rgba(0xEC, 0xF0, 0xF4),
+            tab: rgba(0xC0, 0xC6, 0xCE),
+        },
+    },
+    DreamzTheme {
+        id: "royal-purple-king",
+        name: "Royal Purple King",
+        group: "For Him",
+        blurb: "Near-black royal purple, gold tabs",
+        colors: InterfaceColors {
+            accent: rgba(0x8B, 0x3D, 0xFF),
+            surface: rgba(0x12, 0x08, 0x22),
+            text: rgba(0xF0, 0xE8, 0xFF),
+            tab: rgba(0xD4, 0xAF, 0x37),
+        },
+    },
+    DreamzTheme {
+        id: "racing-green",
+        name: "Racing Green",
+        group: "For Him",
+        blurb: "British racing green with lime shine",
+        colors: InterfaceColors {
+            accent: rgba(0x2E, 0xDC, 0x6B),
+            surface: rgba(0x06, 0x1A, 0x10),
+            text: rgba(0xE6, 0xFB, 0xEC),
+            tab: rgba(0x8A, 0xED, 0xA8),
+        },
+    },
+    DreamzTheme {
+        id: "midnight-gold-chain",
+        name: "Midnight Gold Chain",
+        group: "For Him",
+        blurb: "Midnight navy with iced gold chain glow",
+        colors: InterfaceColors {
+            accent: rgba(0xFF, 0xC9, 0x2E),
+            surface: rgba(0x08, 0x0E, 0x20),
+            text: rgba(0xFF, 0xF4, 0xD6),
+            tab: rgba(0x7F, 0xD4, 0xFF),
+        },
+    },
     // Firestorm-style skins: the familiar classic looks people pick in
     // Firestorm's skin list, as DREAMZ colour presets (no Firestorm
     // assets), each with its own tab colour.
