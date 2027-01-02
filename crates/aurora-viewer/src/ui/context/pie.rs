@@ -26,8 +26,15 @@ use crate::theme::Palette;
 use egui::{Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use std::f32::consts::{FRAC_PI_4, PI, TAU};
 
-const OUTER: f32 = 180.0;
-const INNER: f32 = 36.0;
+// DREAMZ .22 (Kela, screenshot of the attachment pie): much smaller and
+// compact. The disc was 360 points across and took up her screen just to
+// reach Edit or Detach; at 216 across it is about 40% narrower (well over
+// half the area gone) while the eight directions, icons and labels stay
+// readable. The slice contents below are tightened to match, so long
+// labels ("Show in inventory", "Object profile") wrap inside their slice
+// instead of spilling over the neighbours.
+const OUTER: f32 = 108.0;
+const INNER: f32 = 24.0;
 const SLICES: usize = 8;
 
 fn blank() -> Entry {
@@ -234,8 +241,8 @@ fn paint_icon(painter: &egui::Painter, icon: &str, center: Pos2, size: f32, colo
 
 /// How solid the hovered slice is at the pie's `opacity` (1: the skin's,
 /// no override): it follows the pie down, so even the slice under the
-/// pointer stays see-through, and reaches the former 0.7 only at full
-/// opacity.
+/// pointer stays see-through (DREAMZ .54), and reaches the former 0.7
+/// only at full opacity.
 fn hover_factor(opacity: f32) -> f32 {
     0.25 + 0.45 * opacity.clamp(0.0, 1.0)
 }
@@ -249,7 +256,8 @@ fn edge_factor(opacity: f32) -> f32 {
 
 /// A label over the see-through pie: the text in `ink` over a dark outline
 /// of the same glyphs, so it stays readable whatever shows through behind
-/// it, a bright sky or a dark room alike.
+/// it, a bright sky or a dark room alike (Kela: transparent, but still
+/// able to see the text).
 fn paint_label(painter: &egui::Painter, p: &Palette, pos: Pos2, galley: std::sync::Arc<egui::Galley>, ink: Color32, scale: f32) {
     let outline = p.navy.gamma_multiply(0.9);
     for offset in [
@@ -350,10 +358,12 @@ pub(super) fn show(
     let override_opacity = crate::ui::surface_opacity::pie();
     let alpha = override_opacity.map_or(p.panel_alpha, |o| (f32::from(p.panel_alpha) * o).round() as u8);
     let panel = Color32::from_rgba_unmultiplied(p.panel.r(), p.panel.g(), p.panel.b(), alpha);
-    // See-through by default (surface_opacity::PIE, the override on): the
-    // slices are mostly the world behind them, the hovered one and the
-    // lines only a little solider, and the labels carry their own dark
-    // outline (`paint_label`) so they stay readable over it.
+    // See-through by default (surface_opacity::PIE, the override on,
+    // DREAMZ .54): the slices are mostly the world behind them, the
+    // hovered one and the lines only a little solider, and the labels
+    // carry their own dark outline (`paint_label`) so they stay readable
+    // over it. No override (or high contrast / Disable glass, which
+    // report none) keeps the former opaque look at opacity 1.
     let opacity = override_opacity.unwrap_or(1.0);
     let edge = p.raised.gamma_multiply(edge_factor(opacity));
     // The pie takes the pointer on its square only, transparent corners
@@ -397,14 +407,14 @@ pub(super) fn show(
                     continue;
                 };
                 let direction = egui::vec2((index as f32 * FRAC_PI_4).cos(), -(index as f32 * FRAC_PI_4).sin());
-                let anchor = center + direction * (radius * 0.65);
+                let anchor = center + direction * (radius * 0.66);
                 let ink = if entry.enabled { p.ink } else { p.muted };
                 paint_icon_outlined(
                     painter,
                     p,
                     entry.icon,
-                    anchor - egui::vec2(0.0, 18.0 * scale),
-                    18.0 * scale,
+                    anchor - egui::vec2(0.0, 15.0 * scale),
+                    15.0 * scale,
                     if entry.enabled { p.violet_light } else { p.muted },
                     scale,
                 );
@@ -413,8 +423,8 @@ pub(super) fn show(
                         painter,
                         p,
                         "check",
-                        anchor + egui::vec2(15.0 * scale, -18.0 * scale),
-                        11.0 * scale,
+                        anchor + egui::vec2(12.0 * scale, -15.0 * scale),
+                        10.0 * scale,
                         p.violet_light,
                         scale,
                     );
@@ -423,12 +433,12 @@ pub(super) fn show(
                     Kind::Submenu(_) => format!("{} ›", entry.label),
                     _ => entry.label.clone(),
                 };
-                let mut job = egui::text::LayoutJob::simple(label, FontId::proportional(12.0 * scale), ink, 104.0 * scale);
+                let mut job = egui::text::LayoutJob::simple(label, FontId::proportional(11.0 * scale), ink, 66.0 * scale);
                 job.halign = egui::Align::Center;
                 job.wrap.max_rows = 3;
                 let galley = painter.layout_job(job);
                 // Center-aligned galleys already place glyphs around x=0.
-                paint_label(painter, p, anchor - egui::vec2(0.0, 2.0 * scale), galley, ink, scale);
+                paint_label(painter, p, anchor - egui::vec2(0.0, 4.0 * scale), galley, ink, scale);
             }
             painter.circle_stroke(center, radius, Stroke::new(1.0, edge));
             let center_hot = offset.is_some_and(|o| o.length() <= inner);
@@ -442,8 +452,8 @@ pub(super) fn show(
                 painter,
                 p,
                 if menu.pie_path.is_empty() { "x" } else { "arrow-left" },
-                center - egui::vec2(0.0, 7.0 * scale),
-                16.0 * scale,
+                center - egui::vec2(0.0, 6.0 * scale),
+                13.0 * scale,
                 p.ink,
                 scale,
             );
@@ -453,7 +463,7 @@ pub(super) fn show(
                 } else {
                     aurora_i18n::tr!("ui-pie-back").to_string()
                 },
-                FontId::proportional(10.0 * scale),
+                FontId::proportional(9.0 * scale),
                 p.ink,
                 f32::INFINITY,
             );
@@ -464,7 +474,7 @@ pub(super) fn show(
             paint_label(
                 painter,
                 p,
-                center + egui::vec2(0.0, 12.0 * scale - height * 0.5),
+                center + egui::vec2(0.0, 9.0 * scale - height * 0.5),
                 galley,
                 p.ink,
                 scale,
@@ -690,7 +700,7 @@ mod tests {
                 &ctx,
                 &mut menu,
                 &facts,
-                egui::pos2(400.0 + angle.cos() * 100.0, 400.0 - angle.sin() * 100.0),
+                egui::pos2(400.0 + angle.cos() * 70.0, 400.0 - angle.sin() * 70.0),
                 egui::PointerButton::Primary,
             );
             assert_eq!(menu.as_ref().expect("checkable keeps menu open").pie_path, parent);
@@ -720,10 +730,10 @@ mod tests {
         let mut menu = open(Target::Ground);
         frame(&ctx, &mut menu, &facts, Vec::new());
         frame(&ctx, &mut menu, &facts, Vec::new());
-        click(&ctx, &mut menu, &facts, egui::pos2(330.0, 330.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(350.0, 350.0), egui::PointerButton::Primary);
         assert!(menu.is_some());
         assert!(super::super::take_requests(&ctx).is_empty());
-        click(&ctx, &mut menu, &facts, egui::pos2(500.0, 400.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(470.0, 400.0), egui::PointerButton::Primary);
         assert!(menu.is_none());
         assert!(matches!(super::super::take_requests(&ctx).as_slice(), [CtxAction::AboutLand(_)]));
     }
@@ -737,7 +747,7 @@ mod tests {
         menu.as_mut().expect("menu").point = point;
         frame(&ctx, &mut menu, &facts, Vec::new());
         frame(&ctx, &mut menu, &facts, Vec::new());
-        click(&ctx, &mut menu, &facts, egui::pos2(330.0, 330.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(350.0, 350.0), egui::PointerButton::Primary);
         assert!(matches!(super::super::take_requests(&ctx).as_slice(), [CtxAction::SitAt(p)] if *p == point));
         assert!(menu.is_none());
     }
@@ -750,7 +760,7 @@ mod tests {
         menu.as_mut().expect("menu").pie_path = vec![4];
         frame(&ctx, &mut menu, &facts, Vec::new());
         frame(&ctx, &mut menu, &facts, Vec::new());
-        click(&ctx, &mut menu, &facts, egui::pos2(470.0, 330.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(450.0, 350.0), egui::PointerButton::Primary);
         assert!(matches!(
             super::super::take_requests(&ctx).as_slice(),
             [CtxAction::CustomizeMenu(_)]
@@ -769,16 +779,16 @@ mod tests {
         });
         // More contains the Object submenu at direction 1.
         frame(&ctx, &mut menu, &facts, Vec::new());
-        click(&ctx, &mut menu, &facts, egui::pos2(400.0, 500.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(400.0, 470.0), egui::PointerButton::Primary);
         assert_eq!(menu.as_ref().expect("open More").pie_path, vec![6]);
-        click(&ctx, &mut menu, &facts, egui::pos2(470.0, 330.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(450.0, 350.0), egui::PointerButton::Primary);
         assert_eq!(menu.as_ref().expect("open Object").pie_path, vec![6, 1]);
         // Back works over a sector and outside the circle, once per click.
-        click(&ctx, &mut menu, &facts, egui::pos2(330.0, 470.0), egui::PointerButton::Secondary);
+        click(&ctx, &mut menu, &facts, egui::pos2(350.0, 450.0), egui::PointerButton::Secondary);
         assert_eq!(menu.as_ref().expect("back to More").pie_path, vec![6]);
         click(&ctx, &mut menu, &facts, egui::pos2(900.0, 400.0), egui::PointerButton::Secondary);
         assert!(menu.as_ref().expect("back to root").pie_path.is_empty());
-        click(&ctx, &mut menu, &facts, egui::pos2(500.0, 400.0), egui::PointerButton::Secondary);
+        click(&ctx, &mut menu, &facts, egui::pos2(470.0, 400.0), egui::PointerButton::Secondary);
         assert!(menu.is_none());
         assert!(super::super::take_requests(&ctx).is_empty());
     }
@@ -795,7 +805,7 @@ mod tests {
         });
         frame(&ctx, &mut menu, &facts, Vec::new());
         frame(&ctx, &mut menu, &facts, Vec::new());
-        click(&ctx, &mut menu, &facts, egui::pos2(400.0, 500.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(400.0, 470.0), egui::PointerButton::Primary);
         assert_eq!(menu.as_ref().expect("open More submenu").pie_path, vec![6]);
         click(&ctx, &mut menu, &facts, egui::pos2(400.0, 400.0), egui::PointerButton::Primary);
         assert!(menu.as_ref().expect("open root").pie_path.is_empty());
@@ -824,8 +834,8 @@ mod tests {
         });
         frame(&ctx, &mut menu, &facts, Vec::new());
         frame(&ctx, &mut menu, &facts, Vec::new());
-        // the disc ends at y = 580; the slider starts 36 points into the panel
-        click(&ctx, &mut menu, &facts, egui::pos2(320.0, 607.0), egui::PointerButton::Primary);
+        // the compact disc ends at y = 508; the slider starts 36 points into the panel
+        click(&ctx, &mut menu, &facts, egui::pos2(320.0, 535.0), egui::PointerButton::Primary);
         assert!(menu.is_some(), "a click on the voice panel leaves the pie open");
         let requests = super::super::take_requests(&ctx);
         assert!(
@@ -844,7 +854,7 @@ mod tests {
         let facts = Facts::default();
         frame(&ctx, &mut menu, &facts, Vec::new());
         frame(&ctx, &mut menu, &facts, Vec::new());
-        click(&ctx, &mut menu, &facts, egui::pos2(320.0, 607.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(320.0, 535.0), egui::PointerButton::Primary);
         assert!(menu.is_none());
     }
 
@@ -859,9 +869,9 @@ mod tests {
         });
         frame(&ctx, &mut menu, &facts, Vec::new());
         frame(&ctx, &mut menu, &facts, Vec::new());
-        click(&ctx, &mut menu, &facts, egui::pos2(400.0, 500.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(400.0, 470.0), egui::PointerButton::Primary);
         assert_eq!(menu.as_ref().expect("open Appearance submenu").pie_path, vec![6]);
-        click(&ctx, &mut menu, &facts, egui::pos2(500.0, 400.0), egui::PointerButton::Primary);
+        click(&ctx, &mut menu, &facts, egui::pos2(470.0, 400.0), egui::PointerButton::Primary);
         assert!(menu.is_none());
         assert!(matches!(
             super::super::take_requests(&ctx).as_slice(),
@@ -918,18 +928,34 @@ mod tests {
         assert_eq!(hover_factor(1.0), 0.7);
         assert_eq!(edge_factor(1.0), 1.0);
         assert_eq!(hover_factor(0.0), 0.25);
+        // the compact .22 disc stays compact
+        assert_eq!(OUTER, 108.0);
+        assert_eq!(INNER, 24.0);
     }
 
     #[test]
     fn directions_dead_zone_and_outer_edge() {
         for index in 0..SLICES {
             let angle = index as f32 * FRAC_PI_4;
-            assert_eq!(sector(egui::vec2(angle.cos(), -angle.sin()) * 100.0, INNER, OUTER), Some(index));
+            assert_eq!(sector(egui::vec2(angle.cos(), -angle.sin()) * 70.0, INNER, OUTER), Some(index));
         }
         assert_eq!(sector(Vec2::ZERO, INNER, OUTER), None);
         assert_eq!(sector(egui::vec2(INNER, 0.0), INNER, OUTER), None);
         assert_eq!(sector(egui::vec2(OUTER, 0.0), INNER, OUTER), Some(0));
         assert_eq!(sector(egui::vec2(OUTER + 1.0, 0.0), INNER, OUTER), None);
+    }
+
+    #[test]
+    fn the_pie_is_compact_and_does_not_block_the_view() {
+        // DREAMZ .22: Kela's right-click pie (Edit / Detach on a worn
+        // attachment) was 360 points across. The Firestorm directions stay,
+        // the disc does not: at most 220 across on a full-size window, so
+        // the world around the thing she is editing stays in sight.
+        assert!(OUTER * 2.0 <= 220.0, "pie diameter {} blocks the view", OUTER * 2.0);
+        let screen = Rect::from_min_size(Pos2::ZERO, egui::vec2(1600.0, 900.0));
+        let (_, radius) = geometry(screen, screen.center());
+        assert_eq!(radius, OUTER);
+        assert!(INNER < OUTER * 0.25, "the center Close stays a small hub");
     }
 
     #[test]

@@ -116,16 +116,95 @@ pub enum RecentEmojisToggle {
 /// or the lines of Firestorm's conversations (the legacy style).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ChatStyle {
-    #[default]
     Aurora,
     Compact,
+    /// DREAMZ style (the default): Firestorm's easy click tabs for the
+    /// conversations (pinned people first), iMessage-style bubbles in
+    /// the pane -- not Aurora's side column to click through.
+    #[default]
     Bubbles,
     Legacy,
 }
 
+/// DREAMZ .24 Conversations option (Kela): Tab mode is the
+/// conversations window of tabs; Phone mode is an actual small
+/// phone/handset on the viewer -- not full screen -- resizable with
+/// the size staying where she puts it, working like a phone
+/// (Contacts / Messages / Calls and its apps).
+/// DREAMZ .29: one note in the phone's Notes app, kept on this
+/// computer only (never sent to the grid).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DreamzPhoneNote {
+    pub title: String,
+    pub body: String,
+    /// Last edited, seconds since the epoch (UTC).
+    #[serde(default)]
+    pub updated: i64,
+}
+
+fn dreamz_phone_wallpaper_default() -> String {
+    "roses".to_owned()
+}
+
+/// How avatar name plates look (Preferences › Avatars › Name tags):
+/// DREAMZ (glossy black, electric-blue border, the default) or one of the
+/// other selectable styles; Soft Glass is the plain plate from before.
+/// Contact-set and friend colours still win over the style's border.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum NameTagStyle {
+    #[default]
+    Dreamz,
+    SoftGlass,
+    DiamondIce,
+    RoyalGold,
+    PinkGlam,
+    NeonNights,
+    Emerald,
+    Crimson,
+    Lavender,
+    // for-him styles (2027-01-01): male options beside the glam ones
+    KingCarbon,
+    MidnightSteel,
+    Flame,
+    Army,
+    IceKing,
+    Gunmetal,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum ConversationsMode {
+    Tab,
+    #[default]
+    Phone,
+}
+
+/// DREAMZ .24: how a private message announces itself. Sound and
+/// the top pop-up together by default (Kela hears the sound now and
+/// wants it kept reliable, with the pop too); Sound only or Pop
+/// only when she chooses it -- the pop is never removed unless
+/// Sound only is chosen. Groups stay silent behind the badge in
+/// every mode, and do-not-disturb holds both until it ends.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum MessageAlertMode {
+    #[default]
+    SoundAndPop,
+    SoundOnly,
+    PopOnly,
+}
+
+impl MessageAlertMode {
+    pub fn sound(self) -> bool {
+        self != MessageAlertMode::PopOnly
+    }
+    pub fn pop(self) -> bool {
+        self != MessageAlertMode::SoundOnly
+    }
+}
+
 impl ChatStyle {
-    /// Aurora's workspace (column, head, members, call stage): the two
-    /// first styles. The others keep the window of tabs.
+    /// Aurora's workspace (side column, head, members, call stage): the
+    /// two first styles. Bubbles and Legacy keep Firestorm's window of
+    /// tabs, one click per conversation.
     pub fn workspace(self) -> bool {
         matches!(self, ChatStyle::Aurora | ChatStyle::Compact)
     }
@@ -219,8 +298,10 @@ pub enum BrowserBehavior {
 /// its grid (`ui/bars/favorites.rs`).
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum FavoritesAccess {
-    #[default]
     Menu,
+    /// DREAMZ: the favourites bar stuck at the top, always visible,
+    /// is the default (Kela: more landmarks in sight).
+    #[default]
     Row,
     Dock,
 }
@@ -319,6 +400,49 @@ pub enum NotificationsStyle {
     #[default]
     Aurora,
     Legacy,
+}
+
+/// DREAMZ per-person ringtones: the cool sound a private message from
+/// one person makes, assigned per contact (right-click their
+/// conversation > Ringtone). Default is the iMessage sound everyone
+/// gets; the rest are distinct existing interface sounds under
+/// DREAMZ names, so no two people need sound alike.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum DreamzRingtone {
+    #[default]
+    Imessage,
+    Diamond,
+    Crown,
+    Rose,
+    Butterfly,
+    Cash,
+    Classic,
+}
+
+impl DreamzRingtone {
+    pub const ALL: [DreamzRingtone; 7] = [
+        DreamzRingtone::Imessage,
+        DreamzRingtone::Diamond,
+        DreamzRingtone::Crown,
+        DreamzRingtone::Rose,
+        DreamzRingtone::Butterfly,
+        DreamzRingtone::Cash,
+        DreamzRingtone::Classic,
+    ];
+
+    /// The interface sound asset this ringtone plays.
+    pub fn sound(self) -> crate::ui_sound::UiSound {
+        use crate::ui_sound::UiSound;
+        match self {
+            DreamzRingtone::Imessage => UiSound::NewIncomingImSession,
+            DreamzRingtone::Diamond => UiSound::FriendOnline,
+            DreamzRingtone::Crown => UiSound::TeleportOffer,
+            DreamzRingtone::Rose => UiSound::FriendshipOffer,
+            DreamzRingtone::Butterfly => UiSound::ChatMention,
+            DreamzRingtone::Cash => UiSound::MoneyChangeUp,
+            DreamzRingtone::Classic => UiSound::IncomingVoiceCall,
+        }
+    }
 }
 
 /// Where the friends' online / offline toasts of Aurora's notification
@@ -544,6 +668,19 @@ pub struct HoverTips {
     /// Seconds the pointer rests before a tip shows (ObjectInspectorTooltipDelay
     /// and AvatarInspectorTooltipDelay, one setting here).
     pub delay: f32,
+    /// DREAMZ quick actions: a small Buy/Pay pill on the vendor under
+    /// the pointer, one click to the buy confirmation (never an
+    /// automatic payment), even while hover tips are off. Off by
+    /// default (.18, Kela: no popups when hovering -- the cursor icon
+    /// says sit/touch/buy and one click does it). Touch/Sit never
+    /// appear on hover: Firestorm controls -- left click /
+    /// right-click pie menu. The pill is opt-in in Preferences.
+    #[serde(default = "quick_actions_default")]
+    pub quick_actions: bool,
+}
+
+fn quick_actions_default() -> bool {
+    false
 }
 
 /// The longest hover tip delay of the preferences' slider (the Legacy
@@ -560,6 +697,7 @@ impl Default for HoverTips {
             land: false,
             group_titles: true,
             delay: 0.35,
+            quick_actions: false,
         }
     }
 }
@@ -711,6 +849,276 @@ pub fn toast_gap(gap: f32) -> f32 {
     }
 }
 
+/// DREAMZ Real Life filter add-on (Preferences > Graphics > Image): an
+/// optional post-processing colour grade, original to DREAMZ. Off by
+/// default; while off the image is exactly as before. One master toggle
+/// plus a preset; the sliders are the advanced fine-tuning under it.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DreamzFilter {
+    pub on: bool,
+    /// 0 Real Life, 1 Cinematic, 2 Vivid, 3 Soft Glow, 4 Aelo Dragon, 5 Avatar Enhance (.35: crisp realistic avatar, tattoo detail preserved, no glow wash).
+    pub preset: u8,
+    pub saturation: f32,
+    pub contrast: f32,
+    pub warmth: f32,
+    pub vignette: f32,
+    pub sharpness: f32,
+    pub bloom: f32,
+}
+impl Default for DreamzFilter {
+    fn default() -> Self {
+        let mut f = Self {
+            on: false,
+            preset: 0,
+            saturation: 1.0,
+            contrast: 1.0,
+            warmth: 0.0,
+            vignette: 0.0,
+            sharpness: 0.0,
+            bloom: 0.0,
+        };
+        f.apply_preset(0);
+        f
+    }
+}
+impl DreamzFilter {
+    /// Preset values kept gentle for laptop GPUs: the grade itself is one
+    /// cheap pass in the existing post shader; sharpness/bloom reuse the
+    /// viewer's CAS and bloom at low strength.
+    pub fn apply_preset(&mut self, preset: u8) {
+        self.preset = preset.min(5);
+        let (sat, con, warm, vig, sharp, bloom) = match self.preset {
+            1 => (0.95, 1.12, 0.06, 0.35, 0.45, 0.18),
+            2 => (1.25, 1.08, 0.02, 0.12, 0.60, 0.15),
+            3 => (1.05, 0.98, 0.08, 0.22, 0.30, 0.35),
+            // .33 Aelo Dragon: Aelo's bright vivid glow (saturation,
+            // a little bloom) mixed with Black Dragon's crisp realism
+            // (contrast, sharpness), kept gentle -- not too much.
+            // Original DREAMZ values; no Aelo/Black Dragon code/assets.
+            4 => (1.12, 1.12, 0.02, 0.08, 0.85, 0.14),
+            // .35 Avatar Enhance (Kela: no skin gloss, enhance the
+            // avatar look instead): crisp and realistic with tattoo
+            // detail preserved -- sharpness and gentle contrast,
+            // near-true colour, no bloom/glow so nothing washes
+            // over ink (.36: bloom 0 also stops the preset forcing
+            // a bloom pass on a laptop; sharpness eased 0.95->0.75).
+            // Off by default (the whole filter is); she turns it
+            // on and picks this style.
+            5 => (1.04, 1.10, 0.0, 0.0, 0.75, 0.0),
+            _ => (1.08, 1.05, 0.03, 0.18, 0.55, 0.12),
+        };
+        self.saturation = sat;
+        self.contrast = con;
+        self.warmth = warm;
+        self.vignette = vig;
+        self.sharpness = sharp;
+        self.bloom = bloom;
+    }
+    pub fn sanitize(&mut self) {
+        self.preset = self.preset.min(5);
+        let d = Self::default();
+        let fix = |v: f32, lo: f32, hi: f32, dv: f32| if v.is_finite() { v.clamp(lo, hi) } else { dv };
+        self.saturation = fix(self.saturation, 0.0, 2.0, d.saturation);
+        self.contrast = fix(self.contrast, 0.5, 1.5, d.contrast);
+        self.warmth = fix(self.warmth, -0.3, 0.3, d.warmth);
+        self.vignette = fix(self.vignette, 0.0, 0.8, d.vignette);
+        self.sharpness = fix(self.sharpness, 0.0, 1.0, d.sharpness);
+        self.bloom = fix(self.bloom, 0.0, 0.8, d.bloom);
+        // .40: Avatar Enhance never blooms/glosses (Kela: no oil),
+        // even if a saved slider value says otherwise.
+        if self.preset == 5 {
+            self.bloom = 0.0;
+        }
+    }
+}
+
+/// DREAMZ Physics panel (.32, Preferences > Avatars > Animations): viewer-only
+/// body/hair/jewelry motion for our own avatar. Nothing is sent to the
+/// simulator: other residents see it only if the item/body is already rigged
+/// for physics, or they run DREAMZ with the same settings. Off by default;
+/// off = exactly as before.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DreamzPhysics {
+    pub on: bool,
+    /// Body bounce scale, 0..2 (1 = the worn physics layer as authored;
+    /// with no layer worn a gentle built-in motion is used).
+    pub body: f32,
+    /// Hair sway amount, 0..2 (unrigged hair on the skull point).
+    pub hair: f32,
+    /// Jewelry sway amount, 0..2 (unrigged items on chest/ear/nose points).
+    pub jewelry: f32,
+    /// Right-click "Add Physics" presets by inventory item id:
+    /// 1 = hair sway, 2 = jewelry sway, 0 = no sway for that item's point.
+    pub presets: std::collections::BTreeMap<String, u8>,
+}
+impl Default for DreamzPhysics {
+    fn default() -> Self {
+        Self {
+            on: false,
+            body: 1.0,
+            hair: 0.0,
+            jewelry: 0.8,
+            presets: Default::default(),
+        }
+    }
+}
+impl DreamzPhysics {
+    pub fn sanitize(&mut self) {
+        let fix = |v: f32, d: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { d };
+        self.body = fix(self.body, 1.0);
+        self.hair = fix(self.hair, 0.0);
+        self.jewelry = fix(self.jewelry, 0.8);
+        self.presets.retain(|_, v| *v <= 2);
+    }
+    /// The preset chosen for an inventory item, if any.
+    pub fn preset(&self, item: &uuid::Uuid) -> Option<u8> {
+        self.presets.get(&item.to_string()).copied()
+    }
+    pub fn set_preset(&mut self, item: uuid::Uuid, preset: u8) {
+        self.presets.insert(item.to_string(), preset.min(2));
+        if preset > 0 {
+            self.on = true;
+        }
+    }
+}
+
+/// DREAMZ Cinematic camera (.32, Preferences > Camera > Viewpoint):
+/// smooth follow, slow zoom and a slow orbit shot, on top of the normal
+/// camera settings (which are never overwritten). Off by default.
+/// DREAMZ .32 extras: auto outfit saver + lag-free photo.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DreamzExtras {
+    pub auto_outfit: bool,
+    pub auto_outfit_mins: u32,
+    pub lag_free_photo: bool,
+}
+impl Default for DreamzExtras {
+    fn default() -> Self {
+        Self {
+            auto_outfit: false,
+            auto_outfit_mins: 30,
+            lag_free_photo: false,
+        }
+    }
+}
+impl DreamzExtras {
+    pub fn sanitize(&mut self) {
+        self.auto_outfit_mins = self.auto_outfit_mins.clamp(5, 240);
+    }
+}
+
+/// DREAMZ Living World (.33, Preferences > Graphics): trees and plants
+/// sway in a gentle wind (foliage faces, object.wgsl), the enhanced
+/// water moves (waves/foam/caustics, turned on by the .33 migration),
+/// and worn jewelry shines automatically. Viewer-only: other residents
+/// see the world as their own viewer draws it. On by default (Kela
+/// asked for it); the master switch turns all three off at once.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DreamzLiving {
+    pub on: bool,
+    /// Tree/plant sway amount, 0..2 (1 = gentle breeze).
+    pub trees: f32,
+    /// Jewelry shine amount, 0..2 (1 = nice shine, 2 = icy sparkle).
+    pub jewelry_shine: f32,
+    /// Skin gloss / moistness amount, 0..2 (.34, toned down .35).
+    /// OFF (.35): Kela said no skin gloss after .34 washed her
+    /// tattoos blue/glossy ("a mess"). Default 0, the .35
+    /// migration zeroes any saved amount, and there is no slider
+    /// for it any more. The field stays so old settings load.
+    /// Avatar look is enhanced by the Avatar Enhance filter
+    /// preset instead (DreamzFilter preset 5, off by default).
+    #[serde(default = "default_skin_gloss")]
+    pub skin_gloss: f32,
+}
+fn default_skin_gloss() -> f32 {
+    0.0
+}
+impl Default for DreamzLiving {
+    fn default() -> Self {
+        Self {
+            on: true,
+            trees: 1.0,
+            jewelry_shine: 1.0,
+            skin_gloss: default_skin_gloss(),
+        }
+    }
+}
+impl DreamzLiving {
+    pub fn sanitize(&mut self) {
+        let fix = |v: f32| if v.is_finite() { v.clamp(0.0, 2.0) } else { 1.0 };
+        self.trees = fix(self.trees);
+        self.jewelry_shine = fix(self.jewelry_shine);
+        // .40: no oil, ever (Kela). Any saved amount is dropped
+        // at load, not merely defaulted away.
+        self.skin_gloss = 0.0;
+    }
+    /// Sway the renderer gets (0 while off).
+    pub fn tree_sway(&self) -> f32 {
+        if self.on { self.trees } else { 0.0 }
+    }
+    /// Shine the scene gets (0 while off).
+    pub fn shine(&self) -> f32 {
+        if self.on { self.jewelry_shine } else { 0.0 }
+    }
+    /// Skin gloss the scene gets: always 0 (.40, Kela: no oil).
+    pub fn skin(&self) -> f32 {
+        0.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct DreamzCinematic {
+    pub on: bool,
+    /// Extra follow smoothing, 0..1.
+    pub smooth_follow: f32,
+    /// Longer, slower zoom/transition between views.
+    pub slow_zoom: bool,
+    /// Slow orbit around the avatar (a movie shot; turn off to steer).
+    pub orbit: bool,
+    /// Orbit speed, radians per second, 0.01..0.5.
+    pub orbit_speed: f32,
+}
+impl Default for DreamzCinematic {
+    fn default() -> Self {
+        Self {
+            on: false,
+            smooth_follow: 0.6,
+            slow_zoom: true,
+            orbit: false,
+            orbit_speed: 0.08,
+        }
+    }
+}
+impl DreamzCinematic {
+    pub fn sanitize(&mut self) {
+        if !self.smooth_follow.is_finite() {
+            self.smooth_follow = 0.6;
+        }
+        self.smooth_follow = self.smooth_follow.clamp(0.0, 1.0);
+        if !self.orbit_speed.is_finite() {
+            self.orbit_speed = 0.08;
+        }
+        self.orbit_speed = self.orbit_speed.clamp(0.01, 0.5);
+    }
+    /// The camera settings a frame uses while cinematic mode is on: the
+    /// user's own settings, with smoothing/zoom raised, never lowered.
+    pub fn apply(&self, base: &crate::camera::CameraSettings) -> crate::camera::CameraSettings {
+        let mut s = base.clone();
+        if self.on {
+            s.smoothing = s.smoothing.max(self.smooth_follow * 12.0);
+            if self.slow_zoom {
+                s.zoom_time = s.zoom_time.max(1.6);
+            }
+        }
+        s
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -746,6 +1154,9 @@ pub struct Settings {
     pub browser_behavior: BrowserBehavior,
     /// Alpha feedback shortcut; Help and login remain available.
     pub show_bug_report: bool,
+    /// DREAMZ: small compact wording under each toolbar icon (Preferences
+    /// › Appearance). On by default; a per-bar mode choice still wins.
+    pub toolbar_labels: bool,
     /// The floating Stand / Stop flying / Flycam buttons over the world
     /// (Preferences › Layout; on by default, like the Legacy Viewer's
     /// panel). Off: the panel never shows, the menus still stand or land.
@@ -829,6 +1240,17 @@ pub struct Settings {
     /// The world look (Preferences › Graphics › Image): a stack of looks of
     /// its own on the 3D view, apart from the photos' (`snapshot::looks`).
     pub world_look: crate::snapshot::looks::WorldLook,
+    /// DREAMZ Real Life filter add-on (off by default).
+    pub dreamz_filter: DreamzFilter,
+    /// DREAMZ Physics panel (.32, off by default).
+    pub dreamz_physics: DreamzPhysics,
+    /// DREAMZ Cinematic camera (.32, off by default).
+    pub dreamz_cinematic: DreamzCinematic,
+    #[serde(default)]
+    pub dreamz_extras: DreamzExtras,
+    /// DREAMZ Living World (.33): tree sway, moving water, jewelry shine.
+    #[serde(default)]
+    pub dreamz_living: DreamzLiving,
     /// Depth of field (Preferences › Graphics).
     pub dof: crate::dof::Settings,
     /// Motion blur (Preferences › Graphics), Aurora's own.
@@ -884,7 +1306,8 @@ pub struct Settings {
     #[serde(skip)]
     pub draw_stepping: Option<draw_stepping::Stepping>,
     /// Autotune, the Performance window's target frame rate
-    /// (settings/autotune.rs; off).
+    /// (settings/autotune.rs; DREAMZ: continuous by default so crowded
+    /// regions lower quality before they can crash the viewer).
     pub autotune: autotune::Config,
     /// The user's draw distance and avatars in full while Autotune holds the
     /// live ones: never saved, they are what is written in their place.
@@ -1030,7 +1453,9 @@ pub struct Settings {
     /// zoom (`ui::bar_scale`). Aurora's own: Firestorm scales its toolbars
     /// with the rest. Version 49 gives it the scale a file had.
     pub bar_scale: f32,
-    /// Firestorm UsePieMenu. Keep Aurora's existing list menu by default.
+    /// Firestorm UsePieMenu. DREAMZ default (.18, Kela): the pie menu,
+    /// Aurora/DREAMZ styled -- Firestorm-simple controls, pretty look.
+    /// Preferences > Layout switches back to the list menu.
     pub use_pie_menu: bool,
     /// Independent arrangements for land, objects, avatars, attachments and HUDs.
     pub world_context_menus: crate::ui::context::Preferences,
@@ -1409,7 +1834,7 @@ pub struct Settings {
     /// Opacity of the mini-map's background (FSMiniMapOpacity, 0.66).
     pub minimap_opacity: f32,
     /// The pie menu takes `pie_opacity` (OverridePieColors, on: the pie
-    /// is see-through by default, `surface_opacity::PIE`).
+    /// is see-through by default, `surface_opacity::PIE`, DREAMZ .54).
     pub pie_opacity_override: bool,
     /// Opacity of the pie menu when overridden (PieMenuOpacity, 0.30
     /// here against Firestorm's 0.85: the world shows through it).
@@ -1472,12 +1897,17 @@ pub struct Settings {
     /// The same notifications while the window is in front (FSGrowlWhenActive, off).
     pub system_notifications_when_active: bool,
     pub chat_toast_seconds: f32,
-    /// Wrapped text rows above the chat bar (ConsoleMaxLines, 40; 0 hides them).
+    /// Wrapped text rows above the chat bar (ConsoleMaxLines; DREAMZ
+    /// default 8 so nearby chat stays a small preview, 0 hides them).
     pub chat_console_max_lines: u32,
     /// Which way those rows stand from the chat bar they follow.
     pub chat_lines_direction: ChatLinesDirection,
     /// Toast when a friend comes online or goes offline (ChatOnlineNotification, on).
     pub toast_friends_online: bool,
+    /// DREAMZ .28: radar sim join/leave pops at the top with
+    /// teleports/messages (separate from friend online/offline).
+    #[serde(default)]
+    pub dreamz_sim_presence_pop: bool,
     /// The same notices as a line of nearby chat (OnlineOfflinetoNearbyChat;
     /// off here, on in the Legacy Viewer's own settings).
     pub friends_online_in_chat: bool,
@@ -1497,6 +1927,20 @@ pub struct Settings {
     pub toast_im: bool,
     /// Toast of a group chat message (EnableGroupChatPopups, off).
     pub toast_group_im: bool,
+    /// DREAMZ no-popups mode (on by default): nothing pops up as a
+    /// toast on the side -- group notices/invites/messages, alerts,
+    /// offers and invitations all wait behind the alert button's
+    /// flashing numbered badge (and the Conversations / Groups &
+    /// Notices badges). Only script dialogs, text boxes and
+    /// permission questions still show. Off restores popups.
+    pub dreamz_no_popups: bool,
+    /// DREAMZ notification ding (on by default, soft): a short sound
+    /// when a message, group notice/invite or teleport offer lands
+    /// behind the flashing badge, so Kela can hear it arrive without
+    /// a popup. Different sounds per kind; volume below.
+    pub dreamz_notification_sound: bool,
+    /// Volume of the notification ding, 0..1 (soft by default).
+    pub dreamz_notification_volume: f32,
     /// The message toasts also stay under the bell until their conversation
     /// is read. Off: the toast only, as the Legacy Viewer's notification
     /// well never lists IMs (#752).
@@ -1647,6 +2091,8 @@ pub struct Settings {
     /// Avatar name tags drawn as before the name plates (`ui::nameplate`):
     /// lines of text on a flat tag, in the tag colors of the preferences.
     pub classic_name_tags: bool,
+    /// The selectable look of the avatar name plates (DREAMZ by default).
+    pub name_tag_style: NameTagStyle,
     /// Complete name plates for friends only: the others stop at the
     /// compact pill (off by default).
     pub plates_friends_only_full: bool,
@@ -1676,12 +2122,13 @@ pub struct Settings {
     pub profile_rights: bool,
     /// Firestorm's Pay window (floater_pay.xml) instead of `ui/pay.rs`.
     pub classic_pay_window: bool,
-    /// The Aurora Pay window pays with its contactless terminal: the click
-    /// held on a card until its four lights are on, or its Pay button that
+    /// The DREAMZ Pay window pays with its contactless black card: the click
+    /// held on the card until its four lights are on, or its Pay button that
     /// holds it in our place (`ui/pay/terminal.rs`); off, the Pay button
-    /// pays at the click. Aurora's own, under Preferences › Just for fun and
-    /// off by default (the human's choice, 2026-12-09; it was on under
-    /// Preferences › Aurora from 2026-11-28); the Legacy look never shows it.
+    /// pays at the click. On by default in DREAMZ (Kela, 2026-12-17: Apple
+    /// Pay / Cash App style tap to pay), under Preferences › Just for fun;
+    /// the Legacy look never shows it. The hold is the confirmation: letting
+    /// go early pays nothing, and nothing ever pays by itself.
     pub pay_contactless: bool,
     /// The Legacy Viewer's money tracker (floater_fs_money_tracker.xml)
     /// instead of the Aurora look of `ui/money_tracker/aurora.rs`.
@@ -1700,6 +2147,11 @@ pub struct Settings {
     pub favorites_access: FavoritesAccess,
     /// The row of favourites (`FavoritesAccess::Row`) folded to its tab.
     pub favorites_row_folded: bool,
+    /// DREAMZ: the pinned favourites bar wraps onto a second row so
+    /// more landmarks stay visible instead of hiding behind "n more"
+    /// (off by default since .18: Kela found two rows showed too
+    /// many landmarks; Preferences > Layout turns it back on).
+    pub favorites_row_two_rows: bool,
     /// What the system island shows.
     pub system_island: SystemIsland,
     /// Firestorm's ConfirmHideUI ("Confirm before hiding UI"): with
@@ -1741,10 +2193,11 @@ pub struct Settings {
     /// The Legacy Viewer's plain text hover tips with their "i" button
     /// instead of Aurora's bubble, card or readout (`ui/hover_tips.rs`).
     pub classic_hover_tips: bool,
-    /// Aurora's movement of our avatar (Preferences › Aurora › Movement,
+    /// Instant movement of our avatar (Preferences › DREAMZ › Movement,
     /// `own_motion.rs`): it moves as soon as a key is pressed and corrections
-    /// fade slowly. Off, the default until it has been tried on the grid:
-    /// Firestorm's, the avatar moves when the simulator's update comes back.
+    /// fade slowly. On by default (.46, Kela: walking/movement delay);
+    /// off is Firestorm's, the avatar moves when the simulator's
+    /// update comes back.
     pub predict_own_motion: bool,
     /// Preferences › Aurora › Animations: follow the first known signal's
     /// elapsed time, including late loading and edit release. Off by default:
@@ -1761,12 +2214,44 @@ pub struct Settings {
     /// inbox new; #752). On by default: nothing else tells about a gift.
     pub notify_deliveries: bool,
     /// AutoAcceptNewInventory: accept new resident/object inventory offers
-    /// without a prompt. Off by default; give-to-RLVa offers still ask.
+    /// and group-notice attachments without a prompt. On by default
+    /// (DREAMZ .23 "auto accept everything"); give-to-RLVa offers still ask.
     pub auto_accept_inventory: bool,
     /// FSLogAutoAcceptInventoryToChat / FSShowAutoAcceptInventoryInNotifications:
     /// independent receipt feedback, both on by default as in the Legacy Viewer.
     pub auto_accept_inventory_chat: bool,
     pub auto_accept_inventory_notify: bool,
+    /// DREAMZ: automatically accept group invitations with no membership
+    /// fee. On by default (.23); an invitation that costs L$ -- or whose
+    /// fee cannot be read -- always asks, so nothing is ever paid by itself.
+    pub auto_accept_group_invites: bool,
+    /// DREAMZ .23: automatically accept friendship and calling-card
+    /// offers. On by default; blocked residents and the reject-friendship
+    /// status mode still refuse them before this is reached.
+    pub auto_accept_friendship: bool,
+    /// DREAMZ phone chat: conversations pinned at the top of the column,
+    /// in pin order (iMessage-style pinned people).
+    pub pinned_conversations: Vec<uuid::Uuid>,
+    /// DREAMZ per-person ringtones: person -> their message sound.
+    /// Absent = the default iMessage sound.
+    #[serde(default)]
+    pub person_ringtones: std::collections::HashMap<uuid::Uuid, DreamzRingtone>,
+    /// DREAMZ .28: friends whose online/offline top banner and
+    /// sound are muted (right-click their conversation).
+    #[serde(default)]
+    pub presence_muted_friends: Vec<uuid::Uuid>,
+    /// DREAMZ .29: the phone's wallpaper -- a preset name
+    /// ("roses", "diamonds", "butterflies", "purple") or
+    /// "texture:<uuid>" for her own picture.
+    #[serde(default = "dreamz_phone_wallpaper_default")]
+    pub dreamz_phone_wallpaper: String,
+    /// DREAMZ .29: the phone Notes app's notes, newest first.
+    #[serde(default)]
+    pub dreamz_phone_notes: Vec<DreamzPhoneNote>,
+    /// DREAMZ: the ringtone everyone without their own assigned
+    /// sound uses (Preferences > Chat, previewed there).
+    #[serde(default)]
+    pub default_ringtone: DreamzRingtone,
     /// Preferences › Inventory › Received items: keeping an offer opens the
     /// inventory on what it gave (ShowInInventory, off by default as in the
     /// Legacy Viewer).
@@ -1822,6 +2307,10 @@ pub struct Settings {
     /// colours of the interface (`crate::interface_colors`), each the
     /// skin's by default.
     pub interface_colors: crate::interface_colors::InterfaceColors,
+    /// Preferences › Appearance › Skin › Light mode: the whole interface
+    /// on light surfaces with dark text (`crate::light_mode`) instead of
+    /// DREAMZ's glossy black dark mode, off by default.
+    pub light_mode: bool,
     /// Firestorm's camera and movement windows (floater_camera.xml,
     /// floater_moveview.xml) instead of `ui/controls.rs`.
     pub classic_controls: bool,
@@ -1843,6 +2332,14 @@ pub struct Settings {
     /// The lines of the Conversations window (`ui/chat/bubbles.rs` or the
     /// legacy lines).
     pub chat_style: ChatStyle,
+    /// DREAMZ .24: Tab mode or Phone mode for Conversations
+    /// (Preferences > Chat > Notifications area / Chat page).
+    #[serde(default)]
+    pub conversations_mode: ConversationsMode,
+    /// DREAMZ .24: private-message sound + top pop, sound only,
+    /// or pop only (Preferences > Chat > Notifications).
+    #[serde(default)]
+    pub message_alert_mode: MessageAlertMode,
     /// The column of the conversations' workspace stays a rail at any
     /// window width (its button; off, the column follows the window).
     pub chat_column_collapsed: bool,
@@ -1909,6 +2406,16 @@ pub struct Settings {
     /// forward) and the left button held on our avatar orbits the camera,
     /// the other way round from the default. Off by default.
     pub mmo_mouse_buttons: bool,
+    /// DREAMZ .38: dragging with the right button pans/orbits the camera
+    /// automatically (object view included), on by default. A quick right
+    /// click (under the drag threshold) still opens the pie menu / Buy,
+    /// and left-click touch/buy is untouched.
+    pub right_drag_orbits: bool,
+    /// DREAMZ .38: login/loading screen theme id ("classic" = the
+    /// original DREAMZ art, else an away_theme id grouped
+    /// Female/Male/Everybody). Picked on the login screen, saved here.
+    #[serde(default = "default_login_theme")]
+    pub login_theme: String,
     pub arrows_strafe: bool,
     /// The arrow keys (and Page Up / Down, Home) move the avatar while the
     /// chat bar has the keyboard, even with text in it; an empty bar always
@@ -2161,14 +2668,17 @@ pub struct Settings {
     pub graphics_saved: std::collections::BTreeMap<String, crate::graphics_presets::saved::Saved>,
     /// The explicitly selected profile, retained while its quality is edited.
     pub graphics_saved_active: Option<String>,
-    /// Lower cap while the window is not focused (on by default, as
-    /// Firestorm yields BackgroundYieldTime every frame in the background).
+    /// Lower cap while the window is not focused (off by default in
+    /// DREAMZ: clicking away keeps the world moving at full rate; the
+    /// slider below is there for whoever wants to save power instead).
     pub background_fps_cap: bool,
     pub background_fps_limit: u32,
     /// A window behind whose GPU frames crawl (another program in front
     /// keeps the card busy) stops drawing its 3D until it has the focus
-    /// again, before Windows resets the card (app/busy_pause.rs). On by
-    /// default; not in the Legacy Viewer.
+    /// again, before Windows resets the card (app/busy_pause.rs). Off by
+    /// default in DREAMZ: clicking away keeps the world moving and sharp,
+    /// never paused or blurred; whoever wants the protection can turn it
+    /// on in Preferences > Graphics. Not in the Legacy Viewer.
     pub background_gpu_pause: bool,
     /// After a GPU device loss (a driver reset of the card, often caused
     /// by another program), a new window and device instead of closing
@@ -2528,7 +3038,11 @@ pub(crate) fn max_texture_resolution_choice(v: u32) -> u32 {
         .unwrap_or(MAX_TEXTURE_RESOLUTIONS[0])
 }
 
-const SETTINGS_VERSION: u32 = 54;
+fn default_login_theme() -> String {
+    "classic".to_owned()
+}
+
+const SETTINGS_VERSION: u32 = 90;
 
 /// The world render percentage that draws at the display's logical
 /// resolution, as the Legacy Viewer does on a Mac with RenderHiDPI 0: 50 on
@@ -2632,7 +3146,7 @@ impl Default for ColorSettings {
             tag_linden: hex(0xF472B6),
             tag_match: hex(0xE8EDFB),
             tag_mismatch: hex(0xE8EDFB),
-            map_me: hex(0x8B5CF6),
+            map_me: hex(0x0091FF),
             map_other: hex(0x4ADE80),
             // gold since version 52: the indigo of the friends' tags and chat
             // lines sank into the map tiles, next to our own violet
@@ -2654,7 +3168,7 @@ impl Default for ColorSettings {
             chat_muted: hex(0x6F7BA0),
             chat_system: hex(0x9AA6C6),
             chat_errors: hex(0xF87171),
-            chat_object_im: hex(0xA78BFA),
+            chat_object_im: hex(0x4DB8FF),
             chat_owner: hex(0xFCD34D),
             chat_urls: hex(0x5EEAD4),
             // every clickable link of a text (web, place, avatar, group)
@@ -2665,7 +3179,7 @@ impl Default for ColorSettings {
             sender_avatar: hex(0xC4B5FD),
             sender_object: hex(0x4ADE80),
             mention_text: hex(0xFCD34D),
-            mention_residents: hex(0x8B5CF6),
+            mention_residents: hex(0x0091FF),
             mention_me: hex(0x4F46E5),
         }
     }
@@ -2926,6 +3440,7 @@ impl Default for Settings {
             browser_home_page: crate::ui::web_browser::DEFAULT_HOME.into(),
             browser_behavior: BrowserBehavior::default(),
             show_bug_report: true,
+            toolbar_labels: true,
             show_stand_fly_panel: true,
             show_huds: true,
             sun_beacon: false,
@@ -3024,7 +3539,7 @@ impl Default for Settings {
             max_texture_resolution: MAX_TEXTURE_RESOLUTION,
             ui_scale: 1.0,
             bar_scale: 1.0,
-            use_pie_menu: false,
+            use_pie_menu: true,
             world_context_menus: Default::default(),
             particle_filters: Default::default(),
             snap_windows: true,
@@ -3098,6 +3613,11 @@ impl Default for Settings {
             parcel_music_accounts: Default::default(),
             snapshot: Default::default(),
             world_look: Default::default(),
+            dreamz_filter: Default::default(),
+            dreamz_physics: Default::default(),
+            dreamz_cinematic: Default::default(),
+            dreamz_extras: Default::default(),
+            dreamz_living: Default::default(),
             dof: Default::default(),
             motion_blur: Default::default(),
             loading_backdrop: true,
@@ -3185,16 +3705,20 @@ impl Default for Settings {
             script_dialog_limit: crate::world::script_dialog_limit::Limit::PerChannel,
             system_notifications: false,
             system_notifications_when_active: false,
-            chat_toast_seconds: 20.0,
-            chat_console_max_lines: 40,
+            chat_toast_seconds: 10.0,
+            chat_console_max_lines: 8,
             chat_lines_direction: ChatLinesDirection::Auto,
             toast_friends_online: true,
+            dreamz_sim_presence_pop: true,
             friends_online_in_chat: false,
             presence_position: PresencePosition::TopRight,
             friend_request_prompt: true,
             region_message_prompt: true,
             toast_im: true,
             toast_group_im: false,
+            dreamz_no_popups: true,
+            dreamz_notification_sound: true,
+            dreamz_notification_volume: 0.35,
             ims_in_notification_center: false,
             im_toast_seconds: 30.0,
             tip_toast_seconds: 10.0,
@@ -3249,16 +3773,18 @@ impl Default for Settings {
             contact_marker_anchor: MarkerAnchor::AboveName,
             name_tag_show_seconds: 10.0,
             classic_name_tags: false,
+            name_tag_style: NameTagStyle::Dreamz,
             classic_profiles: false,
             profile_rights: true,
             classic_pay_window: false,
-            pay_contactless: false,
+            pay_contactless: true,
             legacy_money_tracker: false,
-            classic_bars: false,
+            classic_bars: true,
             place_bar_stretch: true,
             place_bar_rights_text: false,
-            favorites_access: FavoritesAccess::Menu,
+            favorites_access: FavoritesAccess::Row,
             favorites_row_folded: false,
+            favorites_row_two_rows: false,
             system_island: SystemIsland::default(),
             confirm_hide_interface: true,
             show_name_tags: true,
@@ -3272,15 +3798,23 @@ impl Default for Settings {
             classic_rez_effect: false,
             hover_tips: HoverTips::default(),
             classic_hover_tips: false,
-            predict_own_motion: false,
+            predict_own_motion: true,
             synchronize_animations: false,
             use_bridge: true,
             sort_received_items: false,
             received_items_since: 0,
             notify_deliveries: true,
-            auto_accept_inventory: false,
-            auto_accept_inventory_chat: true,
+            auto_accept_inventory: true,
+            auto_accept_inventory_chat: false,
             auto_accept_inventory_notify: true,
+            auto_accept_group_invites: true,
+            auto_accept_friendship: true,
+            pinned_conversations: Vec::new(),
+            person_ringtones: std::collections::HashMap::new(),
+            presence_muted_friends: Vec::new(),
+            dreamz_phone_wallpaper: dreamz_phone_wallpaper_default(),
+            dreamz_phone_notes: Vec::new(),
+            default_ringtone: DreamzRingtone::Imessage,
             show_accepted_in_inventory: false,
             ground_avatar_feet: false,
             ground_feet_while_moving: false,
@@ -3297,7 +3831,8 @@ impl Default for Settings {
             high_contrast: false,
             disable_glass: false,
             interface_colors: Default::default(),
-            classic_controls: false,
+            light_mode: false,
+            classic_controls: true,
             compact_controls: false,
             compact_movement_controls: false,
             camera_shots: Vec::new(),
@@ -3310,7 +3845,9 @@ impl Default for Settings {
             plate_click: PlateClick::Nothing,
             plate_shift_click: PlateClick::Nothing,
             plate_ctrl_click: PlateClick::Nothing,
-            chat_style: ChatStyle::Aurora,
+            chat_style: ChatStyle::Bubbles,
+            conversations_mode: ConversationsMode::Phone,
+            message_alert_mode: MessageAlertMode::SoundAndPop,
             chat_column_collapsed: false,
             link_previews: Default::default(),
             gifs: Default::default(),
@@ -3322,7 +3859,7 @@ impl Default for Settings {
             classic_about_land: false,
             classic_search: false,
             classic_region_estate: false,
-            classic_inventory: false,
+            classic_inventory: true,
             classic_outfit_gallery: false,
             outfit_portrait: Default::default(),
             classic_places: false,
@@ -3334,6 +3871,8 @@ impl Default for Settings {
             arrows_strafe: false,
             world_mouse_walk: false,
             mmo_mouse_buttons: false,
+            right_drag_orbits: true,
+            login_theme: default_login_theme(),
             arrow_keys_always_move: false,
             letter_keys_move: true,
             walk_backwards_without_turning: false,
@@ -3400,12 +3939,12 @@ impl Default for Settings {
             tonemap_mix: TONEMAP_MIX,
             hdr_emissive: true,
             fps_cap: true,
-            fps_limit: 60,
+            fps_limit: 120,
             graphics_saved: Default::default(),
             graphics_saved_active: None,
-            background_fps_cap: true,
-            background_fps_limit: 15,
-            background_gpu_pause: true,
+            background_fps_cap: false,
+            background_fps_limit: 30,
+            background_gpu_pause: false,
             gpu_recovery: true,
             gaming_mode_leave_on_focus: true,
             low_power_fps_cap: true,
@@ -4301,14 +4840,590 @@ impl Settings {
             self.bandwidth_kbps = aurora_net::throttle::DEFAULT_KBPS as u32;
         }
         if self.settings_version < 54 {
-            // the pie menu went see-through (surface_opacity::PIE): a file
-            // from before takes the override at that opacity once, so the
-            // world shows behind the pie; a more transparent pie already
-            // chosen stays, and raising the slider afterwards stays too
+            // DREAMZ defaults: clicking away keeps the world moving (the
+            // former 15 fps background cap goes off once; a different
+            // limit was chosen by hand and stays), offered inventory is
+            // accepted automatically with a small notification instead of
+            // a prompt, and conversations use the phone style (pinned
+            // people + bubbles) unless Compact or Legacy was chosen.
+            if self.background_fps_cap && self.background_fps_limit == 15 {
+                self.background_fps_cap = false;
+                self.background_fps_limit = 30;
+            }
+            self.auto_accept_inventory = true;
+            self.auto_accept_inventory_chat = false;
+            self.auto_accept_inventory_notify = true;
+            if self.chat_style == ChatStyle::Aurora {
+                self.chat_style = ChatStyle::Bubbles;
+            }
+        }
+        if self.settings_version < 56 {
+            // DREAMZ nearby chat contained: the former defaults (40 rows
+            // for 20 s) let chat/spam cover the screen when the Nearby
+            // panel was never opened. Profiles still on those exact
+            // defaults take the small preview once; values chosen in
+            // Preferences stay, and 0 still hides the lines entirely.
+            if self.chat_console_max_lines == 40 {
+                self.chat_console_max_lines = 8;
+            }
+            if self.chat_toast_seconds == 20.0 {
+                self.chat_toast_seconds = 10.0;
+            }
+        }
+        if self.settings_version < 55 {
+            // DREAMZ phone chat, again: .11's migration only moved the
+            // Aurora style, so an existing profile on Compact/Legacy (or
+            // one whose file was already stamped) never saw the iMessage
+            // bubbles + pinned people. Everyone existing switches once;
+            // a style chosen in Preferences afterwards stays.
+            self.chat_style = ChatStyle::Bubbles;
+        }
+        if self.settings_version < 57 {
+            // DREAMZ: clicking off the viewer must not pause it or turn
+            // the screen blurry. The busy-card pause (which blurred and
+            // darkened the world behind) and the unfocused frame cap go
+            // off once for existing profiles; both switches stay in
+            // Preferences > Graphics for whoever wants them back.
+            self.background_gpu_pause = false;
+            self.background_fps_cap = false;
+        }
+        if self.settings_version < 58 {
+            // DREAMZ .13, again: .12 still paused for Kela when she
+            // clicked to her browser. The busy-pause switch follows the
+            // newest change in any viewer window (instances.rs), so an
+            // older viewer still running could switch it back on after
+            // v57; and the past-VRAM-budget pause ignored the switch.
+            // Both switches go off once more, and from .13 neither
+            // pause nor the background cap applies to a window that is
+            // merely unfocused but visible -- only minimised/occluded.
+            self.background_gpu_pause = false;
+            self.background_fps_cap = false;
+        }
+        if self.settings_version < 60 {
+            // DREAMZ .17: the favourites bar stuck at the top with
+            // more landmarks visible. Existing profiles move to the
+            // pinned row once, unfolded, wrapping to a second row;
+            // a different choice in Preferences afterwards stays.
+            self.favorites_access = FavoritesAccess::Row;
+            self.favorites_row_folded = false;
+            self.favorites_row_two_rows = true;
+        }
+        if self.settings_version < 61 && self.autoresponse.afk_idle_after_minutes == 5 {
+            // DREAMZ .17: AFK idle starts after 3 minutes instead of
+            // 5 (Kela's choice). A profile still on the former
+            // 5-minute default takes 3 once; another length chosen in
+            // Preferences stays.
+            self.autoresponse.afk_idle_after_minutes = 3;
+        }
+        if self.settings_version < 62 {
+            // DREAMZ .18: the viewer never logs anyone off for being
+            // away (Kela). A quit-after-away length saved by an older
+            // build is cleared once, and the setting is gone from
+            // Preferences; AFK idle only plays the away animation.
+            self.autoresponse.quit_after_away_minutes = 0;
+        }
+        if self.settings_version < 63 {
+            // DREAMZ .18 (Kela): "like how simple Firestorm setup is
+            // to use, but Aelo+Aurora graphics" and Firestorm controls
+            // with a little Aurora style. One-time move to the simple
+            // familiar layout, Aurora/DREAMZ styled: pie menu on
+            // right click, full-width classic bars, classic one-window
+            // inventory tree, labeled toolbar, favorites pinned at the
+            // top in two rows, WASD letter keys move. Her DREAMZ pieces
+            // stay: iMessage bubble chat, Closet, small side-rail
+            // Controls, profiles, and the Vivid/Deluxe graphics are
+            // untouched. Every one of these can be changed back in
+            // Preferences afterwards and then stays.
+            self.use_pie_menu = true;
+            self.classic_bars = true;
+            self.classic_inventory = true;
+            self.toolbar_labels = true;
+            self.favorites_access = FavoritesAccess::Row;
+            self.favorites_row_folded = false;
+            self.favorites_row_two_rows = true;
+            self.letter_keys_move = true;
+            self.mmo_mouse_buttons = false;
+            self.world_mouse_walk = false;
+        }
+        if self.settings_version < 64 {
+            // DREAMZ .18 (Kela): "the favorite bar is showing too
+            // many landmarks" -- reversing .17's more-landmarks move.
+            // The bar stays pinned at the top but back to ONE row of
+            // wider boxes, so fewer landmarks show and the rest hide
+            // behind the "n more" overflow menu. Existing profiles
+            // switch once; turning two rows back on in Preferences >
+            // Layout (or the bar's right-click menu) afterwards stays.
+            self.favorites_access = FavoritesAccess::Row;
+            self.favorites_row_folded = false;
+            self.favorites_row_two_rows = false;
+        }
+        if self.settings_version < 65 {
+            // DREAMZ .18 (Kela): "i need the control to be like how
+            // firestorm is, i want the same set up as firestorm, this is
+            // too complicated for me to move and do stuff". One-time move
+            // to Firestorm's exact movement/camera setup, Aurora/DREAMZ
+            // styled: Firestorm's full Movement and Camera control
+            // pads with their names showing (not the small camera
+            // window, not the unnamed side rail -- Kela found both too
+            // confusing), WASD and arrows turn (Shift strafes), letter keys
+            // move instead of starting chat, no MMO/world mouse extras,
+            // no right-drag camera orbit (right click is the pie menu),
+            // hold Up to fly and Down to land, rear camera that resets
+            // on movement and teleport, mouse wheel zoom and mouselook
+            // on. Movement and camera keys go back to Firestorm's table
+            // (keybinds::reset_firestorm_movement). Graphics (Vivid /
+            // Deluxe), chat, Closet and profiles are untouched, and
+            // every choice can be changed back in Preferences afterwards.
+            self.classic_controls = true;
+            self.compact_controls = false;
+            self.letter_keys_move = true;
+            self.arrows_strafe = false;
+            self.invert_mouse = false;
+            self.mmo_mouse_buttons = false;
+            self.world_mouse_walk = false;
+            self.right_drag_orbits = false;
+            self.automatic_fly = true;
+            self.automatic_land = true;
+            self.crouch_toggle = false;
+            self.predict_own_motion = false;
+            self.camera.preset = crate::camera::CameraPreset::Rear;
+            let (offset, focus, scale) = crate::camera::CameraPreset::Rear.values().unwrap_or_default();
+            self.camera.camera_offset = offset;
+            self.camera.focus_offset = focus;
+            self.camera.offset_scale = scale;
+            self.camera.reset_on_movement = true;
+            self.camera.reset_on_teleport = true;
+            self.camera.click_avatar_keeps_camera = false;
+            self.camera.disable_wheel_zoom = false;
+            self.camera.enable_mouselook = true;
+            self.keybinds.reset_firestorm_movement();
+        }
+        if self.settings_version < 66 {
+            // DREAMZ .18 (Kela): "there's all these different pop ups
+            // every time I'm hovering. I don't like the pop ups when
+            // I'm hovering. I just want it to be to where it's like a
+            // icon and I can sit down... automatically pull up the
+            // HUD when I go to an item". One-time: every hover popup
+            // off -- tips bubble/card/readout, avatar/land tips and
+            // the Buy/Pay quick pill. The cursor icon alone says
+            // sit/touch/buy/pay and one click does it (touch pulls
+            // the item's HUD/menu up; sitting auto-touches the
+            // furniture script once seated). Turning any of them
+            // back on in Preferences > Layout afterwards stays.
+            self.hover_tips.enabled = false;
+            self.hover_tips.avatars = false;
+            self.hover_tips.land = false;
+            self.hover_tips.all_objects = false;
+            self.hover_tips.quick_actions = false;
+        }
+        if self.settings_version < 67 {
+            // DREAMZ .18 (Kela): crashed last night in a crowded
+            // region, "I don't want any problems with crashing".
+            // One-time stability move for existing profiles:
+            // continuous autotune on (30 fps floor, impostors past
+            // 64 m, then draw distance; both given back when the
+            // region quiets, so the Vivid/Deluxe look is untouched
+            // in quiet places), GPU-loss recovery on, and the
+            // texture budget sized from the card again so a crowded
+            // region cannot push video memory past its budget.
+            // Turning any of these off afterwards stays.
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            self.autotune.target_fps = self.autotune.target_fps.max(30);
+            self.autotune.by_distance = true;
+            self.gpu_recovery = true;
+            self.texture_budget_auto = true;
+        }
+        if self.settings_version < 68 {
+            // DREAMZ .18 (Kela: works for people who don't have
+            // gaming laptops, still good quality): a profile still
+            // exactly on Potato, Low or Medium moves to that level
+            // of now, which upscales with FSR (Performance/Balanced/
+            // Quality) instead of drawing every pixel natively.
+            // Continuous autotune (v67) plus its dynamic resolution
+            // lever holds the frame rate from there. A customized
+            // profile is kept.
+            crate::graphics_presets::upgrade_low_levels_to_fsr(&mut self);
+        }
+        if self.settings_version < 69 {
+            // DREAMZ .18 (Kela: Vivid "super super high glow",
+            // blurry, too bright; a "memory too full" notice while
+            // using the viewer): a profile still on the former
+            // Vivid grade takes the toned-down one once (values
+            // chosen by hand stay), and the background pauses go
+            // off once more -- clicking to another tab keeps the
+            // world drawing, memory eases silently (texture
+            // pressure), no popup, no stop.
+            if (self.exposure - 1.15).abs() < 0.01 && (self.bloom_strength - 0.65).abs() < 0.01 {
+                self.exposure = 1.05;
+                self.tonemap_mix = 0.75;
+                self.bloom_strength = 0.25;
+                self.screen_indirect_intensity = 1.0;
+                self.sun_rays_strength = 0.25;
+                self.sharpen = 0.75;
+                self.fsr_sharpness = 95;
+            }
+            self.background_gpu_pause = false;
+            self.background_fps_cap = false;
+            self.texture_budget_auto = true;
+        }
+        if self.settings_version < 70 {
+            // DREAMZ .18 (Kela: money like Apple Pay / Cash App, a cute
+            // black card, tap to pay): the contactless card goes on once
+            // for existing profiles; turning it off in Preferences
+            // afterwards stays. Payment confirmations stay on: nothing
+            // ever pays by itself.
+            self.pay_contactless = true;
+            self.confirm_payments = true;
+        }
+        if self.settings_version < 71 {
+            // DREAMZ .18 (Kela: "a open for radar, and when people
+            // join the sim/location it lets you know in local", then
+            // "who joins OR leaves sim"): the radar's sim join/leave
+            // lines go on once for existing profiles, in nearby
+            // (local) chat -- not as toast pop-ups. Turning them off
+            // in the radar options afterwards stays.
+            self.radar.region_enter = true;
+            self.radar.region_leave = true;
+            self.radar.toasts = false;
+        }
+        if self.settings_version < 72 {
+            // DREAMZ .19 (Kela tested .18: Vivid "toned down a
+            // lot but still really glowy"): a profile still on
+            // the exact .18 Vivid grade takes the less-glow one
+            // once (values chosen by hand stay), so she does not
+            // have to re-tap Vivid to see the fix.
+            if (self.exposure - 1.05).abs() < 0.01 && (self.bloom_strength - 0.25).abs() < 0.01 {
+                self.exposure = 1.0;
+                self.tonemap_mix = 0.72;
+                self.bloom_strength = 0.08;
+                self.screen_indirect_intensity = 0.6;
+                self.sun_rays_strength = 0.1;
+            }
+            // Realistic HD black screen (.18 maximums overran
+            // video memory): a profile still on that exact load
+            // takes the capped .19 Realistic once.
+            if (self.draw_distance - 320.0).abs() < 0.01 && (self.exposure - 1.05).abs() < 0.01 && (self.bloom_strength - 0.2).abs() < 0.01
+            {
+                crate::graphics_presets::Preset::Realistic.apply(&mut self);
+            }
+        }
+        if self.settings_version < 73 {
+            // DREAMZ .23 (Kela: "AUTO ACCEPT EVERYTHING AND FIX IT"):
+            // every safe offer accepts itself once for existing
+            // profiles -- inventory deliveries and group-notice
+            // attachments, free group invitations, friendship and
+            // calling cards. Anything that costs L$ still asks (a
+            // group fee, or a fee that cannot be read), and teleport
+            // offers and script/experience permissions still ask:
+            // nothing ever pays, teleports or grants by itself.
+            // Turning any of these off in Preferences afterwards stays.
+            self.auto_accept_inventory = true;
+            self.auto_accept_group_invites = true;
+            self.auto_accept_friendship = true;
+        }
+        if self.settings_version < 75 {
+            // DREAMZ .28 (Kela: friend log in/out should pop at
+            // the top like teleports/messages; she was not being
+            // notified): friend online/offline banners on once;
+            // turning them off in Preferences > Chat >
+            // Notifications afterwards stays.
+            self.toast_friends_online = true;
+            self.dreamz_sim_presence_pop = true;
+        }
+        if self.settings_version < 74 {
+            // DREAMZ .24 (Kela's screenshot of Firestorm's camera
+            // floater: "that's exactly how I want the control panel
+            // thing to look on Dreamz viewer instead because the
+            // other way it's still not getting small enough"): the
+            // classic two-window controls once, full form (not the
+            // small/compact camera), so the screenshot panel -- icon
+            // row, round orbit pad, centre zoom, square pan cross,
+            // Position... and Use preset bars -- is what opens. It
+            // scales as one piece down to much smaller and stays
+            // the size she drags it to. Changing style or compact
+            // in Preferences afterwards stays.
+            self.classic_controls = true;
+            self.compact_controls = false;
+            // .24 phone: Bubbles profiles (the phone she loves)
+            // open as the small handset; other styles keep their
+            // tab window until Phone mode is chosen. The message
+            // sound she now hears stays on and audible: a volume
+            // left near-silent is lifted once, her own level above
+            // that is kept exactly.
+            self.conversations_mode = if self.chat_style == ChatStyle::Bubbles {
+                ConversationsMode::Phone
+            } else {
+                ConversationsMode::Tab
+            };
+            self.message_alert_mode = MessageAlertMode::SoundAndPop;
+            self.dreamz_notification_sound = true;
+            if self.dreamz_notification_volume < 0.15 {
+                self.dreamz_notification_volume = 0.35;
+            }
+        }
+        if self.settings_version < 76 {
+            // DREAMZ .33 (Kela: trees move, water moving realistic,
+            // jewelry automatically shines): Living World on once,
+            // and the enhanced water -- waves, foam, caustics,
+            // splashes -- on with it (it was experimental/off).
+            // Water reflections lift from low to medium if lower.
+            // Turning Living World or the water off in
+            // Preferences > Graphics afterwards stays.
+            self.dreamz_living.on = true;
+            // Hair moves when she moves (.33 ask): DREAMZ Physics
+            // on once so hair/jewelry sway without hunting; sliders
+            // and the off switch stay in Preferences > Avatars >
+            // Animations > DREAMZ Physics.
+            self.dreamz_physics.on = true;
+            self.water_effects.enabled = true;
+            self.water_effects.waves = true;
+            self.water_effects.absorption = true;
+            self.water_effects.fresnel = true;
+            self.water_effects.shore_foam = true;
+            self.water_effects.contact_foam = true;
+            self.water_effects.crest_foam = true;
+            self.water_effects.interactions = true;
+            self.water_effects.caustics = true;
+            self.water_effects.splashes = true;
+            if self.water_reflections < 2 {
+                self.water_reflections = 2;
+            }
+        }
+        if self.settings_version < 77 {
+            // DREAMZ .35: no skin gloss (Kela, after .34 washed
+            // her tattoos blue/glossy). Zero any saved amount
+            // once; there is no slider to turn it back on.
+            self.dreamz_living.skin_gloss = 0.0;
+        }
+        if self.settings_version < 78 {
+            // DREAMZ .36 (Kela: randomly crashing and very laggy
+            // after .35): safer defaults once, every feature kept
+            // and still toggleable in Preferences > Graphics.
+            // The .33 migration had turned on every enhanced-water
+            // effect at once and lifted reflections to medium; the
+            // heaviest extras (caustics, splashes, bubbles -- the
+            // particle/fullscreen ones) go off once, waves/foam/
+            // fresnel/absorption/interactions stay, so the water
+            // still moves. Reflections back to low (the scene is
+            // drawn again for them). Jewelry shine and body
+            // physics ease from their .33/.32 defaults. Turning
+            // any of it back up afterwards stays.
+            self.water_effects.caustics = false;
+            self.water_effects.splashes = false;
+            self.water_effects.bubbles = false;
+            if self.water_reflections > 1 {
+                self.water_reflections = 1;
+            }
+            if self.dreamz_living.jewelry_shine > 0.8 {
+                self.dreamz_living.jewelry_shine = 0.8;
+            }
+            if self.dreamz_physics.body > 0.7 {
+                self.dreamz_physics.body = 0.7;
+            }
+            // an Avatar Enhance already picked takes the .36
+            // no-bloom values once (see apply_preset)
+            if self.dreamz_filter.preset == 5 {
+                self.dreamz_filter.bloom = 0.0;
+                if self.dreamz_filter.sharpness > 0.75 {
+                    self.dreamz_filter.sharpness = 0.75;
+                }
+            }
+        }
+        if self.settings_version < 79 {
+            // DREAMZ .37 (Kela: inventory clicking around, folder
+            // opening looks weird, likes Firestorm): classic
+            // one-window folder tree once -- one click expands a
+            // folder inline, no go-into screens. Changing it back
+            // in Preferences afterwards stays.
+            self.classic_inventory = true;
+        }
+        if self.settings_version < 80 {
+            // DREAMZ .38 (Kela): automatic right-drag pan/orbit for
+            // object view (quick right click still pie/Buy), and one
+            // joined Firestorm-simple bottom toolbar: packed buttons,
+            // no fill-stretch sliding pieces. Both changeable back in
+            // Preferences afterwards.
+            self.right_drag_orbits = true;
+            if let Some(toolbar) = &mut self.toolbar {
+                toolbar.bottom_style.sizing = Some(crate::ui::toolbar::Sizing::Auto);
+                toolbar.bottom_style.align = Some(crate::ui::toolbar::Align::Start);
+            }
+        }
+        if self.settings_version < 81 {
+            // DREAMZ .40 (Kela: avatar looks oily, fix it, no oil
+            // anymore): skin gloss zeroed again and now hard-off in
+            // sanitize/skin(), Avatar Enhance bloom zeroed, and the
+            // enhanced-water wet-avatar look off once so skin does
+            // not shine wet near water. Jewelry shine amount is
+            // kept; .40 only stops it landing on skin/clothing.
+            self.dreamz_living.skin_gloss = 0.0;
+            if self.dreamz_filter.preset == 5 {
+                self.dreamz_filter.bloom = 0.0;
+            }
+            self.water_effects.wet_avatars = false;
+        }
+        if self.settings_version < 83 {
+            // DREAMZ .42 (Kela: Realistic HD, then the highest
+            // anti-aliasing, black-screened her Victus): MSAA 8x
+            // multiplies every full-screen target (colour, depth,
+            // G-buffer) by eight; stacked on traced/soft/SSR
+            // passes it overruns a gaming laptop's video memory
+            // and the world draws black. A saved 8x in that stack
+            // moves once to SMAA (Realistic HD's own, native and
+            // sharp); picking 8x again afterwards is capped in
+            // `render_settings` instead of black-screening.
+            // Autotune also keeps its continuous guard on once,
+            // so a heavy place sheds invisible costs by itself.
+            if self.antialiasing == 4 && (self.ray_tracing.reflections || self.soft_shadows || self.ssr) {
+                self.antialiasing = 6;
+            }
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            if self.autotune.target_fps < 30 {
+                self.autotune.target_fps = 30;
+            }
+        }
+        if self.settings_version < 84 {
+            // DREAMZ .44 (Kela: still laggy zooming and messaging):
+            // input is only read once a frame, so the frame rate is
+            // the delay she feels in her hands. The autotune floor
+            // rises once from 30 to 45 fps (continuous guard on):
+            // heavy places shed avatars/effects sooner instead of
+            // sitting at 30 with slow clicks and typing. Draw
+            // distance, resolution and anti-aliasing are still
+            // never the lever. Lowering the target afterwards in
+            // the Performance window stays.
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            if self.autotune.target_fps < 45 {
+                self.autotune.target_fps = 45;
+            }
+        }
+        if self.settings_version < 85 {
+            // DREAMZ .45 (Kela: hair moving like the wind is
+            // blowing crazy; hair physics opt-in manual only,
+            // not automatic): hair sway goes to 0 once -- off
+            // unless she raises the hair slider herself in
+            // Preferences > Avatars > Animations > DREAMZ
+            // Physics. Raising it afterwards stays; body and
+            // jewelry physics are untouched.
+            self.dreamz_physics.hair = 0.0;
+        }
+        if self.settings_version < 86 {
+            // DREAMZ .46 (Kela: still glossiness in the private
+            // part area, no gloss/shine anywhere): skin gloss
+            // zeroed again, Avatar Enhance bloom zeroed, and the
+            // wet-avatar look off once. The matte itself is in
+            // the scene (every worn non-jewelry face zeroed);
+            // wet avatars are also hard-off in render() below,
+            // so no toggle can bring wet shine back. Hair
+            // physics opt-in (.45) is untouched.
+            self.dreamz_living.skin_gloss = 0.0;
+            if self.dreamz_filter.preset == 5 {
+                self.dreamz_filter.bloom = 0.0;
+            }
+            self.water_effects.wet_avatars = false;
+            self.water_effects.wet_shine = 0.0;
+            // .46 (Kela: slight lag/delay when walking/moving):
+            // instant movement on once -- the avatar answers
+            // the key at once instead of waiting for the
+            // simulator's update to come back (the old
+            // Firestorm default). Turning it back to Server in
+            // Preferences > DREAMZ > Movement afterwards stays.
+            self.predict_own_motion = true;
+        }
+        if self.settings_version < 87 {
+            // DREAMZ .48 (Kela: graphics card not responding for
+            // six seconds on .47; and she keeps switching to
+            // Firestorm because its setup is easier to click --
+            // bottom toolbar, inventory, outfits -- while liking
+            // the DREAMZ look and speed, square and elegant):
+            // GPU recovery and the continuous autotune guard on
+            // once (a stall now recovers with safe graphics by
+            // itself, gpu_stall.rs), and the familiar setup once:
+            // full-width classic bars, classic one-window
+            // inventory, classic controls and labelled toolbar
+            // buttons, in the DREAMZ colours. Changing any of
+            // them back in Preferences afterwards stays.
+            self.gpu_recovery = true;
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            self.classic_bars = true;
+            self.classic_inventory = true;
+            self.classic_controls = true;
+            self.toolbar_labels = true;
+        }
+        if self.settings_version < 88 {
+            // DREAMZ .49 (Kela: Show Friends Only button for lag in
+            // public; lots of people / crowds): the button itself
+            // arrives by toolbar migration (migrate_friends_only_button)
+            // and the crowd shedding now starts sooner (autotune
+            // SEVERE/EMERGENCY). Here once: continuous autotune guard
+            // on, and avatars past 48 m (was 64) drawn as impostors
+            // while it runs, so a packed place sheds its far crowd
+            // before the frame rate collapses. Changing either back
+            // in the Performance window afterwards stays.
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+            if self.autotune.impostor_distance > 48.0 {
+                self.autotune.impostor_distance = 48.0;
+            }
+        }
+        if self.settings_version < 89 {
+            // DREAMZ .50 (Kela: changing graphics turns the screen
+            // black, freezes, and gets extra laggy): the unsafe
+            // saved stack is eased once -- MSAA 8x on any heavy
+            // pass stack (not only traced/soft/SSR) moves to SMAA,
+            // 256 reflection probes to 128, and ultra (4096 px)
+            // shadows stacked on SSR/traced/soft passes to 2048 px.
+            // Picking them again afterwards is capped in
+            // `render_settings` instead of black-screening, and
+            // autotune sheds effects in bigger steps (autotune.rs).
+            if self.antialiasing == 4 && self.heavy_graphics_stack() {
+                self.antialiasing = 6;
+            }
+            if self.probe_count > 128 {
+                self.probe_count = 128;
+            }
+            if self.shadow_quality > 3 && (self.ssr || self.soft_shadows || self.ray_tracing.enabled) {
+                self.shadow_quality = 3;
+            }
+            self.autotune.continuous = true;
+            self.autotune.keep_continuous = true;
+        }
+        if self.settings_version < 90 {
+            // DREAMZ .54 (Kela: the right-click pie showed in solid
+            // colour and she could not see what she was doing behind
+            // it; the text must stay readable): the pie goes
+            // see-through once -- the override on at
+            // `surface_opacity::PIE` (0.30). A more transparent pie
+            // already chosen stays, and raising the slider (or
+            // turning the override off) afterwards stays too. The
+            // labels keep a dark outline in `ui::context::pie`, and
+            // high contrast / Disable glass keep the pie opaque.
             self.pie_opacity_override = true;
             if self.pie_opacity.is_finite() {
                 self.pie_opacity = self.pie_opacity.min(crate::ui::surface_opacity::PIE);
             }
+        }
+        if self.settings_version < 82 {
+            // DREAMZ .41 (Kela: clicks/typing delayed everywhere,
+            // wants it quicker and smooth): the 60 fps cap held
+            // every click and keystroke to its frame; 120 once.
+            // Lowering it back in Preferences afterwards stays.
+            if self.fps_cap && self.fps_limit < 120 {
+                self.fps_limit = 120;
+            }
+        }
+        if self.settings_version < 59 {
+            // DREAMZ .14: no toast popups at all by default. .13
+            // silenced only group notices/invites/messages, so alerts
+            // and offers still popped up big on the side for Kela
+            // while the badge flashed. The switch goes on once for
+            // existing profiles; turning it off in Preferences
+            // afterwards stays.
+            self.dreamz_no_popups = true;
         }
         if !self.audio.enabled[VOICE_CHANNEL] {
             // this box used to switch a mixer channel of its own, leaving
@@ -4400,6 +5515,11 @@ impl Settings {
         // show "10 of 8", and a card opened would clamp its strength and
         // switch the world filters on with no edit
         crate::snapshot::looks::sanitize(&mut self.world_look.looks);
+        self.dreamz_filter.sanitize();
+        self.dreamz_physics.sanitize();
+        self.dreamz_cinematic.sanitize();
+        self.dreamz_extras.sanitize();
+        self.dreamz_living.sanitize();
         self.dof.sanitize();
         self.motion_blur.sanitize();
         self.game_control.sanitize();
@@ -4609,6 +5729,10 @@ impl Settings {
         if let Some(toolbar) = &mut self.toolbar {
             changed |= toolbar.migrate_vr_button();
             changed |= toolbar.migrate_director_button();
+            changed |= toolbar.migrate_radar_button();
+            changed |= toolbar.migrate_huds_button();
+            changed |= toolbar.migrate_refresh_textures_button();
+            changed |= toolbar.migrate_friends_only_button();
             changed |= toolbar.migrate_build_icons();
         }
         if !self.legacy_toolbars.is_empty() {
@@ -4900,21 +6024,61 @@ impl Settings {
         self.normal_precision().high(true, traced)
     }
 
+    /// DREAMZ .50: a stack of full-screen passes heavy enough
+    /// that MSAA 8x / a 4096 px shadow atlas on top of it can
+    /// overrun a gaming laptop's video memory (black world,
+    /// freeze while targets rebuild, lag after).
+    pub fn heavy_graphics_stack(&self) -> bool {
+        self.ray_tracing.reflections
+            || self.soft_shadows
+            || self.ssr
+            || self.screen_indirect_light
+            || self.shadow_quality >= 3
+            || self.mirrors > 0
+            || self.water_reflections >= 2
+    }
+
+    /// DREAMZ .50 safe cap: shadow atlas resolution drawn, at
+    /// most 2048 px while SSR / traced / soft passes also draw
+    /// (4096 px is a 8192x4096 atlas: the rebuild freeze and
+    /// the video-memory refusal that draws black). The saved
+    /// quality is untouched; raising it alone still draws 4096.
+    pub fn capped_shadow_resolution(&self, resolution: u32) -> u32 {
+        if self.ssr || self.soft_shadows || self.ray_tracing.enabled {
+            resolution.min(2048)
+        } else {
+            resolution
+        }
+    }
+
     pub fn render_settings(&self) -> aurora_render::RenderSettings {
         use aurora_render::{AntiAliasing, AoMethod, FsrQuality, Tonemapper};
         let mut water_effects = self.water_effects.render();
-        water_effects.particle_budget = self.max_particles;
+        // .36: the water's own particles (splashes/bubbles) share a
+        // capped slice, so a high particle setting cannot let the
+        // water alone flood a laptop GPU
+        water_effects.particle_budget = self.max_particles.min(1024);
         aurora_render::RenderSettings {
             vr_gamma: self.camera.vr.gamma,
             vr_vibrancy: self.camera.vr.vibrancy,
             vr_resolution: self.camera.vr.resolution,
             render_scale_percent: self.render_scale_percent.clamp(50, 100),
             water_effects,
+            tree_sway: self.dreamz_living.tree_sway(),
+            // DREAMZ .42/.50 safe cap: MSAA 8x never stacks on a
+            // heavy pass stack (`heavy_graphics_stack`) -- that
+            // combination refused its render targets on a Victus
+            // and drew black, froze rebuilding them, and lagged
+            // after. Drawn at 4x there (still smooth, a quarter
+            // of the target memory); 8x alone on lighter
+            // settings stays. No relog: the old pipelines keep
+            // drawing while the new set compiles.
             aa: match self.antialiasing {
                 0 => AntiAliasing::None,
                 1 => AntiAliasing::Fxaa,
                 2 => AntiAliasing::Msaa(2),
                 3 => AntiAliasing::Msaa(4),
+                4 if self.heavy_graphics_stack() => AntiAliasing::Msaa(4),
                 4 => AntiAliasing::Msaa(8),
                 5 => AntiAliasing::Taa,
                 7 => AntiAliasing::Fsr(match self.fsr_quality {
@@ -4952,7 +6116,7 @@ impl Settings {
                 Tonemapper::KhronosNeutral
             },
             hdr: self.hdr_emissive,
-            shadow_resolution: self.shadow_params().0,
+            shadow_resolution: self.capped_shadow_resolution(self.shadow_params().0),
             // (with the weather on: off, nothing of the snow is drawn, and
             // the shadows' atlas, kept for the shelter map alone, was 16
             // times its size for nothing)
@@ -4977,7 +6141,10 @@ impl Settings {
             specular_aa: self.specular_aa,
             water_reflection_scale: Self::reflection_scale(self.water_reflections),
             mirror_scale: Self::reflection_scale(self.mirrors),
-            probe_slots: self.probe_count.clamp(8, 256),
+            // .50: 256 probes recreate a whole-scene probe set
+            // on every graphics change (freeze + memory); 128
+            // drawn at most, the saved count untouched
+            probe_slots: self.probe_count.clamp(8, 128),
             ssr: self.ssr,
             normal_precision: self.normal_precision(),
             ray_tracing: self.ray_tracing.render(),
@@ -5262,17 +6429,16 @@ impl WaterEffectsSettings {
             caustics: self.caustics,
             splashes: self.splashes,
             bubbles: self.bubbles,
-            wet_avatars: self.wet_avatars,
+            // .46: no wet shine on avatars, ever (Kela: no
+            // gloss/shine anywhere) -- hard-off at render, like
+            // skin gloss, whatever the saved toggle says
+            wet_avatars: false,
             wet_darken: if self.wet_darken.is_finite() {
                 self.wet_darken.clamp(0.0, 1.5)
             } else {
                 1.0
             },
-            wet_shine: if self.wet_shine.is_finite() {
-                self.wet_shine.clamp(0.0, 2.0)
-            } else {
-                1.0
-            },
+            wet_shine: 0.0,
             wet_beads: self.wet_beads,
             wet_line: self.wet_line,
             wet_drips: self.wet_drips,
@@ -5431,7 +6597,7 @@ mod tests {
     #[test]
     fn console_max_lines_defaults_persist_and_sanitize() {
         let old: super::Settings = serde_json::from_str("{}").expect("old synthetic settings");
-        assert_eq!(old.chat_console_max_lines, 40);
+        assert_eq!(old.chat_console_max_lines, 8);
         for (saved, expected) in [(0, 0), (3, 3), (50, 50), (u32::MAX, 50)] {
             let settings = super::Settings {
                 chat_console_max_lines: saved,
@@ -5907,11 +7073,11 @@ mod tests {
     }
 
     #[test]
-    fn auto_accept_inventory_defaults_off_and_preserves_saved_choices() {
-        assert!(!super::Settings::default().auto_accept_inventory);
+    fn auto_accept_inventory_defaults_on_and_preserves_saved_choices() {
+        assert!(super::Settings::default().auto_accept_inventory);
         let old: super::Settings = serde_json::from_str("{}").expect("older preferences");
-        assert!(!old.auto_accept_inventory);
-        assert!(old.auto_accept_inventory_chat && old.auto_accept_inventory_notify);
+        assert!(old.auto_accept_inventory);
+        assert!(!old.auto_accept_inventory_chat && old.auto_accept_inventory_notify);
         for enabled in [false, true] {
             for chat in [false, true] {
                 for notify in [false, true] {
@@ -5934,6 +7100,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// DREAMZ .23 "auto accept everything": inventory, free group
+    /// invitations and friendship/calling cards are on by default and
+    /// come on once for an existing profile (version 73); a choice
+    /// made since stays.
+    #[test]
+    fn auto_accept_everything_comes_on_once() {
+        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
+        let fresh = Settings::default().sanitized();
+        assert!(fresh.auto_accept_inventory && fresh.auto_accept_group_invites && fresh.auto_accept_friendship);
+        for version in [0, 72] {
+            let former = read(serde_json::json!({
+                "settings_version": version,
+                "auto_accept_inventory": false,
+                "auto_accept_group_invites": false,
+                "auto_accept_friendship": false
+            }));
+            assert!(
+                former.auto_accept_inventory && former.auto_accept_group_invites && former.auto_accept_friendship,
+                "version {version}"
+            );
+        }
+        let chosen = read(serde_json::json!({
+            "settings_version": SETTINGS_VERSION,
+            "auto_accept_inventory": false,
+            "auto_accept_group_invites": false,
+            "auto_accept_friendship": false
+        }));
+        assert!(!chosen.auto_accept_inventory && !chosen.auto_accept_group_invites && !chosen.auto_accept_friendship);
     }
 
     #[test]
@@ -6752,41 +7948,6 @@ mod tests {
     }
 
     #[test]
-    fn the_pie_menu_goes_see_through_once() {
-        // a file from before: the override off at Firestorm's 0.85
-        let old = Settings {
-            settings_version: 53,
-            pie_opacity_override: false,
-            pie_opacity: 0.85,
-            ..Settings::default()
-        };
-        let now = old.sanitized();
-        assert!(now.pie_opacity_override);
-        assert_eq!(now.pie_opacity, crate::ui::surface_opacity::PIE);
-        // a more transparent pie already chosen stays
-        let mine = Settings {
-            settings_version: 53,
-            pie_opacity_override: true,
-            pie_opacity: 0.1,
-            ..Settings::default()
-        };
-        assert_eq!(mine.sanitized().pie_opacity, 0.1);
-        // raised again after the migration, or the override turned off: kept
-        let again = Settings {
-            pie_opacity_override: false,
-            pie_opacity: 0.85,
-            ..Settings::default()
-        };
-        let kept = again.sanitized();
-        assert!(!kept.pie_opacity_override);
-        assert_eq!(kept.pie_opacity, 0.85);
-        // and a fresh file starts see-through
-        let fresh = Settings::default();
-        assert!(fresh.pie_opacity_override);
-        assert_eq!(fresh.pie_opacity, crate::ui::surface_opacity::PIE);
-    }
-
-    #[test]
     fn the_traced_shadows_softness_moves_from_the_former_default_once() {
         assert_eq!(
             (Settings::default().rt_sun_softness, Settings::default().rt_lamp_softness),
@@ -6836,23 +7997,24 @@ mod tests {
         assert!(!chosen.sanitized().chat_keep_focus);
     }
 
-    /// The Instant movement goes back to the simulator's once, on every
-    /// earlier file; chosen again afterwards, it stays.
+    /// .46: instant movement is on once for every earlier file
+    /// (Kela: walking delay); turning it off afterwards stays.
     #[test]
-    fn instant_movement_goes_back_to_legacy_once() {
-        for version in [9, 41] {
-            let file = serde_json::json!({ "settings_version": version, "predict_own_motion": true });
+    fn instant_movement_on_once() {
+        for version in [9, 41, 85] {
+            let file = serde_json::json!({ "settings_version": version, "predict_own_motion": false });
             let migrated = serde_json::from_value::<Settings>(file).expect("load settings").sanitized();
-            assert!(!migrated.predict_own_motion, "version {version}");
+            assert!(migrated.predict_own_motion, "version {version}");
             assert_eq!(migrated.settings_version, SETTINGS_VERSION);
         }
+        assert!(Settings::default().predict_own_motion, "on by default");
         let chosen = Settings {
-            predict_own_motion: true,
+            predict_own_motion: false,
             ..Settings::default()
         };
         let json = serde_json::to_string(&chosen).expect("save settings");
         let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
-        assert!(reloaded.predict_own_motion, "a choice made after the update stays");
+        assert!(!reloaded.predict_own_motion, "a choice made after the update stays");
     }
 
     /// Aurora's water and the colored sky ambient are turned off once on
@@ -6880,6 +8042,31 @@ mod tests {
         let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
         assert!(reloaded.water_effects.enabled, "a choice made after the update stays");
         assert!(reloaded.colored_sky_ambient, "a choice made after the update stays");
+    }
+
+    /// DREAMZ .36: the heavy water extras and medium reflections the
+    /// .33 migration turned on ease once; chosen again afterwards,
+    /// they stay. Waves/foam stay on either way.
+    #[test]
+    fn dreamz36_safer_defaults_once() {
+        let file = serde_json::json!({
+            "settings_version": 77,
+            "water_reflections": 2,
+            "water_effects": { "enabled": true, "caustics": true, "splashes": true, "bubbles": true },
+        });
+        let migrated = serde_json::from_value::<Settings>(file).expect("load settings").sanitized();
+        assert!(!migrated.water_effects.caustics);
+        assert!(!migrated.water_effects.splashes);
+        assert!(!migrated.water_effects.bubbles);
+        assert!(migrated.water_effects.waves, "the water still moves");
+        assert_eq!(migrated.water_reflections, 1);
+        let mut chosen = Settings::default();
+        chosen.water_effects.caustics = true;
+        chosen.water_reflections = 2;
+        let json = serde_json::to_string(&chosen).expect("save settings");
+        let reloaded = serde_json::from_str::<Settings>(&json).expect("reload settings").sanitized();
+        assert!(reloaded.water_effects.caustics, "a choice made after .36 stays");
+        assert_eq!(reloaded.water_reflections, 2);
     }
 
     #[test]
@@ -6993,18 +8180,41 @@ mod tests {
         assert!(!chosen.object_fade);
     }
 
-    /// The contactless terminal is off by default since version 51: an
-    /// earlier file turns it off once, one saved since keeps its choice.
+    /// The DREAMZ black tap-to-pay card is on by default since version 70:
+    /// an earlier file turns it on once, one saved since keeps its choice.
     #[test]
-    fn the_contactless_terminal_goes_off_once() {
+    fn the_tap_to_pay_card_comes_on_once() {
         let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
-        assert!(!Settings::default().sanitized().pay_contactless);
-        for version in [0, 49, 50] {
-            let former = read(serde_json::json!({ "settings_version": version, "pay_contactless": true }));
-            assert!(!former.pay_contactless, "version {version}");
+        assert!(Settings::default().sanitized().pay_contactless);
+        for version in [0, 51, 69] {
+            let former = read(serde_json::json!({ "settings_version": version, "pay_contactless": false }));
+            assert!(former.pay_contactless, "version {version}");
+            assert!(former.confirm_payments, "version {version}");
         }
-        let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "pay_contactless": true }));
-        assert!(chosen.pay_contactless);
+        let chosen = read(serde_json::json!({ "settings_version": SETTINGS_VERSION, "pay_contactless": false }));
+        assert!(!chosen.pay_contactless);
+    }
+
+    /// DREAMZ .18: radar sim join/leave lines in local chat come on
+    /// once (version 71); a file saved since keeps its choice.
+    #[test]
+    fn radar_sim_join_leave_comes_on_once() {
+        let read = |file: serde_json::Value| serde_json::from_value::<Settings>(file).expect("read settings").sanitized();
+        let fresh = Settings::default().sanitized();
+        assert!(fresh.radar.region_enter && fresh.radar.region_leave && !fresh.radar.toasts);
+        for version in [0, 70] {
+            let former = read(serde_json::json!({
+                "settings_version": version,
+                "radar": { "region_enter": false, "region_leave": false, "toasts": true }
+            }));
+            assert!(former.radar.region_enter && former.radar.region_leave, "version {version}");
+            assert!(!former.radar.toasts, "local chat, not toasts, version {version}");
+        }
+        let chosen = read(serde_json::json!({
+            "settings_version": SETTINGS_VERSION,
+            "radar": { "region_enter": false, "region_leave": false }
+        }));
+        assert!(!chosen.radar.region_enter && !chosen.radar.region_leave);
     }
 
     /// The bandwidth is the Second Life viewer's 3,000 by default since
@@ -7277,9 +8487,13 @@ mod tests {
     }
 
     #[test]
-    fn context_menu_style_defaults_to_list_and_survives_reload() {
+    fn context_menu_style_defaults_to_pie_and_survives_reload() {
+        // DREAMZ .18: Firestorm-simple pie menu by default (Aurora
+        // styled); a profile from before v63 moves to it once, and a
+        // later Preferences choice (list or pie) survives reload.
         let old: Settings = serde_json::from_str("{}").expect("synthetic old settings");
-        assert!(!old.use_pie_menu);
+        assert!(old.sanitized().use_pie_menu);
+        assert!(Settings::default().use_pie_menu);
         for use_pie_menu in [false, true] {
             let original = Settings {
                 use_pie_menu,
@@ -7498,6 +8712,37 @@ mod tests {
     }
 
     #[test]
+    fn dreamz_50_heavy_stack_is_capped_drawn_not_black() {
+        use aurora_render::AntiAliasing;
+        // MSAA 8x + ultra shadows alone now counts as heavy (.42
+        // only caught traced/soft/SSR): drawn 4x, saved stays 8x
+        let mut s = Settings {
+            antialiasing: 4,
+            shadow_quality: 4,
+            ssr: true,
+            probe_count: 256,
+            ..Settings::default()
+        };
+        let r = s.render_settings();
+        assert_eq!(r.aa, AntiAliasing::Msaa(4));
+        assert_eq!(r.shadow_resolution, 2048, "4096 atlas capped beside SSR");
+        assert_eq!(r.probe_slots, 128);
+        assert_eq!((s.antialiasing, s.shadow_quality, s.probe_count), (4, 4, 256), "saved untouched");
+        // 8x on a light stack still draws 8x; ultra shadows alone 4096
+        s.shadow_quality = 2;
+        s.ssr = false;
+        s.mirrors = 0;
+        s.water_reflections = 0;
+        s.soft_shadows = false;
+        s.screen_indirect_light = false;
+        s.ray_tracing.reflections = false;
+        assert_eq!(s.render_settings().aa, AntiAliasing::Msaa(8));
+        s.shadow_quality = 4;
+        s.ray_tracing.enabled = false;
+        assert_eq!(s.render_settings().shadow_resolution, 4096);
+    }
+
+    #[test]
     fn first_launch_movement_defaults_survive_saving_and_loading() {
         let fresh = Settings::default().sanitized();
         let bytes = serde_json::to_vec(&fresh).expect("serialize synthetic settings");
@@ -7616,8 +8861,12 @@ mod tests {
     /// on the bubbles chosen again are kept.
     #[test]
     fn saved_bubbles_move_to_the_aurora_workspace_once() {
-        assert_eq!(Settings::default().chat_style, ChatStyle::Aurora);
-        for (before, after) in [(ChatStyle::Bubbles, ChatStyle::Aurora), (ChatStyle::Legacy, ChatStyle::Legacy)] {
+        assert_eq!(Settings::default().chat_style, ChatStyle::Bubbles);
+        for (before, after) in [
+            (ChatStyle::Bubbles, ChatStyle::Bubbles),
+            (ChatStyle::Aurora, ChatStyle::Bubbles),
+            (ChatStyle::Legacy, ChatStyle::Bubbles),
+        ] {
             let old = Settings {
                 settings_version: 12,
                 chat_style: before,
@@ -7632,6 +8881,44 @@ mod tests {
             };
             assert_eq!(chosen.sanitized().chat_style, style);
         }
+    }
+
+    #[test]
+    fn the_pie_menu_goes_see_through_once() {
+        // a .52 file (settings version 89): override off at 0.85
+        let old = Settings {
+            settings_version: 89,
+            pie_opacity_override: false,
+            pie_opacity: 0.85,
+            ..Settings::default()
+        };
+        let now = old.sanitized();
+        assert!(now.pie_opacity_override);
+        assert_eq!(now.pie_opacity, crate::ui::surface_opacity::PIE);
+        assert_eq!(now.settings_version, SETTINGS_VERSION);
+        // NameTagStyle and the rest of .51/.52 survive the migration
+        assert_eq!(now.name_tag_style, NameTagStyle::Dreamz);
+        // a more transparent pie already chosen stays
+        let mine = Settings {
+            settings_version: 89,
+            pie_opacity_override: true,
+            pie_opacity: 0.1,
+            ..Settings::default()
+        };
+        assert_eq!(mine.sanitized().pie_opacity, 0.1);
+        // raised again after the migration, or the override turned off: kept
+        let again = Settings {
+            pie_opacity_override: false,
+            pie_opacity: 0.85,
+            ..Settings::default()
+        };
+        let kept = again.sanitized();
+        assert!(!kept.pie_opacity_override);
+        assert_eq!(kept.pie_opacity, 0.85);
+        // and a fresh file starts see-through
+        let fresh = Settings::default();
+        assert!(fresh.pie_opacity_override);
+        assert_eq!(fresh.pie_opacity, crate::ui::surface_opacity::PIE);
     }
 
     /// The camera's limits are on by default, as in the Legacy Viewer, and
@@ -7977,20 +9264,54 @@ mod tests {
     }
 
     #[test]
-    fn background_cap_is_on_by_default() {
-        assert!(Settings::default().sanitized().background_fps_cap);
+    fn background_cap_is_off_by_default() {
+        // DREAMZ: clicking away keeps the world moving
+        assert!(!Settings::default().sanitized().background_fps_cap);
         let old = Settings {
-            settings_version: 8,
-            background_fps_cap: false,
+            settings_version: 53,
+            background_fps_cap: true,
+            background_fps_limit: 15,
             ..Settings::default()
         };
-        assert!(old.sanitized().background_fps_cap);
+        assert!(!old.sanitized().background_fps_cap);
+        // v57/v58 turn the cap off for every existing profile, even a
+        // limit chosen by hand: clicking away must keep moving
+        let chosen = Settings {
+            settings_version: 53,
+            background_fps_cap: true,
+            background_fps_limit: 10,
+            ..Settings::default()
+        };
+        assert!(!chosen.sanitized().background_fps_cap);
         // switched off after the migration: kept
         let off = Settings {
             background_fps_cap: false,
             ..Settings::default()
         };
         assert!(!off.sanitized().background_fps_cap);
+    }
+
+    #[test]
+    fn clicking_away_never_pauses_or_blurs_by_default() {
+        // DREAMZ v57: no busy-card pause (the blur overlay) and no
+        // unfocused frame cap, for new and existing profiles alike
+        let fresh = Settings::default().sanitized();
+        assert!(!fresh.background_gpu_pause && !fresh.background_fps_cap);
+        let existing = Settings {
+            settings_version: 56,
+            background_gpu_pause: true,
+            background_fps_cap: true,
+            background_fps_limit: 30,
+            ..Settings::default()
+        }
+        .sanitized();
+        assert!(!existing.background_gpu_pause && !existing.background_fps_cap);
+        // turned back on in Preferences after the migration: kept
+        let chosen = Settings {
+            background_gpu_pause: true,
+            ..Settings::default()
+        };
+        assert!(chosen.sanitized().background_gpu_pause);
     }
 
     #[test]
@@ -8053,6 +9374,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(path.parent().expect("settings directory"));
     }
 
+    #[test]
+    fn person_ringtones_survive_saving_and_loading() {
+        let path = scratch_settings_file();
+        let person = uuid::Uuid::from_u128(42);
+        let mut settings = Settings {
+            default_ringtone: DreamzRingtone::Diamond,
+            ..Settings::default()
+        };
+        settings.person_ringtones.insert(person, DreamzRingtone::Cash);
+        settings.save_to(&path);
+        let loaded = Settings::load_from(&path);
+        assert_eq!(loaded.default_ringtone, DreamzRingtone::Diamond);
+        assert_eq!(loaded.person_ringtones.get(&person), Some(&DreamzRingtone::Cash));
+        // every ringtone is a different sound, so people sound apart
+        let sounds: std::collections::HashSet<_> = DreamzRingtone::ALL.iter().map(|t| format!("{:?}", t.sound())).collect();
+        assert_eq!(sounds.len(), DreamzRingtone::ALL.len());
+        let _ = std::fs::remove_dir_all(path.parent().expect("settings directory"));
+    }
+
     fn read_back(path: &Path) -> serde_json::Value {
         serde_json::from_slice(&std::fs::read(path).expect("saved settings")).expect("saved JSON")
     }
@@ -8087,7 +9427,7 @@ mod tests {
         // only what is not understood falls back to its default
         assert_eq!(s.draw_distance, 200.0);
         assert_eq!(s.username, "Someone Resident");
-        assert_eq!(s.chat_style, ChatStyle::Aurora);
+        assert_eq!(s.chat_style, ChatStyle::Bubbles);
         assert_eq!(s.keybinds, Settings::default().keybinds);
         assert!(crate::tolerant::backup_path(&path).exists(), "the newer file is kept aside");
         // saved unchanged: the newer build finds its own values again
@@ -8136,7 +9476,7 @@ mod tests {
         assert!(newer.is_none(), "same version: nothing to keep on save");
         let s = s.finished(newer);
         assert_eq!(s.draw_distance, 180.0);
-        assert_eq!(s.chat_style, ChatStyle::Aurora);
+        assert_eq!(s.chat_style, ChatStyle::Bubbles);
         assert!(crate::tolerant::backup_path(&path).exists(), "the damaged file is kept aside");
         s.save_to(&path);
         let written = read_back(&path);
